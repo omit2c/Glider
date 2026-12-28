@@ -33,6 +33,11 @@ public struct WriterRecord: Codable, Hashable, Sendable {
 extension DestinationStore {
     private static let writerFile = try! RelativePath(".glider/writer.json")
 
+    /// An empty file with this name says that a Mac is about to write its record. A record can stay empty
+    /// if Glider ends or the connection drops at the wrong moment, and then this name says whose it is.
+    private static let claimSuffix = ".claiming"
+    private static func claimName(_ writer: Writer) -> String { "writer.\(writer.macID)\(claimSuffix)" }
+
     public func currentWriter() throws -> WriterRecord? {
         try root.read(Self.writerFile).map(Self.decode)
     }
@@ -47,6 +52,26 @@ extension DestinationStore {
     @discardableResult
     public func claim(as writer: Writer, takingOver seen: WriterRecord? = nil) throws -> WriterRecord? {
         let record = WriterRecord(writer: writer, session: UUID(), since: .now)
+        let note = try RelativePath(".glider/\(Self.claimName(writer))")
+        var wasInterrupted = false
+        do { close(try root.createFile(note)) } catch POSIXError.EEXIST { wasInterrupted = true }
+        do {
+            let replaced = try claim(with: record, takingOver: seen, wasInterrupted: wasInterrupted)
+            // From here on the record speaks for itself.
+            try? root.remove(note)
+            return replaced
+        } catch DestinationError.heldByAnotherMac(let held) {
+            // This attempt has written nothing. An older note may still explain an unreadable record.
+            if !wasInterrupted { try? root.remove(note) }
+            throw DestinationError.heldByAnotherMac(held)
+        }
+        // After any other error the record may be there, but empty. Then the note has to stay.
+    }
+
+    private func claim(
+        with record: WriterRecord, takingOver seen: WriterRecord?, wasInterrupted: Bool
+    ) throws -> WriterRecord? {
+        let writer = record.writer
         var replaced: WriterRecord?
         while true {
             do {
@@ -57,7 +82,9 @@ extension DestinationStore {
             } catch POSIXError.EEXIST {}
 
             guard let held = try currentWriter() else { continue }   // released just now
-            guard held.writer.macID == writer.macID || held == seen else {
+            let isOwn = try held.writer.macID == writer.macID
+                || held == .unreadable && wasInterrupted && claimNames() == [Self.claimName(writer)]
+            guard isOwn || held == seen else {
                 throw DestinationError.heldByAnotherMac(held)
             }
             // Of several Macs that try this at once, only one can move the record away.
@@ -79,6 +106,11 @@ extension DestinationStore {
             try root.remove(aside)
             replaced = held
         }
+    }
+
+    /// The notes of all Macs that are about to write their record, or were interrupted while they did.
+    private func claimNames() throws -> [String] {
+        try (root.names(in: RelativePath(".glider")) ?? []).filter { $0.hasSuffix(Self.claimSuffix) }
     }
 
     /// Asks the destination whether this store may still write. Costs a request, so it belongs before

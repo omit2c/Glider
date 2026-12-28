@@ -223,6 +223,33 @@ import Testing
         #expect(try store.claim(as: mac, takingOver: .unreadable) == .unreadable)
     }
 
+    @Test func aMacRecognizesTheRecordItCouldNotFinish() throws {
+        let store = try DestinationStore.create(at: address(), avoiding: [])
+        let glider = place.set.appending(path: ".glider"), record = glider.appending(path: "writer.json")
+        func note(_ writer: Writer) -> URL { glider.appending(path: "writer.\(writer.macID).claiming") }
+        func notes() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: glider.path).filter { $0.hasSuffix(".claiming") }
+        }
+
+        // The other Mac was interrupted. This one must not take that for its own record, now or later.
+        try write("", to: record)
+        try write("", to: note(otherMac))
+        for _ in 1...2 { #expect(throws: DestinationError.heldByAnotherMac(.unreadable)) { try store.claim(as: mac) } }
+        #expect(try notes() == [note(otherMac).lastPathComponent])
+        #expect(try store.claim(as: otherMac) == .unreadable)
+        #expect(try store.currentWriter()?.writer == otherMac)
+        #expect(try notes().isEmpty)
+        try store.releaseClaim()
+
+        // With two notes, nobody knows.
+        try write("", to: record)
+        try write("", to: note(mac))
+        try write("", to: note(otherMac))
+        #expect(throws: DestinationError.heldByAnotherMac(.unreadable)) { try store.claim(as: mac) }
+        #expect(throws: DestinationError.heldByAnotherMac(.unreadable)) { try store.claim(as: otherMac) }
+        #expect(try notes().count == 2)
+    }
+
     @Test func nothingIsWrittenWithoutAClaim() throws {
         let store = try DestinationStore.create(at: address(), avoiding: [])
         #expect(throws: DestinationError.notTheWriter) { try staged("text", in: store) }
