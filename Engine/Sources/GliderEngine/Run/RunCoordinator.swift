@@ -187,9 +187,9 @@ public final class RunCoordinator: Sendable {
             var report = await ledger.finish(after: failure)
             report.losesPermissions = store?.losesPermissions ?? false
             if let store, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
+                do { try await catalogExport(ledger.catalog, to: store).publish() } catch { report.catalogExportFailure = error }
                 // Nothing depends on this. The next run of this Mac takes over what is left.
                 try? await onControl {
-                    try Journal.remove(ledger.run.folderName, in: store)
                     try store.clearStaging(of: ledger.run.folderName)
                     try store.releaseClaim()
                 }
@@ -250,6 +250,12 @@ public final class RunCoordinator: Sendable {
         RunRecovery(
             store: store, catalog: catalog, control: control, stallLimit: stallLimit, acceptingUnclear: acceptingUnclear,
             checksCompleted: isServer(store), lock: lock.withLock { $0 }, hook: hook)
+    }
+
+    private func catalogExport(_ catalog: Catalog, to store: DestinationStore) -> CatalogExport {
+        CatalogExport(
+            catalog: catalog, store: store, file: catalogFile(store.backupSet.id).appendingPathExtension("export"),
+            control: control, stallLimit: stallLimit, hook: hook)
     }
 
     private func isServer(_ store: DestinationStore) -> Bool { checksCompleted ?? store.root.isNetwork }

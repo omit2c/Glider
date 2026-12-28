@@ -17,6 +17,7 @@ struct RunRecovery: Sendable {
 
     /// Finishes or undoes every step the run had planned. The run stays open in the catalog.
     func recover(_ run: Catalog.Run) async throws {
+        try await CatalogExport.requireNewest(catalog, in: store, control, stallLimit)
         let batches = try await onControl {
             _ in try Journal.batches(of: run, in: store, skippingDamage: acceptingUnclear)
         }
@@ -52,14 +53,16 @@ struct RunRecovery: Sendable {
         guard unclear.isEmpty else { throw RunFailure.unclearAfterInterruption(unclear.sorted()) }
     }
 
-    /// Deletes journals whose runs are finished, and whatever is left in the staging area. Fails if there
-    /// is a journal the catalog does not know, because then it is older than the destination.
+    /// Deletes whatever is left in the staging area. Fails if the catalog is older than the destination.
+    ///
+    /// Journals of finished runs stay until the catalog was exported. Without it, they are the only trace
+    /// of what those runs have done.
     func cleanUp() async throws {
+        try await CatalogExport.requireNewest(catalog, in: store, control, stallLimit)
         let runs = try await catalog.runsByFolder()
         try await onControl { _ in
             let left = try Journal.runs(in: store)
             guard left.allSatisfy({ runs[$0] != nil }) else { throw RunFailure.outdatedCatalog }
-            for name in left where runs[name]?.status != .running { try Journal.remove(name, in: store) }
             try store.clearStaging()
         }
     }

@@ -77,7 +77,7 @@ enum RunCommand {
         }
     }
 
-    private static func macID(in folder: URL) throws -> String {
+    static func macID(in folder: URL) throws -> String {
         let file = folder.appending(path: "mac-id")
         if let known = try? String(contentsOf: file, encoding: .utf8), !known.isEmpty { return known }
         let new = UUID().uuidString
@@ -94,7 +94,7 @@ enum RunCommand {
 
     /// With `GLIDER_STOP=published:3`, the process kills itself when it gets to this point the third time.
     /// That leaves everything as it is, like a crash or `kill -9`.
-    private static let stop: @Sendable (RunPoint) throws -> Void = {
+    static let stop: @Sendable (RunPoint) throws -> Void = {
         let parts = ProcessInfo.processInfo.environment["GLIDER_STOP"]?.split(separator: ":") ?? []
         guard parts.count == 2, let count = Int(parts[1]) else { return { _ in } }
         return { point in
@@ -107,7 +107,7 @@ enum RunCommand {
     }()
     #else
     private static let batchSize = 256
-    private static let stop: @Sendable (RunPoint) throws -> Void = { _ in }
+    static let stop: @Sendable (RunPoint) throws -> Void = { _ in }
     #endif
 
     // MARK: Output
@@ -163,6 +163,7 @@ enum RunCommand {
         if report.losesPermissions { print("not kept: permissions, the destination does not store them") }
         print("copied: \(text(report.copied)), of these replaced: \(text(report.replaced)), deleted: \(text(report.deleted))")
         print("updated in the catalog: \(report.catalogUpdates)")
+        if let failure = report.catalogExportFailure { print("the catalog was not copied to the destination: \(failure)") }
         if let failure = report.failure { print("reason: \(failure)") }
         print("status: \(report.status.rawValue)")
     }

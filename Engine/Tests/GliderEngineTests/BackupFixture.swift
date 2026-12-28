@@ -75,12 +75,12 @@ final class BackupFixture: Sendable {
 
     /// Runs the command line tool in small batches and lets it kill itself when it gets to a point for the
     /// given time, such as `published:2`.
-    func runUntilKilled(at point: String) async throws {
+    func runUntilKilled(at point: String, _ command: String = "run", _ options: String...) async throws {
         try PresetStore.write(saved, to: presetFile)
         let process = Process(), output = Pipe()
         let products = Bundle(for: BackupFixture.self).bundleURL.deletingLastPathComponent()
         process.executableURL = products.appending(path: "glider-dev")
-        process.arguments = ["run", "--preset", presetFile.path, "--catalogs", catalogs.path]
+        process.arguments = [command, "--preset", presetFile.path, "--catalogs", catalogs.path] + options
         process.environment = ["GLIDER_STOP": point, "GLIDER_BATCH": "4", "GLIDER_NO_FLUSH": "1", "HOME": root.path]
         process.standardOutput = output
         process.standardError = output
@@ -94,6 +94,25 @@ final class BackupFixture: Sendable {
         try #require(isKilled, "\(point) was never reached: \(last)")
         saved = try PresetStore.read(presetFile)
     }
+
+    // MARK: Without the catalog
+
+    let writer = Writer(macID: "mac", macName: "Mac")
+    func location() throws -> BackupSetLocation { try BackupSetLocation(saved, catalogFolder: catalogs) }
+
+    func loseCatalog() throws {
+        for name in try FileManager.default.contentsOfDirectory(atPath: catalogs.path) where name != "mac-id" {
+            try FileManager.default.removeItem(at: catalogs.appending(path: name))
+        }
+    }
+
+    @discardableResult
+    func importCatalog(replacing: Bool = false) async throws -> ImportReport {
+        try await CatalogImport(location(), writer: writer, replacingCatalog: replacing).run()
+    }
+
+    var exports: URL { self.set.appending(path: ".glider/catalog") }
+    func exportNames() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: exports.path).sorted() }
 
     // MARK: Checks
 
@@ -154,10 +173,10 @@ final class BackupFixture: Sendable {
         var expected: Set<String> = []
         var paths: Set<RelativePath> = []
         for entry in try await catalog.openEntries(of: source) + catalog.retainedEntries(of: source) { paths.insert(entry.path) }
-        for area in ["Versions", "Deleted"] {
-            for name in try archived(area).keys { paths.insert(path(name)) }
-        }
         let found = try contents(of: set)
+        for (name, value) in found where value != "folder" && (name.hasPrefix("Versions/") || name.hasPrefix("Deleted/")) {
+            paths.insert(path(name.split(separator: "/").dropFirst(3).joined(separator: "/")))
+        }
         for path in paths {
             for entry in try await catalog.history(of: path, source: source) where entry.version.kind != .folder {
                 guard let place = place(of: entry, in: runs) else { continue }

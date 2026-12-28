@@ -42,6 +42,9 @@ public struct RunReport: Sendable {
     /// Restoring takes them from the catalog.
     public internal(set) var losesPermissions = false
     public internal(set) var suggestions: [FolderSuggestion] = []
+    /// Why the destination has no copy of the catalog with this run. The backup itself is not affected, and
+    /// the next run tries again. Until then, another Mac could not show this run.
+    public internal(set) var catalogExportFailure: (any Error)?
 
     /// Names that the destination may treat as one. The omitted item comes first.
     public var nameCollisions: [(omitted: Item, kept: Item)] {
@@ -172,6 +175,7 @@ public enum RunFailure: Error, Hashable {
     /// An earlier run was interrupted, and these files do not tell what it had done. Nothing is changed
     /// until the user has looked at them.
     case unclearAfterInterruption([RelativePath])
-    /// The destination has a journal of a run that this catalog does not know.
+    /// The destination has a journal or an exported catalog that this catalog does not know. `CatalogImport`
+    /// brings this Mac up to date.
     case outdatedCatalog
 }

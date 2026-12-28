@@ -9,6 +9,9 @@ import SMBProbe
         if arguments.first == "run" {
             do { exit(try await RunCommand.run(Array(arguments.dropFirst()))) } catch { fail("glider-dev: \(error)") }
         }
+        if let command = arguments.first, SetCommands.names.contains(command) {
+            do { exit(try await SetCommands.run(command, Array(arguments.dropFirst()))) } catch { fail("glider-dev: \(error)") }
+        }
         guard arguments.count >= 2 else { fail(usage) }
         let log: @Sendable (String) -> Void = { line in
             print(line)
@@ -30,7 +33,7 @@ import SMBProbe
         usage: glider-dev icloud-probe <path to "Glider Test">
                glider-dev smb-probe <path to "Glider Test"> [options]
 
-        """ + RunCommand.usage
+        """ + RunCommand.usage + "\n" + SetCommands.usage
 
     static func fail(_ message: String) -> Never {
         FileHandle.standardError.write(Data((message + "\n").utf8))
