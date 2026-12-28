@@ -111,6 +111,7 @@ enum RunCommand {
         for (loss, affected) in report.metadataLosses {
             print("not kept: \(loss) of \(affected.count) items, for example \(affected.examples[0].fullPath)")
         }
+        if report.losesPermissions { print("not kept: permissions, the destination does not store them") }
         print("copied: \(text(report.copied)), updated in the catalog: \(report.catalogUpdates)")
         if let failure = report.failure { print("reason: \(failure)") }
         print("status: \(report.status.rawValue)")

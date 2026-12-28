@@ -11,7 +11,7 @@ final class OpenFolder: Sendable {
     /// Lets tests imitate a server. `answer` is called before each of these requests, and an error code
     /// takes the place of the request.
     struct Simulation: Sendable {
-        enum Request: Sendable { case create, uncache, close, open, openFolder, makeFolder, setAttributes, look, rename, renameExclusively }
+        enum Request: Sendable { case create, uncache, flush, flushVolume, close, open, openFolder, makeFolder, setAttributes, look, rename, renameExclusively }
         let answer: @Sendable (Request, RelativePath) -> Int32?
     }
 
@@ -159,6 +159,31 @@ final class OpenFolder: Sendable {
 
     /// Makes writes to an open file go straight to the server.
     func uncache(_ file: Int32, at path: RelativePath) { _ = send(.uncache, path) { fcntl(file, F_NOCACHE, 1) } }
+
+    /// Makes the server store what was written to this file.
+    func flush(_ file: Int32, at path: RelativePath, for place: DestinationPlace? = nil) throws {
+        guard send(.flush, path, { fsync(file) }) == 0 else { throw error(errno, place) }
+    }
+
+    /// Returns false if the volume cannot do this, which is the case for SMB shares.
+    func flushVolume(marker: RelativePath) throws -> Bool {
+        // Unlike most calls, this one returns the error code and leaves `errno` alone.
+        let code = simulation?.answer(.flushVolume, marker)
+            ?? fsync_volume_np(descriptor, Int32(SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT))
+        if code == ENOTSUP { return false }
+        guard code == 0 else { throw error(code < 0 ? errno : code) }
+        return true
+    }
+
+    /// Writes to a file and flushes that, with everything the server flushes along with it.
+    func flush(through marker: RelativePath) throws {
+        let file = openat(descriptor, marker.cString, O_WRONLY | O_CREAT | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC, 0o644)
+        guard file >= 0 else { throw error(errno) }
+        // Written first, because a flush without a change may never reach the server.
+        let isFlushed = pwrite(file, "\n", 1, 0) == 1 && fcntl(file, F_FULLFSYNC) == 0
+        let code = isFlushed ? 0 : errno
+        guard Darwin.close(file) == 0, code == 0 else { throw error(code == 0 ? errno : code) }
+    }
 
     /// Network file systems may report a failed write only here.
     func close(_ file: Int32, at path: RelativePath, for place: DestinationPlace) throws {

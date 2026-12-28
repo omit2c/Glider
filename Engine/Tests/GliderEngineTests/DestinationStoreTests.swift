@@ -696,13 +696,34 @@ import Testing
         // Asked once, when the backup set was created, and never again for a file.
         #expect(requests.take().filter { $0.request == .renameExclusively }.count == 1)
         _ = try copy("1")
-        #expect(try copy("2") == [.create, .uncache, .close, .setAttributes, .look, .look, .rename])
+        #expect(try copy("2") == [.create, .uncache, .flush, .close, .setAttributes, .look, .look, .rename])
         #expect(setxattr(place.source.appending(path: "file").path, "org.glider.test", "v", 1, 0, 0) == 0)
-        #expect(try copy("3") == [.create, .uncache, .close, .open, .setAttributes, .look, .look, .rename])
+        #expect(try copy("3") == [.create, .uncache, .flush, .close, .open, .setAttributes, .look, .look, .rename])
 
         try write("foreign", to: set.appending(path: "Current/S/4"))
         #expect(throws: DestinationError.nameTaken(.current(try path("S/4")), by: "4")) { try copy("4") }
         #expect(read("Current/S/4") == "foreign")
+    }
+
+    @Test func aShareThatCannotFlushTheVolumeFlushesAMarker() throws {
+        let store = try makeStore(simulation: .init { request, _ in request == .flushVolume ? ENOTSUP : nil })
+        #expect(read(".glider/flush") == "\n")
+        try store.flush()
+        #expect(read(".glider/flush") == "\n")
+    }
+
+    @Test func aFailedFlushLeavesNoSetBehind() throws {
+        #expect(throws: DestinationError.failed(nil, errno: EPERM)) {
+            try makeStore(simulation: .init { request, _ in request == .flushVolume ? EPERM : nil })
+        }
+        #expect(try DestinationStore.find(at: address()) == nil)
+        _ = try makeStore()
+    }
+
+    @Test func aFileThatTheServerCannotStoreIsNotStaged() throws {
+        let store = try makeStore(simulation: .init { request, _ in request == .flush ? ENOSPC : nil })
+        #expect(throws: DestinationError.full) { try staged("text", in: store) }
+        #expect(try names(in: ".glider/staging/R/w").isEmpty)
     }
 
     @Test func permissionsAreNotSentToAVolumeThatLosesThem() throws {

@@ -108,9 +108,15 @@ public final class DestinationStore: Sendable {
             // Another Mac creates a set here at the same moment.
             throw try readIdentity(root).map { DestinationError.alreadyABackupSet($0.id) } ?? DestinationError.notOwned
         }
-        let store = try DestinationStore(backupSet, in: root)
-        try store.flush()
-        return store
+        do {
+            let store = try DestinationStore(backupSet, in: root)
+            try store.flush()
+            return store
+        } catch {
+            // Nobody knows this set yet, and with its identity it would block the next attempt.
+            try? root.remove(identity)
+            throw error
+        }
     }
 
     public static func open(
@@ -137,6 +143,8 @@ public final class DestinationStore: Sendable {
     private static let identity = try! RelativePath(".glider/backup-set.json")
     /// An empty file whose name has two Unicode forms. The listing shows what became of it.
     private static let nameProbe = try! RelativePath(".glider/name-\u{E9}")
+
+    private static let flushMarker = try! RelativePath(".glider/flush")
 
     private static func openBase(
         _ address: DestinationAddress, avoiding sources: [URL], _ simulation: OpenFolder.Simulation? = nil
@@ -173,7 +181,7 @@ public final class DestinationStore: Sendable {
     private static func isLeftover(_ root: OpenFolder) throws -> Bool {
         let expected = [
             "": ["Current", "Versions", "Deleted", ".glider"], "Current": [], "Versions": [], "Deleted": [],
-            ".glider": ["staging", "backup-set.json.new", String(decoding: nameProbe.name, as: UTF8.self)], ".glider/staging": [],
+            ".glider": ["staging", "backup-set.json.new", "flush", String(decoding: nameProbe.name, as: UTF8.self)], ".glider/staging": [],
         ]
         for (folder, names) in expected {
             let found = try root.names(in: folder.isEmpty ? nil : RelativePath(folder)) ?? []
@@ -241,10 +249,12 @@ public final class DestinationStore: Sendable {
     /// failure, the latest files may be missing, empty or incomplete, and moves may be undone, in any
     /// order. So neither the journal nor the catalog may call a step finished, and no iCloud copy may
     /// be released, before this has returned.
+    ///
+    /// SMB shares refuse to flush a whole volume. There, the contents of each staged file are flushed on
+    /// their own, and this only flushes a marker file. Whether the server secures moves along with it is
+    /// not proven, so on a share this is not enough to release an iCloud copy.
     public func flush() throws {
-        if fsync_volume_np(root.descriptor, Int32(SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT)) != 0 {
-            throw root.error(errno)
-        }
+        if try !root.flushVolume(marker: Self.flushMarker) { try root.flush(through: Self.flushMarker) }
     }
 
     /// Paths that this volume cannot tell apart. Only the first of each group could be stored.
