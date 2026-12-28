@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>AccessProbe</string>
+	<key>CFBundleIdentifier</key>
+	<string>org.example.glider-access-probe</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Glider Access Probe</string>
+	<key>CFBundleDisplayName</key>
+	<string>Glider Access Probe</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It counts the entries on your Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It counts the entries in your Documents folder.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It counts the entries in your Downloads folder.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It counts the entries in the network folder you typed in.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It counts the entries in the folder you typed in or picked.</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It checks whether files in iCloud Drive can be read.</string>
+	<key>NSAppDataUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It checks whether the iCloud folders of other apps can be listed.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It checks whether the Wi-Fi name can be read, which macOS ties to location access.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Glider Access Probe is a test app for the Glider backup app. It checks whether the Wi-Fi name can be read, which macOS ties to location access.</string>
+</dict>
+</plist>

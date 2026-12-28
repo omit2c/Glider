@@ -1,0 +1,41 @@
+# 0003 Folder access without the sandbox
+
+Status: in progress. December 28, 2026, macOS 27.3, one Mac.
+
+## Question
+
+Which permissions does macOS ask for when Glider runs signed, with the hardened runtime and without the App Sandbox? Is Full Disk Access needed? The test app is in `Experiments/AccessProbe`.
+
+## Measured
+
+| Check | Result |
+| --- | --- |
+| iCloud Drive root, opened directly | Works after one prompt |
+| iCloud app folders under `Library/Mobile Documents` | Top level readable |
+| Desktop, Documents | Works after one prompt each |
+| Downloads with the prompt denied | `EPERM`, as expected |
+| The same folder chosen in the folder picker afterwards | Works, although the prompt had been denied |
+| Wi-Fi name without location permission | No name |
+| Wi-Fi name with location permission | Name returned |
+| iCloud Drive after a rebuild with the same certificate | Works, no new prompt |
+| Saved bookmark after a rebuild and relaunch | Resolves, not stale, folder readable |
+| Full Disk Access | Was not granted during any of these checks |
+
+## App folders
+
+All 196 iCloud containers report a display name, so the name does not tell visible folders from hidden ones. The hidden flag (`UF_HIDDEN`) on the container does look usable: it is missing on iCloud Drive itself and on 9 app folders, and set on almost all others. Finder shows the same number, 9 app folders. The exception is iCloud's trash folder, which has no flag but a name that starts with a dot.
+
+127 of the 196 containers have an offloaded `Documents` folder (`SF_DATALESS`). Folders can therefore be offloaded in practice, not only files.
+
+## Consequences for Glider
+
+- Full Disk Access is not needed for iCloud Drive, Desktop and Documents.
+- The folder picker is the main way to grant access. It also helps after a prompt has been denied.
+- Ordinary bookmarks are enough. Security-scoped bookmarks are not needed.
+- Glider treats an app folder as visible if its container has no hidden flag and its name does not start with a dot.
+- The scan must handle offloaded folders. If a listing cannot be fetched, the inventory is incomplete.
+
+## Open
+
+- Whether a hidden container loses the flag once files are added. Until this is known, Glider checks the flag again before every run.
+- Network folder access and mounting a share with the login from the keychain
