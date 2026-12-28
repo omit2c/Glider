@@ -1,0 +1,183 @@
+import Foundation
+
+/// What to back up, where to and how.
+///
+/// `PresetStore.format` has to grow with every new field, because an older Glider would drop the field
+/// when it saves. New fields are optional, so that older files stay readable.
+public struct Preset: Codable, Hashable, Sendable, Identifiable {
+    public struct Source: Codable, Hashable, Sendable, Identifiable {
+        public let id: UUID
+        /// Names the source at the destination and in the catalog, so it never changes.
+        public let folderName: String
+        public var folder: FolderReference
+
+        public init(id: UUID = UUID(), folderName: String, folder: FolderReference) {
+            self.id = id
+            self.folderName = folderName
+            self.folder = folder
+        }
+    }
+
+    public let id: UUID
+    public var name: String
+    public var sources: [Source]
+    public var destination: FolderReference
+    public var strategy: Strategy
+    public var retention = Retention()
+    public var profileIDs: [RuleProfile.ID] = []
+    /// Rules of this preset alone, in addition to the profiles.
+    public var rules: [Rule] = []
+    /// Paths that are backed up whatever the rules say. They start with the folder name of their source.
+    @PathsAsText public var exceptions: [RelativePath] = []
+    public var cloudMode = CloudMode.saveSpace
+    public var concurrency = ConcurrencyLimits()
+    public var suggestions = SuggestionThresholds()
+
+    public init(id: UUID = UUID(), name: String, sources: [Source], destination: FolderReference, strategy: Strategy) {
+        self.id = id
+        self.name = name
+        self.sources = sources
+        self.destination = destination
+        self.strategy = strategy
+    }
+
+    /// The rules as they are now, for one run.
+    public func matcher(profiles: [RuleProfile]) -> RuleMatcher {
+        let shared = profiles.filter { profileIDs.contains($0.id) }.flatMap(\.rules)
+        return RuleMatcher(rules: shared + rules, exceptions: exceptions)
+    }
+}
+
+/// A folder the user has chosen.
+public struct FolderReference: Codable, Hashable, Sendable {
+    /// An ordinary bookmark, which finds the folder after it was moved or renamed.
+    public var bookmark: Data
+    /// With links resolved. For display and for finding overlaps.
+    public var lastKnownPath: String
+
+    public init(bookmark: Data, lastKnownPath: String) {
+        self.bookmark = bookmark
+        self.lastKnownPath = lastKnownPath
+    }
+}
+
+public enum Strategy: String, Codable, Hashable, Sendable, CaseIterable {
+    case mirror, incremental, versioned
+}
+
+public enum CloudMode: String, Codable, Hashable, Sendable, CaseIterable {
+    /// Download what is missing and release it after the backup.
+    case saveSpace
+    /// Download what is missing and leave it on the Mac.
+    case keepLocal
+    /// Download nothing.
+    case localOnly
+}
+
+/// How long deleted files and earlier states are kept. The last complete state always is.
+public struct Retention: Codable, Hashable, Sendable {
+    /// Empty means without limit.
+    public var days: Int?
+
+    public init(days: Int? = nil) { self.days = days }
+}
+
+/// Upper limits for simultaneous work. An empty value leaves the number to Glider.
+public struct ConcurrencyLimits: Codable, Hashable, Sendable {
+    public var smallCopies: Int?
+    public var largeCopies: Int?
+    public var downloads: Int?
+
+    public init(smallCopies: Int? = nil, largeCopies: Int? = nil, downloads: Int? = nil) {
+        self.smallCopies = smallCopies
+        self.largeCopies = largeCopies
+        self.downloads = downloads
+    }
+}
+
+// MARK: Validation
+
+extension Preset {
+    public enum Problem: Hashable, Sendable {
+        case unsafeFolderName(Source.ID)
+        /// The same name, or one that differs only in letter case or Unicode form.
+        case sameFolderName(Source.ID, Source.ID)
+        /// The inner source would be backed up twice. Both are the same folder if their paths are equal.
+        case overlap(outer: Source.ID, inner: Source.ID)
+        case invalidRetention
+        case invalidConcurrency
+    }
+
+    public var problems: [Problem] {
+        var found = sources.filter { !Self.isSafe(folderName: $0.folderName) }.map { Problem.unsafeFolderName($0.id) }
+        var names: [[UInt8]: Source.ID] = [:]
+        for source in sources {
+            let name = SearchText.fold(Array(source.folderName.utf8))
+            if let first = names[name] { found.append(.sameFolderName(first, source.id)) } else { names[name] = source.id }
+        }
+        // Only the location matters here, and an unsafe folder name has no `RelativePath`.
+        let anyName = try! RelativePath("source")
+        let folders = sources.map { ScanSource(name: anyName, url: URL(filePath: $0.folder.lastKnownPath)) }
+        found += SourceOverlap.find(in: folders).map { .overlap(outer: sources[$0.outer].id, inner: sources[$0.inner].id) }
+        if let days = retention.days, days < 1 { found.append(.invalidRetention) }
+        let limits = [concurrency.smallCopies, concurrency.largeCopies, concurrency.downloads]
+        if limits.contains(where: { $0.map { $0 < 1 } ?? false }) { found.append(.invalidConcurrency) }
+        return found
+    }
+
+    /// Stricter than for files inside a source, because Glider picks this name and it has to work on
+    /// every kind of destination.
+    static func isSafe(folderName name: String) -> Bool {
+        guard let path = try? RelativePath(name), path.components.count == 1, name.utf8.count <= 255 else { return false }
+        return !name.hasPrefix(".") && !name.hasSuffix(".") && !name.contains(":")
+            && name.trimmingCharacters(in: .whitespacesAndNewlines) == name
+            && !name.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    }
+}
+
+// MARK: Coding
+
+@propertyWrapper
+public struct PathsAsText: Codable, Hashable, Sendable {
+    public var wrappedValue: [RelativePath]
+
+    public init(wrappedValue: [RelativePath]) { self.wrappedValue = wrappedValue }
+
+    public init(from decoder: any Decoder) throws {
+        wrappedValue = try [String](from: decoder).map { try RelativePath($0) }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try wrappedValue.map { path in
+            // Replacing invalid bytes would silently name another path.
+            guard let text = String(validating: path.bytes, as: UTF8.self) else {
+                throw EncodingError.invalidValue(path, .init(codingPath: encoder.codingPath, debugDescription: "Path is not UTF-8"))
+            }
+            return text
+        }.encode(to: encoder)
+    }
+}
+
+extension SuggestionThresholds: Codable {
+    private enum Keys: String, CodingKey { case files, bytes, smallFiles, smallFileSize, depth, folderNames }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: Keys.self)
+        try self.init(
+            files: values.decode(Int.self, forKey: .files), bytes: values.decode(Int64.self, forKey: .bytes),
+            smallFiles: values.decode(Int.self, forKey: .smallFiles),
+            smallFileSize: values.decode(Int64.self, forKey: .smallFileSize),
+            depth: values.decode(Int.self, forKey: .depth),
+            folderNames: values.decode(Set<String>.self, forKey: .folderNames))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: Keys.self)
+        try values.encode(files, forKey: .files)
+        try values.encode(bytes, forKey: .bytes)
+        try values.encode(smallFiles, forKey: .smallFiles)
+        try values.encode(smallFileSize, forKey: .smallFileSize)
+        try values.encode(depth, forKey: .depth)
+        try values.encode(folderNames.sorted(), forKey: .folderNames)
+    }
+}
