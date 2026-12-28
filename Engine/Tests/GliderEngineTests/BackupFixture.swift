@@ -111,6 +111,37 @@ final class BackupFixture: Sendable {
         try await CatalogImport(location(), writer: writer, replacingCatalog: replacing).run()
     }
 
+    // MARK: Cleanup
+
+    /// Makes every run so far look older.
+    func age(byDays days: Int) throws {
+        let id = try #require(saved.backupSetID).uuidString
+        let database = try SQLiteConnection(at: catalogs.appending(path: "\(id).sqlite"))
+        let time = Int64(days) * 86_400_000
+        try database.run("UPDATE run SET started_at = started_at - ?, finished_at = finished_at - ?", [time, time])
+    }
+
+    func cleanup(hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }) throws -> CleanupService {
+        try CleanupService(location(), writer: writer, hook: hook)
+    }
+
+    /// Does what the user would do: look at the plan and confirm it.
+    @discardableResult
+    func cleanUp(_ action: CleanupAction, hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }) async throws -> CleanupReport {
+        let service = try cleanup(hook: hook)
+        return try await service.run(service.plan(action))
+    }
+
+    /// No offered state and no search result may lead to a file that is not there.
+    func requireNothingOfferedIsGone(_ comment: Comment? = nil) async throws {
+        let catalog = try catalog(), found = try contents(of: set)
+        let runs = try await Dictionary(uniqueKeysWithValues: catalog.runsByFolder().values.map { ($0.id, $0) })
+        for entry in try await catalog.copies() { #expect(found[place(of: entry, in: runs)!] != nil, comment) }
+        for run in try await catalog.offeredRuns() where run.strategy == .versioned {
+            #expect(try await !state(of: run.id).values.contains("lost"), comment)
+        }
+    }
+
     var exports: URL { self.set.appending(path: ".glider/catalog") }
     func exportNames() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: exports.path).sorted() }
 

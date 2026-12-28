@@ -401,8 +401,10 @@ extension Catalog {
     }
 
     /// Every version that has a copy at the destination.
-    func copies() throws -> [Entry] {
-        try database.query("SELECT \(Entry.columns) FROM entry WHERE area <> 3 AND kind <> 1", map: Entry.init)
+    func copies(withFolders: Bool = false) throws -> [Entry] {
+        try database.query(
+            "SELECT \(Entry.columns) FROM entry WHERE area <> 3 AND (? = 1 OR kind <> 1)", [Int64(withFolders ? 1 : 0)],
+            map: Entry.init)
     }
 
     /// Records where copies are now. Those that were still open end with the run that has moved them.

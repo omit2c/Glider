@@ -4,7 +4,7 @@ import GliderEngine
 /// Commands for a backup set that already exists. Exit codes: 0 if all is well, 1 for a failure, 2 if
 /// something was left out or found damaged.
 enum SetCommands {
-    static let names: Set = ["import", "restore", "states", "search", "versions"]
+    static let names: Set = ["import", "restore", "states", "search", "versions", "cleanup"]
     static let usage = """
                glider-dev import --preset <file> [--catalogs <folder>] [--take-over] [--replace]
                glider-dev restore --preset <file> [--catalogs <folder>] (--run <number> [--path <source/path>] | --version <number>)
@@ -12,6 +12,7 @@ enum SetCommands {
                glider-dev states --preset <file> [--catalogs <folder>]
                glider-dev search --preset <file> [--catalogs <folder>] <text>
                glider-dev versions --preset <file> [--catalogs <folder>] <source/path>
+               glider-dev cleanup --preset <file> [--catalogs <folder>] [--days <number> | --excluded | --deleted] [--confirm]
         """
 
     /// Options in the order in which they were given. Everything else is a plain argument.
@@ -46,6 +47,7 @@ enum SetCommands {
         case "import": try await importCatalog(arguments)
         case "restore": try await restore(arguments)
         case "states", "search", "versions": try await look(command, arguments)
+        case "cleanup": try await cleanUp(arguments)
         default: GliderDev.fail(GliderDev.usage)
         }
     }
@@ -114,7 +116,7 @@ enum SetCommands {
         let catalog = try BackupSetLocation(PresetStore.read(file), catalogFolder: options.catalogs).openCatalog()
         switch command {
         case "states":
-            for run in try await catalog.finishedRuns() { print("\(run.id): \(run.startedAt.formatted()), \(run.status.rawValue)") }
+            for run in try await catalog.offeredRuns() { print("\(run.id): \(run.startedAt.formatted()), \(run.status.rawValue)") }
         case "search":
             let sources = try await Dictionary(uniqueKeysWithValues: catalog.sources().map { ($0.id, $0.folderName) })
             for entry in try await catalog.search(options.plain[0]) {
@@ -128,6 +130,49 @@ enum SetCommands {
             }
         }
         return 0
+    }
+
+    // MARK: Cleanup
+
+    /// Without `--confirm`, only shows what would happen.
+    private static func cleanUp(_ arguments: [String]) async throws -> Int32 {
+        guard let options = Options(
+            arguments, flags: ["--excluded", "--deleted", "--confirm"], values: ["--preset", "--catalogs", "--days"]),
+              let file = options.presetFile, options.plain.isEmpty,
+              ["--excluded", "--deleted", "--days"].count(where: options.has) <= 1
+        else { GliderDev.fail(GliderDev.usage) }
+        let preset = try PresetStore.read(file)
+        let action: CleanupAction
+        if options.has("--excluded") { action = .excludedFiles(preset.matcher(profiles: RuleProfile.builtIn)) }
+        else if options.has("--deleted") { action = .deletedFiles }
+        else if let text = options["--days"] {
+            guard let days = Int(text), days > 0 else { GliderDev.fail(GliderDev.usage) }
+            action = .retention(Retention(days: days))
+        } else { action = .retention(preset.retention) }
+
+        let location = try BackupSetLocation(preset, catalogFolder: options.catalogs)
+        let writer = try Writer(macID: RunCommand.macID(in: options.catalogs), macName: Host.current().localizedName ?? "Mac")
+        let sources = try await Dictionary(uniqueKeysWithValues: location.openCatalog().sources().map { ($0.id, $0.folderName) })
+        let service = CleanupService(location, writer: writer, hook: RunCommand.stop)
+        let plan = try await service.plan(action)
+        switch plan.pause {
+        case .nothingComplete: print("paused: there is no complete state yet")
+        case .lastRun(let run): print("paused: run \(run.id) was not complete (\(run.status.rawValue))")
+        case nil: break
+        }
+        for run in plan.droppedRuns { print("no longer offered: run \(run.id), \(run.startedAt.formatted())") }
+        for entry in plan.versions {
+            print("to delete: \(sources[entry.sourceID]!)/\(entry.path) (version \(entry.id), \(text(entry.version.size)))")
+        }
+        print("to delete: \(plan.total.files) files, \(plan.total.folders) folders, \(text(plan.total.bytes))")
+        if plan.leftOver > 0 { print("left over from an earlier cleanup: \(plan.leftOver)") }
+        guard options.has("--confirm") else { return 0 }
+
+        let report = await service.run(plan)
+        for entry in report.leftAlone { print("changed by someone, left alone: \(sources[entry.sourceID]!)/\(entry.path)") }
+        print("deleted: \(report.removed.files) files, \(text(report.removed.bytes)); left for the next cleanup: \(report.leftOver)")
+        if let failure = report.failure { print("reason: \(failure)") }
+        return report.failure != nil ? 1 : report.leftAlone.isEmpty ? 0 : 2
     }
 
     // MARK: Restore

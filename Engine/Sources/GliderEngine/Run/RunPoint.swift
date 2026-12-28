@@ -29,6 +29,11 @@ package enum RunPoint: Hashable, Sendable {
     case catalogUploaded
     /// The pointer names the new copy, and older copies and journals are still there.
     case catalogSwitched
+    /// The catalog does not offer the versions of a cleanup any more, and all of their copies are still there.
+    case removalPlanned
+    case removed(RelativePath)
+    /// Every copy of a cleanup is gone, but the catalog does not know yet.
+    case removalDone
     /// Before an interrupted step is looked at.
     case recovering(RelativePath)
     /// A batch of an interrupted run is sorted out, but the catalog does not know yet.

@@ -21,12 +21,22 @@ extension Catalog {
 
     // MARK: Time travel
 
-    /// Runs that time travel can offer, newest first.
+    /// Runs whose state is recorded, newest first. Without those that retention has dropped.
     public func finishedRuns() throws -> [Run] {
-        try database.query(
-            "SELECT \(Run.columns) FROM run WHERE status IN ('complete', 'omissions') ORDER BY id DESC",
-            map: Run.init)
+        try database.query("SELECT \(Run.columns) FROM run WHERE \(Self.isFinished) ORDER BY id DESC", map: Run.init)
     }
+
+    private static let isFinished = "status IN ('complete', 'omissions') AND is_dropped = 0"
+
+    /// Runs that time travel can offer, newest first. Mirror and incremental presets keep only the last
+    /// version of each file, so they promise nothing but the newest state.
+    public func offeredRuns() throws -> [Run] {
+        let runs = try finishedRuns()
+        return runs.filter { $0.strategy == .versioned || $0.id == runs[0].id }
+    }
+
+    /// The state that no cleanup may touch.
+    public func lastCompleteRun() throws -> Run? { try finishedRuns().first { $0.status == .complete } }
 
     /// Everything a finished run contains, including versions whose contents have been removed since.
     public func state(of run: Run.ID, source: Source.ID) throws -> [Entry] {
@@ -134,9 +144,11 @@ extension Catalog {
 
     // MARK: Retention
 
-    /// Archived versions that none of these runs needs. The last complete run is always protected, and
-    /// copies in `Current` are never offered.
-    public func unneededVersions(protecting runs: Set<Run.ID>) throws -> [Entry] {
+    /// Archived versions that none of these runs needs. The last complete run is always protected.
+    ///
+    /// `includingRetained` adds what was deleted at the source and is still in `Current`. A copy there that
+    /// belongs to the present state is never offered.
+    public func unneededVersions(protecting runs: Set<Run.ID>, includingRetained: Bool = false) throws -> [Entry] {
         try database.execute("CREATE TEMP TABLE IF NOT EXISTS protected (run INTEGER PRIMARY KEY)")
         return try database.transaction {
             try database.run("DELETE FROM protected")
@@ -145,14 +157,14 @@ extension Catalog {
                 INSERT OR IGNORE INTO protected SELECT id FROM run WHERE status = 'complete' ORDER BY id DESC LIMIT 1
                 """)
             return try entries("""
-                WHERE area IN (1, 2)
+                WHERE (area IN (1, 2) OR ? = 1 AND area = 0 AND end_run IS NOT NULL)
                   AND NOT EXISTS (SELECT 1 FROM protected WHERE run >= first_run AND run < end_run)
                   AND id NOT IN (
                     SELECT fallback_entry FROM omission JOIN protected ON run = run_id
                     WHERE fallback_entry IS NOT NULL
                   )
                 ORDER BY source_id, parent, name, first_run
-                """)
+                """, [Int64(includingRetained ? 1 : 0)])
         }
     }
 
@@ -164,7 +176,7 @@ extension Catalog {
 
     private func requireFinished(_ run: Run.ID) throws {
         let finished = try database.exists(
-            "SELECT 1 FROM run WHERE id = ? AND status IN ('complete', 'omissions')", [run])
+            "SELECT 1 FROM run WHERE id = ? AND \(Self.isFinished)", [run])
         guard finished else { throw CatalogError.runNotFinished(run) }
     }
 }
