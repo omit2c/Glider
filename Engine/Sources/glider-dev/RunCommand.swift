@@ -51,7 +51,7 @@ enum RunCommand {
         let coordinator = RunCoordinator(
             preset: preset, profiles: RuleProfile.builtIn, catalogFolder: options.catalogs,
             writer: Writer(macID: macID, macName: Host.current().localizedName ?? "Mac"),
-            approvals: options.approvals, acceptingUnclear: options.acceptsUnclear, patience: .init(), batchSize: batchSize,
+            approvals: options.approvals, acceptingUnclear: options.acceptsUnclear, patience: .init(), batchSize: batchSize, cloud: cloud,
             save: { try PresetStore.write($0, to: file) }, hook: stop)
 
         if options.isDryRun {
@@ -91,6 +91,8 @@ enum RunCommand {
     #if DEBUG
     private static let batchSize = ProcessInfo.processInfo.environment["GLIDER_BATCH"].flatMap(Int.init) ?? 256
     private static let passed = Mutex(0)
+    private static let cloud: any CloudAccess =
+        ProcessInfo.processInfo.environment["GLIDER_FAKE_CLOUD"].map { FakeCloud(storage: URL(filePath: $0)) } ?? ICloudAccess()
 
     /// With `GLIDER_STOP=published:3`, the process kills itself when it gets to this point the third time.
     /// That leaves everything as it is, like a crash or `kill -9`.
@@ -107,6 +109,7 @@ enum RunCommand {
     }()
     #else
     private static let batchSize = 256
+    private static let cloud: any CloudAccess = ICloudAccess()
     private static let stop: @Sendable (RunPoint) throws -> Void = { _ in }
     #endif
 
@@ -163,6 +166,10 @@ enum RunCommand {
         if report.losesPermissions { print("not kept: permissions, the destination does not store them") }
         print("copied: \(text(report.copied)), of these replaced: \(text(report.replaced)), deleted: \(text(report.deleted))")
         print("updated in the catalog: \(report.catalogUpdates)")
+        for (item, reason) in report.keptDownloads.sorted(by: { $0.key.fullPath < $1.key.fullPath }) {
+            print("downloaded and kept on this Mac: \(item.fullPath) (\(reason))")
+        }
+        print("downloaded from iCloud: \(text(report.downloaded)), released again: \(text(report.released))")
         if let failure = report.failure { print("reason: \(failure)") }
         print("status: \(report.status.rawValue)")
     }

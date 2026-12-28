@@ -8,11 +8,18 @@ struct Worklist {
         /// Copies that are replaced or have to make room.
         var affected = 0
         var deletions = 0
+        /// Files whose contents have to come from iCloud. Also counted above.
+        var downloads = 0
+        var downloadBytes: Int64 = 0
 
         mutating func add(_ item: Item) {
             if item.facts.kind != .folder { files += 1 }
             bytes += item.contentSize
             affected += item.affected
+            if item.needsDownload {
+                downloads += 1
+                downloadBytes += item.contentSize
+            }
         }
     }
 
@@ -24,6 +31,8 @@ struct Worklist {
     private(set) var folderUpdates: [Item] = []
     /// Files and links that are new or changed, and those that have to be compared at the source.
     private(set) var files: [Item] = []
+    /// New or changed files whose contents have to come from iCloud first.
+    private(set) var downloads: [Item] = []
     /// Contents come before their folder.
     private(set) var deletions: [Catalog.Entry] = []
     /// Packages with any work in them, by their full path. They are planned again on their own.
@@ -53,8 +62,6 @@ struct Worklist {
             let isFolder = item.facts.kind == .folder
             if let parent = item.path.parent, leftFolders.contains(parent) {
                 omit(item.path, .insideOmittedFolder)
-            } else if item.needsDownload {
-                omit(item.path, .onlineOnly)
             } else if isFolder, item.change == .changed {
                 folderUpdates.append(item)
                 continue
@@ -64,7 +71,9 @@ struct Worklist {
                     omit(entry.path, .awaitingConfirmation)
                 }
             } else {
-                if !isFolder {
+                if item.needsDownload {
+                    downloads.append(item)
+                } else if !isFolder {
                     files.append(item)
                 } else if item.clearFirst.isEmpty {
                     newFolders.append(item)
@@ -103,9 +112,12 @@ struct Worklist {
     /// rest would leave a package that never existed.
     var isBlocked: Bool { omissions.contains { $0.reason == .inTheWay } }
 
+    /// True if something new exists only in iCloud and must not be fetched.
+    var lacksContents: Bool { omissions.contains { $0.reason == .onlineOnly } }
+
     /// True if copies would be replaced or removed.
     var changesExistingCopies: Bool {
-        !deletions.isEmpty || !clearingFolders.isEmpty || files.contains { !$0.isPlainlyNew && $0.change != .verifyAtSource }
+        !deletions.isEmpty || !clearingFolders.isEmpty || (files + downloads).contains { !$0.isPlainlyNew && $0.change != .verifyAtSource }
     }
 
     private mutating func omit(_ path: RelativePath?, _ reason: RunReport.Reason) {

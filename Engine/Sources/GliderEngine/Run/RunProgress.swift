@@ -25,6 +25,14 @@ public struct RunProgress: Hashable, Sendable {
     /// Contents read during the last seconds.
     public internal(set) var bytesPerSecond: Double = 0
     public internal(set) var errors = 0
+
+    /// Files that are on their way from iCloud right now.
+    public internal(set) var downloadsRunning = 0
+    public internal(set) var downloadsDone = 0
+    public internal(set) var downloadedBytes: Int64 = 0
+    /// Unknown until the scan has finished.
+    public internal(set) var downloadsTotal: Int?
+    public internal(set) var downloadBytesTotal: Int64?
 }
 
 /// Counts the work of all threads and publishes the numbers four times a second. Only the newest

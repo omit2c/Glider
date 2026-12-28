@@ -43,6 +43,14 @@ public struct RunReport: Sendable {
     public internal(set) var losesPermissions = false
     public internal(set) var suggestions: [FolderSuggestion] = []
 
+    /// Files that Glider has fetched from iCloud.
+    public internal(set) var downloaded = ChangePlan.Total()
+    /// Fetched files whose local copy is gone again.
+    public internal(set) var released = ChangePlan.Total()
+    /// Fetched files that stay on this Mac although the preset saves space. That is no omission: they may
+    /// well be backed up.
+    public internal(set) var keptDownloads: [Item: KeptReason] = [:]
+
     /// Names that the destination may treat as one. The omitted item comes first.
     public var nameCollisions: [(omitted: Item, kept: Item)] {
         omissions.compactMap { omission in
@@ -82,9 +90,35 @@ public struct RunReport: Sendable {
         public internal(set) var olderVersion: Catalog.Entry?
     }
 
+    /// Why the local copy of a downloaded file was not released.
+    public enum KeptReason: Hashable, Sendable {
+        /// macOS offloaded it only during the run, so it was on this Mac before.
+        case wasLocal
+        /// Changed since it was requested or backed up.
+        case sourceChanged
+        /// iCloud does not have its latest state yet, or there is a conflict.
+        case notUploaded
+        /// Its copy could not be confirmed at the destination.
+        case copyNotConfirmed
+        /// Says how macOS refused, without any path.
+        case refused(String)
+        /// The run ended first, or the file could not be backed up.
+        case unfinished
+    }
+
     public enum Reason: Hashable, Sendable {
         /// The contents exist only in iCloud.
         case onlineOnly
+        /// The download did not get anywhere.
+        case downloadStalled
+        /// Says what macOS answered, without any path.
+        case downloadFailed(String)
+        /// So many downloads in a row failed that this one was not tried.
+        case iCloudNotAvailable
+        /// Larger than the download budget of the preset. For a file package, all its missing files count.
+        case exceedsDownloadBudget(needed: Int64)
+        /// The download would use up the reserve of free space on this Mac.
+        case notEnoughLocalSpace(needed: Int64)
         /// It changed during every attempt. For a file package, something in it did.
         case changedWhileCopying
         /// Gone since the scan.
@@ -113,6 +147,14 @@ public struct RunReport: Sendable {
 
         /// False for reasons that call for a decision about the backup and not about the item.
         var canBeAccepted: Bool { self != .awaitingConfirmation && self != .destinationChanged }
+
+        /// The item itself is fine, but its contents did not get here.
+        var isMissingDownload: Bool {
+            switch self {
+            case .onlineOnly, .downloadStalled, .downloadFailed, .iCloudNotAvailable: true
+            default: false
+            }
+        }
     }
 }
 
@@ -123,6 +165,9 @@ extension RunReport.Reason {
         case SourceError.missing: self = .vanished
         case SourceError.changed: self = .changedWhileCopying
         case SourceError.offloaded: self = .onlineOnly
+        case CloudError.stalled: self = .downloadStalled
+        case CloudError.failed(let answer): self = .downloadFailed(answer)
+        case CloudError.unavailable: self = .iCloudNotAvailable
         case SourceError.failed(_, let errno): self = .unreadable(errno: errno)
         case DestinationError.nameTaken(_, let name): self = .nameTaken(by: name)
         case DestinationError.nameNotAllowed: self = .nameNotAllowed
@@ -139,6 +184,11 @@ extension RunReport.Reason {
     public var code: String {
         switch self {
         case .onlineOnly: "onlineOnly"
+        case .downloadStalled: "downloadStalled"
+        case .downloadFailed(let answer): "downloadFailed:\(answer)"
+        case .iCloudNotAvailable: "iCloudNotAvailable"
+        case .exceedsDownloadBudget(let needed): "exceedsDownloadBudget:\(needed)"
+        case .notEnoughLocalSpace(let needed): "notEnoughLocalSpace:\(needed)"
         case .changedWhileCopying: "changedWhileCopying"
         case .vanished: "vanished"
         case .unreadable(let errno): "unreadable:\(errno)"

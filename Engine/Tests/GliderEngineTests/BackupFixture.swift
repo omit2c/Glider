@@ -9,6 +9,7 @@ import Testing
 final class BackupFixture: Sendable {
     let root: URL
     private let preset: Mutex<Preset>
+    let cloud: FakeCloud
     var source: URL { root.appending(path: "source") }
     var catalogs: URL { root.appending(path: "catalogs") }
     var presetFile: URL { root.appending(path: "preset.json") }
@@ -16,6 +17,7 @@ final class BackupFixture: Sendable {
     init(_ strategy: Strategy, destination: URL? = nil) throws {
         setenv("GLIDER_NO_FLUSH", "1", 1)
         root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "backup-\(UUID().uuidString)")
+        cloud = FakeCloud(storage: root.appending(path: "cloud"))
         let source = root.appending(path: "source"), target = destination ?? root.appending(path: "destination")
         for folder in [source, target, root.appending(path: "catalogs")] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -54,14 +56,17 @@ final class BackupFixture: Sendable {
 
     func coordinator(
         approval: Approval? = nil, acceptingUnclear: Bool = false, batchSize: Int = 256, checksCompleted: Bool? = nil,
-        stallLimit: Duration = RunCoordinator.stallLimit, reconnects: [Duration] = [], save: (@Sendable (Preset) throws -> Void)? = nil,
+        stallLimit: Duration = RunCoordinator.stallLimit, reconnects: [Duration] = [],
+        downloadTime: Duration = .seconds(180), save: (@Sendable (Preset) throws -> Void)? = nil,
         hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
-        RunCoordinator(
+        var patience = RunCoordinator.Patience(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: reconnects)
+        patience.downloads = downloadTime
+        patience.releases = .milliseconds(100)
+        return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: Writer(macID: "mac", macName: "Mac"),
             approvals: approval.map { [path("S"): $0] } ?? [:], acceptingUnclear: acceptingUnclear,
-            patience: .init(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: reconnects), batchSize: batchSize,
-            checksCompleted: checksCompleted, stallLimit: stallLimit, save: save ?? { [self] in saved = $0 }, hook: hook)
+            patience: patience, batchSize: batchSize, checksCompleted: checksCompleted, stallLimit: stallLimit, cloud: cloud, save: save ?? { [self] in saved = $0 }, hook: hook)
     }
 
     func run(
@@ -81,7 +86,10 @@ final class BackupFixture: Sendable {
         let products = Bundle(for: BackupFixture.self).bundleURL.deletingLastPathComponent()
         process.executableURL = products.appending(path: "glider-dev")
         process.arguments = ["run", "--preset", presetFile.path, "--catalogs", catalogs.path]
-        process.environment = ["GLIDER_STOP": point, "GLIDER_BATCH": "4", "GLIDER_NO_FLUSH": "1", "HOME": root.path]
+        process.environment = [
+            "GLIDER_STOP": point, "GLIDER_BATCH": "4", "GLIDER_NO_FLUSH": "1", "HOME": root.path,
+            "GLIDER_FAKE_CLOUD": root.appending(path: "cloud").path,
+        ]
         process.standardOutput = output
         process.standardError = output
         let text = Task.detached { String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }

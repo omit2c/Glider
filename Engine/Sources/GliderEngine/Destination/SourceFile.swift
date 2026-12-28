@@ -117,6 +117,15 @@ public final class SourceFile: Sendable {
         return Array(hash.finalize())
     }
 
+    /// What the source says about a file, without opening it.
+    static func facts(of path: RelativePath, in source: ScanSource) throws -> FileFacts {
+        let folder = try SourceFolder(source, for: path)
+        var info = stat()
+        guard fstatat(folder.descriptor, folder.relative, &info, AT_SYMLINK_NOFOLLOW_ANY) == 0 else { throw SourceError(errno, path) }
+        guard info.st_mode & S_IFMT == S_IFREG else { throw SourceError.changed(path) }
+        return FileFacts(info, kind: .file)
+    }
+
     /// True only if the source can be opened and has nothing at this path.
     static func isMissing(_ path: RelativePath, in source: ScanSource) -> Bool {
         guard let folder = try? SourceFolder(source, for: path) else { return false }

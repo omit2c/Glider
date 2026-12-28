@@ -56,6 +56,8 @@ import Testing
         preset.rules = [Rule(kind: .path(try RelativePath("Desktop/old"))), Rule(isEnabled: false, kind: .pattern("*.log"))]
         preset.exceptions = [try RelativePath("Desktop/build/cafe\u{301}")]
         preset.cloudMode = .localOnly
+        preset.downloadBudget = 5
+        preset.freeSpaceReserve = 0
         preset.concurrency = ConcurrencyLimits(smallCopies: 8, downloads: 2)
         preset.destinationVolume = .network(share: "backups")
         preset.destinationSubfolder = "Glider Backups/Projects"
@@ -161,7 +163,9 @@ import Testing
         var preset = preset([])
         preset.retention.days = 0
         preset.concurrency.largeCopies = 0
-        #expect(preset.problems == [.invalidRetention, .invalidConcurrency])
+        preset.downloadBudget = 0
+        preset.freeSpaceReserve = -1
+        #expect(preset.problems == [.invalidRetention, .invalidConcurrency, .invalidDownloadLimit, .invalidDownloadLimit])
     }
 
     @Test(arguments: [("Work/Home: a ", "Work-Home- a"), ("Projects", "Projects"), ("..", nil), ("", nil)])

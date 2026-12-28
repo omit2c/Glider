@@ -13,6 +13,10 @@ public final class RunCoordinator: Sendable {
         /// Waiting times before looking for a lost destination again, about 20 minutes altogether. They
         /// start over once something was backed up again.
         public var reconnects: [Duration] = [5, 15, 30, 60, 120, 300, 300, 300].map { .seconds($0) }
+        /// How long a small file may take to come from iCloud. Large ones get more.
+        public var downloads = Duration.seconds(180)
+        /// How long macOS may take to release a local copy. Measured were 0.3 to 0.6 seconds.
+        public var releases = Duration.seconds(15)
 
         public init() {}
 
@@ -32,6 +36,7 @@ public final class RunCoordinator: Sendable {
     private let batchSize: Int
     private let checksCompleted: Bool?
     private let stallLimit: Duration
+    private let cloud: CloudSession
     private let save: @Sendable (Preset) throws -> Void
     private let hook: @Sendable (RunPoint) throws -> Void
     private let meter = ProgressMeter()
@@ -56,11 +61,11 @@ public final class RunCoordinator: Sendable {
     public convenience init(
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience = Patience(),
-        save: @escaping @Sendable (Preset) throws -> Void
+        cloud: any CloudAccess = ICloudAccess(), save: @escaping @Sendable (Preset) throws -> Void
     ) {
         self.init(
             preset: preset, profiles: profiles, catalogFolder: catalogFolder, writer: writer, approvals: approvals,
-            acceptingUnclear: acceptingUnclear, patience: patience, batchSize: 256, save: save, hook: { _ in })
+            acceptingUnclear: acceptingUnclear, patience: patience, batchSize: 256, cloud: cloud, save: save, hook: { _ in })
     }
 
     /// `checksCompleted` says whether to distrust what the destination had confirmed before an
@@ -68,7 +73,8 @@ public final class RunCoordinator: Sendable {
     package init(
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience, batchSize: Int,
-        checksCompleted: Bool? = nil, stallLimit: Duration = stallLimit, save: @escaping @Sendable (Preset) throws -> Void,
+        checksCompleted: Bool? = nil, stallLimit: Duration = stallLimit, cloud: any CloudAccess = ICloudAccess(),
+        save: @escaping @Sendable (Preset) throws -> Void,
         hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
         self.preset = Mutex(preset)
@@ -81,6 +87,7 @@ public final class RunCoordinator: Sendable {
         self.batchSize = batchSize
         self.checksCompleted = checksCompleted
         self.stallLimit = stallLimit
+        self.cloud = CloudSession(access: cloud, mode: preset.cloudMode)
         self.save = save
         self.hook = hook
     }
@@ -186,6 +193,7 @@ public final class RunCoordinator: Sendable {
         return await Task { [failure, store] in
             var report = await ledger.finish(after: failure)
             report.losesPermissions = store?.losesPermissions ?? false
+            cloud.describe(in: &report)
             if let store, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
                 // Nothing depends on this. The next run of this Mac takes over what is left.
                 try? await onControl {
@@ -335,33 +343,47 @@ public final class RunCoordinator: Sendable {
         var held: [RelativePath: ChangePlan.Extent] = [:]
         for (source, part) in zip(sources, plan.sources) where source.protection.isHeld { held[part.name] = part.extent }
         await ledger.note(plan, held: held)
+        cloud.note(plan)
 
-        let needed = Self.spaceNeeded(for: plan, preset.strategy, held: held)
+        let budget = preset.downloadBudget ?? Preset.defaultDownloadBudget
+        let needed = Self.spaceNeeded(for: plan, preset.strategy, held: held, downloadBudget: budget)
         let free = try await onControl { try store.freeSpace() }
         guard needed <= free else { throw RunFailure.notEnoughSpace(needed: needed, free: free) }
 
+        let lane = CloudLane(
+            session: cloud, downloads: .init("Glider downloads", threads: preset.concurrency.downloads ?? ConcurrencyLimits.cloud.start),
+            releases: .init("Glider releases", threads: 4), proof: try await proof(store), budget: budget,
+            reserve: preset.freeSpaceReserve ?? Preset.defaultFreeSpaceReserve, patience: patience.downloads,
+            releaseTime: patience.releases)
         let phase = CopyPhase(
             store: store, ledger: ledger, meter: meter, matcher: matcher, cloudMode: preset.cloudMode, strategy: preset.strategy,
             smallFiles: pool("Glider copy", copies),
             largeFiles: pool("Glider copy large", preset.concurrency.largeCopies ?? ConcurrencyLimits.large.start),
-            stallLimit: stallLimit, retryDelays: patience.retries, gate: gate, steps: steps, hook: hook)
+            stallLimit: stallLimit, retryDelays: patience.retries, gate: gate, steps: steps, cloud: lane, hook: hook)
         try await phase.run(plan, of: sources)
     }
 
     /// A versioned preset keeps the old copy. The others give its space back, and a volume that gets too
     /// full in between ends the run without damage.
     private static func spaceNeeded(
-        for plan: ChangePlan, _ strategy: Strategy, held: [RelativePath: ChangePlan.Extent]
+        for plan: ChangePlan, _ strategy: Strategy, held: [RelativePath: ChangePlan.Extent], downloadBudget: Int64
     ) -> Int64 {
         plan.sources.reduce(0) { total, source in
             source.items.reduce(total) { total, item in
-                guard !item.needsDownload, item.change != .verifyAtSource else { return total }
+                // What does not fit into the budget is not backed up.
+                guard item.change != .verifyAtSource, !item.needsDownload || item.contentSize <= downloadBudget else { return total }
                 if item.isPlainlyNew { return total + item.contentSize }
                 if held[source.name] != nil { return total }
                 let old = strategy == .versioned ? 0 : item.previous?.version.size ?? 0
                 return total + max(0, item.contentSize - old)
             }
         }
+    }
+
+    /// What it takes to trust a copy before the local one goes.
+    private func proof(_ store: DestinationStore) async throws -> CopyRelease.Proof {
+        if isServer(store) { return .readBack }
+        return try await onControl { try store.canFlushMoves() ? .flushed : .none }
     }
 
     // MARK: Parts
@@ -442,6 +464,8 @@ public final class RunCoordinator: Sendable {
             $0.itemsFound = 0
             $0.filesDone = 0
             $0.bytesDone = 0
+            $0.downloadsDone = 0
+            $0.downloadedBytes = 0
         }
         var planner = ChangePlanner(sources: known, matcher: matcher, cloudMode: currentPreset.cloudMode)
         for source in places.sources where source.identity == nil {
