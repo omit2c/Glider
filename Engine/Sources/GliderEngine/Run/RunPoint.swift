@@ -23,6 +23,10 @@ package enum RunPoint: Hashable, Sendable {
     /// The journal says so, but the catalog does not know yet.
     case settled(Int)
     case recorded(Int)
+    /// Again and again while a file is on its way from iCloud.
+    case downloading(RelativePath)
+    /// In the catalog, and right before macOS is asked to release the local copy.
+    case releasing(RelativePath)
     /// The catalog has finished the run, and its journal is still there.
     case finished
     /// Before each block of the catalog that goes to the destination.

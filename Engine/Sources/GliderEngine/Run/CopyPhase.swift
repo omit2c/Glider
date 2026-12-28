@@ -14,7 +14,7 @@ struct CopyPhase: Sendable {
         let protection: Protection
     }
 
-    private struct Work: Sendable {
+    struct Work: Sendable {
         let source: Source
         let item: ChangePlan.Item
         var path: RelativePath { source.scan.name.appending(item.path) }
@@ -22,11 +22,14 @@ struct CopyPhase: Sendable {
         var reportItem: RunReport.Item { .init(source: source.scan.name, path: item.path) }
     }
 
-    private struct Package: Sendable {
+    struct Package: Sendable {
         let source: Source
         let path: RelativePath
         let files: Int
         let bytes: Int64
+        /// The part that has to come from iCloud, as far as the scan saw.
+        let downloads: Int
+        let downloadBytes: Int64
         /// How many copies the plan of the whole run wants to replace or remove here.
         let affected: Int
         /// Reduced to what the catalog has of this package.
@@ -48,13 +51,14 @@ struct CopyPhase: Sendable {
     let gate: PauseGate
     let steps: StepCounter
     let tuner: CopyTuner
+    let cloud: CloudLane
     let hook: @Sendable (RunPoint) throws -> Void
-    private let failedFolders = FailedFolders()
+    let failedFolders = FailedFolders()
 
     init(
         store: DestinationStore, ledger: RunLedger, meter: ProgressMeter, matcher: RuleMatcher, cloudMode: CloudMode,
         strategy: Strategy, smallFiles: IOThreadPool, largeFiles: IOThreadPool, stallLimit: Duration,
-        retryDelays: [Duration], gate: PauseGate, steps: StepCounter, tuner: CopyTuner,
+        retryDelays: [Duration], gate: PauseGate, steps: StepCounter, tuner: CopyTuner, cloud: CloudLane,
         hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
         self.store = store
@@ -70,6 +74,7 @@ struct CopyPhase: Sendable {
         self.gate = gate
         self.steps = steps
         self.tuner = tuner
+        self.cloud = cloud
         self.hook = hook
     }
 
@@ -79,6 +84,7 @@ struct CopyPhase: Sendable {
     /// added what is new and taken nothing away.
     func run(_ plan: ChangePlan, of sources: [Source]) async throws {
         var clearing: [Work] = [], folders: [Work] = [], small: [Work] = [], large: [Work] = [], packages: [Package] = []
+        var online: [CloudJob] = []
         var deletions: [(source: Source, entries: [Catalog.Entry])] = []
         var filesTotal = 0, bytesTotal: Int64 = 0
         for (part, source) in zip(plan.sources, sources) {
@@ -90,30 +96,48 @@ struct CopyPhase: Sendable {
             folders += list.newFolders.map { Work(source: source, item: $0) }
             for item in list.files {
                 let work = Work(source: source, item: item)
-                if work.isLarge { large.append(work) } else { small.append(work) }
+                if item.change != .verifyAtSource, cloud.session.download(work.path) != nil {
+                    // Fetched before the destination was lost, so it can still be released.
+                    online.append(CloudJob(work: .file(work)))
+                } else if work.isLarge {
+                    large.append(work)
+                } else {
+                    small.append(work)
+                }
             }
+            online += list.downloads.map { CloudJob(work: .file(Work(source: source, item: $0))) }
             deletions.append((source, list.deletions))
             let found = self.packages(of: list, in: source, mayDelete: part.deletionBlock == nil, &finder)
-            packages += found
-            filesTotal += list.files.count + found.reduce(0) { $0 + $1.files }
-            bytesTotal += list.files.reduce(0) { $0 + $1.contentSize } + found.reduce(0) { $0 + $1.bytes }
+            let unreleased = cloud.session.unreleased.keys
+            for package in found {
+                let isOnline = package.downloads > 0 || unreleased.contains { $0.isInside(package.path) }
+                if isOnline { online.append(CloudJob(work: .package(package))) } else { packages.append(package) }
+            }
+            let files = list.files + list.downloads
+            filesTotal += files.count + found.reduce(0) { $0 + $1.files }
+            bytesTotal += files.reduce(0) { $0 + $1.contentSize } + found.reduce(0) { $0 + $1.bytes }
         }
+        online += releasesOnly(sources, besides: online)
         meter.change {
             $0.phase = .copying
             $0.filesTotal = filesTotal
             $0.bytesTotal = bytesTotal
+            $0.downloadsTotal = online.reduce(0) { $0 + $1.downloads }
+            $0.downloadBytesTotal = online.reduce(0) { $0 + $1.downloadBytes }
         }
 
         try await clear(clearing)
         _ = try await concurrently(folders) { try await createFolder($0) }
-        let work = (small, large, packages)
+        let work = (small, large, packages, online)
         try await withThrowingTaskGroup(of: Void.self) { group in
             // Apart, so that large files waiting for their worker do not keep small ones out.
             group.addTask { _ = try await concurrently(work.0) { try await backUp($0) } }
             group.addTask { _ = try await concurrently(work.1) { try await backUp($0) } }
             group.addTask { _ = try await concurrently(work.2) { try await backUp($0) } }
+            group.addTask { try await backUpOnline(work.3) }
             while try await group.next() != nil {}
         }
+        try await backUpOnline(cloud.late.take())
         for (source, entries) in deletions { try await remove(entries, of: source) }
         try await ledger.commitAll()
     }
@@ -145,7 +169,8 @@ struct CopyPhase: Sendable {
             // It is there, or it would have been deleted as a whole. So nothing in it is no accident.
             known.mayBeEmpty = true
             return Package(
-                source: source, path: path, files: amount.files, bytes: amount.bytes,
+                source: source, path: path, files: amount.files, bytes: amount.bytes, downloads: amount.downloads,
+                downloadBytes: amount.downloadBytes,
                 affected: amount.affected + (strategy == .incremental ? 0 : amount.deletions), known: known, mayDelete: mayDelete)
         }
     }
@@ -201,6 +226,8 @@ struct CopyPhase: Sendable {
                 let copy = try await retrying { try await stage(work, portion) }
                 await add(copy, work)
             }
+        } catch SourceError.offloaded {
+            try await leaveForCloud(work)
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
             await ledger.omit([.init(item: work.reportItem, reason: reason)])
@@ -220,7 +247,7 @@ struct CopyPhase: Sendable {
     private func pool(for work: Work) -> IOThreadPool { work.isLarge ? largeFiles : smallFiles }
 
     /// Tries again after a while if the file changed meanwhile, or if the error may pass by itself.
-    private func retrying<Value: Sendable>(_ attempt: () async throws -> Value) async throws -> Value {
+    func retrying<Value: Sendable>(_ attempt: () async throws -> Value) async throws -> Value {
         for delay in retryDelays {
             do { return try await attempt() } catch where Self.mayPass(error) {}
             try await Task.sleep(for: delay)
@@ -233,7 +260,7 @@ struct CopyPhase: Sendable {
 
     private static func mayPass(_ error: any Error) -> Bool {
         switch error {
-        case SourceError.changed: true
+        case SourceError.changed, CloudError.failed: true
         case SourceError.failed(_, let code), DestinationError.failed(.some, let code): passingCodes.contains(code)
         default: false
         }
@@ -253,7 +280,7 @@ struct CopyPhase: Sendable {
         }
     }
 
-    private func stage(_ work: Work, _ portion: ProgressPortion) async throws -> StagedCopy {
+    func stage(_ work: Work, _ portion: ProgressPortion) async throws -> StagedCopy {
         try await reading(work) { job, watch in
             try store.path(.current(work.path))   // before copying a file whose name cannot be kept
             let run = ledger.run.folderName, step = steps.next()
@@ -333,12 +360,19 @@ struct CopyPhase: Sendable {
         case omitted(Work, RunReport.Reason)
         case awaitingConfirmation
         case changedMeanwhile
+
+        var missingDownload: RunReport.Reason? {
+            if case .omitted(_, let reason) = self, reason.isMissingDownload { reason } else { nil }
+        }
     }
 
     /// Publishes nothing until everything is staged and a second look finds the package unchanged.
     /// A retry covers the whole package, but copies only what has changed since the last attempt.
-    private func backUp(_ package: Package) async throws {
-        let portion = ProgressPortion(files: package.files, bytes: package.bytes, of: meter)
+    ///
+    /// With a `share` of the download budget, missing contents are fetched first. Without it, a package
+    /// that lacks some waits until everything else is done.
+    func backUp(_ package: Package, _ share: DownloadShare? = nil, isLate: Bool = false) async throws {
+        let portion = ProgressPortion(files: isLate ? 0 : package.files, bytes: isLate ? 0 : package.bytes, of: meter)
         defer { portion.finish() }
         let item = RunReport.Item(source: package.source.scan.name, path: package.path.belowSource)
         var staged: [RelativePath: StagedCopy] = [:]
@@ -359,6 +393,22 @@ struct CopyPhase: Sendable {
                 reason = .inTheWay
                 break
             }
+            if list.lacksContents {
+                reason = .onlineOnly
+                break
+            }
+            if !list.downloads.isEmpty {
+                guard let share else {
+                    try await discard(Array(staged.values))
+                    return cloud.late.add(.package(package))
+                }
+                // All of it has to be here at the same time, or it could not be compared in the end.
+                let needed = list.downloads.reduce(0) { $0 + $1.contentSize }
+                guard share.grow(to: needed) else {
+                    reason = .exceedsDownloadBudget(needed: needed)
+                    break
+                }
+            }
             if list.changesExistingCopies, package.source.protection.isHeld {
                 reason = .awaitingConfirmation
                 break
@@ -378,8 +428,8 @@ struct CopyPhase: Sendable {
                 try await discard([copy])
             }
             let kept = staged
-            let results = try await concurrently(list.files.map { Work(source: package.source, item: $0) }) {
-                try await prepare($0, kept: kept[$0.path], portion)
+            let results = try await concurrently((list.files + list.downloads).map { Work(source: package.source, item: $0) }) {
+                try await prepare($0, kept: kept[$0.path], portion, share)
             }
             for case .staged(let work, let copy) in results { staged[work.path] = copy }
 
@@ -396,14 +446,25 @@ struct CopyPhase: Sendable {
                 case .changedMeanwhile: false
                 }
             }
-            guard isUnchanged else { continue }
+            guard isUnchanged else {
+                reason = .changedWhileCopying
+                continue
+            }
+            // The rest alone would be a package that never existed.
+            if let missing = results.lazy.compactMap(\.missingDownload).first {
+                reason = missing
+                // Offloaded only now, or a failure that may pass. The next look plans the download again.
+                switch missing {
+                case .onlineOnly, .downloadFailed: continue
+                default: break
+                }
+                break
+            }
             if results.contains(where: { if case .awaitingConfirmation = $0 { true } else { false } }) {
                 reason = .awaitingConfirmation
                 break
             }
-            await publish(list, results, of: package)
-            try await ledger.commitIfDue()
-            return
+            return try await publish(list, results, of: package, share)
         }
         try await discard(Array(staged.values))
         await ledger.omit([.init(item: item, reason: reason)])
@@ -426,9 +487,12 @@ struct CopyPhase: Sendable {
         return (planner.finish().sources[0], facts)
     }
 
-    private func prepare(_ work: Work, kept: StagedCopy?, _ portion: ProgressPortion) async throws -> PackageResult {
+    private func prepare(
+        _ work: Work, kept: StagedCopy?, _ portion: ProgressPortion, _ share: DownloadShare?
+    ) async throws -> PackageResult {
         if let kept { return .staged(work, kept) }
         do {
+            if let share, work.item.needsDownload { try await fetch(work, share) }
             if work.item.change == .verifyAtSource {
                 if let facts = try await verify(work, portion) { return .touched(work, facts) }
                 guard work.source.protection.allows(more: 1) else { return .awaitingConfirmation }
@@ -443,14 +507,17 @@ struct CopyPhase: Sendable {
     }
 
     /// Puts everything into one batch, so that a crash cannot leave half of it.
-    private func publish(_ list: Worklist, _ results: [PackageResult], of package: Package) async {
+    private func publish(
+        _ list: Worklist, _ results: [PackageResult], of package: Package, _ share: DownloadShare?
+    ) async throws {
         let source = package.source.scan.name
         await ledger.omit(list.omissions)
-        var files: [Step] = []
+        var files: [Step] = [], copies: [Work] = []
         for result in results {
             switch result {
             case .staged(let work, let copy):
                 files.append(Step(copy, for: work.item, of: source, strategy))
+                copies.append(work)
                 await ledger.note(copy.losses, of: work.reportItem)
             case .touched(let work, let facts): files.append(touched(work, facts))
             case .omitted(let work, let reason): await ledger.omit([.init(item: work.reportItem, reason: reason)])
@@ -459,7 +526,10 @@ struct CopyPhase: Sendable {
         }
         files += list.folderUpdates.map { $0.folderUpdate(in: source) }
         let folders = (list.clearingFolders + list.newFolders).map { Step(folder: $0, of: source, strategy) }
-        await ledger.add(Self.levels(folders).map(\.steps) + [files] + removals(of: list.deletions, source))
+        let sequence = Self.levels(folders).map(\.steps) + [files] + removals(of: list.deletions, source)
+        if let share { return try await publishAndRelease(sequence, copies, share) }
+        await ledger.add(sequence)
+        try await ledger.commitIfDue()
     }
 
     private func discard(_ copies: [StagedCopy]) async throws {
@@ -512,7 +582,7 @@ final class StepCounter: Sendable {
     func next() -> String { String(count.add(1, ordering: .relaxed).newValue) }
 }
 
-private final class FailedFolders: Sendable {
+final class FailedFolders: Sendable {
     private let folders = Mutex<Set<RelativePath>>([])
     func add(_ path: RelativePath) { _ = folders.withLock { $0.insert(path) } }
     func contain(_ path: RelativePath) -> Bool {
@@ -550,7 +620,7 @@ extension Catalog.Change {
 }
 
 extension FileFacts {
-    fileprivate func hasSizeAndTime(of version: Catalog.Version) -> Bool {
+    func hasSizeAndTime(of version: Catalog.Version) -> Bool {
         size == version.size && Self.isSameSourceTime(modifiedNanoseconds, version.modifiedNanoseconds)
     }
 }

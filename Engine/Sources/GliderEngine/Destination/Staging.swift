@@ -142,6 +142,8 @@ extension DestinationStore {
         guard found.kind == .file, let known = copy.destination, found.matches(known) else { return false }
         let file = try root.openFile(path, for: place)
         defer { close(file) }
+        // What this Mac remembers of its own writes says nothing about the server.
+        if root.isNetwork { root.uncache(file, at: path) }
         return try Checksum.sha256(checkpoint: checkpoint) { buffer in
             while true {
                 let count = Darwin.read(file, buffer.baseAddress, buffer.count)

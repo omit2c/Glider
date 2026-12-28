@@ -29,7 +29,8 @@ The window and `~/Library/Logs/GliderAccessProbe.log` show the same lines. Each 
 | --- | --- |
 | iCloud Drive | Counts the entries in the iCloud Drive root. |
 | iCloud app folders | Runs `ICloudProbe.listAppFolders` on `~/Library/Mobile Documents`. |
-| iCloud probe | Creates the folder `Glider Test` in iCloud Drive if it is missing, then runs `ICloudProbe` in it. This is the only check that writes files outside the app's own log and settings. |
+| iCloud probe | Creates the folder `Glider Test` in iCloud Drive if it is missing, then runs `ICloudProbe` in it. |
+| iCloud backup check | Uses the same folder and runs `ICloudCheck`: whole backup runs with files that are downloaded, backed up to a temporary folder and released again. Takes a few minutes. The last line says `RESULT PASS` or `RESULT FAIL`. |
 | Desktop, Documents, Downloads | Counts the top-level entries of that folder. |
 | Network folder | Counts the entries of the folder you typed in and logs the volume type. |
 | Mount SMB | Mounts the `smb://` URL with the login saved in the keychain and no login window. An already mounted share reports `EEXIST` (errno 17). The app never unmounts anything. The log shows `<share>` instead of the URL, but it does show the mount point, which contains the share name. |
@@ -37,6 +38,8 @@ The window and `~/Library/Logs/GliderAccessProbe.log` show the same lines. Each 
 | Open saved bookmark | Resolves that bookmark and counts the entries again. Quit and reopen the app first. It does not mount missing volumes. |
 | Wi-Fi name | Asks for the Wi-Fi name before and after requesting location access. The log only says whether a name was returned. |
 | Full Disk Access | Opens `/Library/Preferences/com.apple.TimeMachine.plist` and closes it without reading it. macOS refuses this without Full Disk Access. It is an indicator, not an official query, and the attempt may add the app to the Full Disk Access list in System Settings, switched off. |
+
+The two checks with test files are the only ones that write outside the app's own log and settings.
 
 The access checks log counts and error codes, never file names. What `ICloudProbe` logs is up to that module. Read the log before you share it.
 

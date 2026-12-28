@@ -419,8 +419,7 @@ import Testing
         #expect(await run().deletionBlocks.isEmpty)
     }
 
-    /// Two folders of a plan made by hand, because a temporary folder cannot hold offloaded files.
-    @Test func filesOnlyInICloudAreNeverWork() {
+    @Test func filesOnlyInICloudAreWorkOfTheirOwn() {
         var planner = ChangePlanner(
             sources: [KnownSource(name: path("S"))], matcher: RuleMatcher(rules: [], exceptions: []), cloudMode: .saveSpace)
         func facts(_ kind: FileKind, offloaded: Bool = false) -> FileFacts {
@@ -433,7 +432,8 @@ import Testing
         planner.add(.finished(isComplete: true))
         let list = Worklist(planner.finish().sources[0])
         #expect(list.files.map(\.path) == [path("local")])
-        #expect(list.omissions == [.init(item: .init(source: path("S"), path: path("online")), reason: .onlineOnly)])
+        #expect(list.downloads.map(\.path) == [path("online")])
+        #expect(list.omissions.isEmpty)
     }
 
     @Test func aStrangersFileInCurrentIsLeftAlone() async throws {

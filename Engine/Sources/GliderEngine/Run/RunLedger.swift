@@ -16,6 +16,10 @@ actor RunLedger {
     private var publisher: StepPublisher?
     private var pending: [StepSequence] = []
     private var pendingSteps = 0
+    /// Get the results of their steps as soon as the catalog has them.
+    private var watchers: [AsyncStream<StepResults>.Continuation] = []
+    /// What releasing local copies has changed at the source. Goes into the catalog with the next batch.
+    private var released: [(source: Catalog.Source.ID, change: Catalog.Change)] = []
     private var lastCommit = ContinuousClock.now
     private var isCommitting = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -52,6 +56,7 @@ actor RunLedger {
     func disconnect(isServer: Bool) async {
         while isCommitting { await withCheckedContinuation { waiting.append($0) } }
         publisher = nil
+        forgetWatchers()
         if isServer, recordedBatch > 0 { isUnresolved = true }
     }
 
@@ -61,6 +66,8 @@ actor RunLedger {
         self.publisher = publisher
         pending = []
         pendingSteps = 0
+        forgetWatchers()
+        released = []
         failure = nil
         recordedBatch = try await catalog.run(run.id)?.journalBatch ?? 0
         isUnresolved = false
@@ -120,6 +127,30 @@ actor RunLedger {
         pendingSteps += sequence.reduce(0) { $0 + $1.count }
     }
 
+    typealias StepResults = [(step: Step, outcome: StepOutcome)]
+
+    /// Like `add`. The stream gives the results of the whole batch once they are in the catalog. It ends
+    /// without them if that fails.
+    func addAndWatch(_ sequence: StepSequence) -> AsyncStream<StepResults> {
+        add(sequence)
+        let (stream, watcher) = AsyncStream.makeStream(of: StepResults.self)
+        watchers.append(watcher)
+        return stream
+    }
+
+    private func forgetWatchers() {
+        for watcher in watchers { watcher.finish() }
+        watchers = []
+    }
+
+    /// A released file has another status change time. With it in the catalog, a later run does not take the
+    /// file for a touched one.
+    func noteRelease(of item: RunReport.Item, _ facts: FileFacts) {
+        guard let path = item.path, let source = sourceIDs[item.source] else { return }
+        released.append((source, .sourceTouched(
+            path, inode: facts.inode, statusChangedNanoseconds: facts.statusChangedNanoseconds, mode: facts.mode)))
+    }
+
     func note(_ losses: Set<MetadataLoss>, of item: RunReport.Item) {
         for loss in losses { report.metadataLosses[loss, default: .init()].add(item) }
     }
@@ -149,20 +180,25 @@ actor RunLedger {
             for continuation in waiting { continuation.resume() }
             waiting = []
         }
-        let batch = pending, number = recordedBatch + 1
+        let batch = pending, number = recordedBatch + 1, watchers = watchers, touched = released
         pending = []
         pendingSteps = 0
+        self.watchers = []
+        released = []
+        defer { for watcher in watchers { watcher.finish() } }
         isUnresolved = true
         do {
             // On its own, because a cancellation must not cut a batch short.
             let results = try await Task { try await publisher.publish(batch, number: number) }.value
-            try await catalog.record(results.flatMap { step, outcome in
+            // First what was released before this batch, because the batch may replace the entry.
+            try await catalog.record(touched + results.flatMap { step, outcome in
                 outcome.changes.map { (sourceIDs[step.source]!, $0) }
             }, run: run.id, batch: number)
             recordedBatch = number
             isUnresolved = false
             for (step, outcome) in results { count(step, outcome) }
             try hook(.recorded(number))
+            for watcher in watchers { watcher.yield(results) }
         } catch {
             failure = error
             throw error
@@ -212,6 +248,8 @@ actor RunLedger {
                             isAccepted: omission.isAccepted, fallback: omission.olderVersion?.id)
                     }
                 }, run: run.id)
+                // Nothing depends on this. Without it, a later run may compare the contents once more.
+                try? await catalog.record(released, run: run.id, batch: recordedBatch)
                 try await catalog.finishRun(run.id, status: status(after: error))
                 try hook(.finished)
             } catch let failure {

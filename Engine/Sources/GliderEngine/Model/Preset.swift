@@ -40,6 +40,10 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
     /// name of their source. For a folder, everything below it is meant, too.
     @PathsAsText public var acceptedOmissions: [RelativePath] = []
     public var cloudMode = CloudMode.saveSpace
+    /// How many bytes may come from iCloud at the same time. Empty for `defaultDownloadBudget`.
+    public var downloadBudget: Int64?
+    /// What downloads leave free on this Mac. Empty for `defaultFreeSpaceReserve`.
+    public var freeSpaceReserve: Int64?
     public var concurrency = ConcurrencyLimits()
     public var suggestions = SuggestionThresholds()
 
@@ -122,6 +126,8 @@ extension Preset {
         case overlap(outer: Source.ID, inner: Source.ID)
         case invalidRetention
         case invalidConcurrency
+        /// Budget or reserve.
+        case invalidDownloadLimit
     }
 
     public var problems: [Problem] {
@@ -142,6 +148,8 @@ extension Preset {
         if let days = retention.days, days < 1 { found.append(.invalidRetention) }
         let limits = [concurrency.smallCopies, concurrency.largeCopies, concurrency.downloads]
         if limits.contains(where: { $0.map { $0 < 1 } ?? false }) { found.append(.invalidConcurrency) }
+        if let budget = downloadBudget, budget < 1 { found.append(.invalidDownloadLimit) }
+        if let reserve = freeSpaceReserve, reserve < 0 { found.append(.invalidDownloadLimit) }
         return found
     }
 

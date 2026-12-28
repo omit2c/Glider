@@ -252,6 +252,9 @@ public final class DestinationStore: Sendable {
         if try !root.flushVolume(marker: Self.flushMarker) { try root.flush(through: Self.flushMarker) }
     }
 
+    /// True if the volume can flush everything at once, moves included. Every local file system of macOS can.
+    func canFlushMoves() throws -> Bool { try root.flushVolume(marker: Self.flushMarker) }
+
     /// Paths that this volume cannot tell apart. Only the first of each group could be stored.
     ///
     /// Always treats the Unicode forms of a name as equal, which holds for every macOS file system.
