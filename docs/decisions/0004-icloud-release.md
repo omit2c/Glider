@@ -1,6 +1,6 @@
 # 0004 When Glider releases a downloaded file
 
-December 28, 2026. Builds on the measurements in [0001](0001-icloud.md) and [0002](0002-smb.md). The rules below are covered by tests with a fake iCloud in a temporary folder. A first check with real iCloud files on the same day confirmed downloads, backups, releases, all three modes and an edit right before the release. On the evening of the same day, the check also passed for packages. It also led to the sections on timing and packages below.
+December 28, 2026. Builds on the measurements in [0001](0001-icloud.md) and [0002](0002-smb.md). The rules below are covered by tests with a fake iCloud in a temporary folder. A first check with real iCloud files on the same day confirmed downloads, backups, releases, all three modes and an edit right before the release. It also led to the sections on timing and packages below. That evening, the check passed for packages, too.
 
 ## Question
 
