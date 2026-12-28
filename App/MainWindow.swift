@@ -141,7 +141,7 @@ struct StatusIcon: View {
     }
 
     private func icon(_ symbol: String, _ color: Color, _ label: LocalizedStringKey) -> some View {
-        // Colors do not show on the blue of a selected row.
+        // Colors do not show on the accent color of a selected row.
         Image(systemName: symbol).foregroundStyle(background == .increased ? .white : color).accessibilityLabel(Text(label))
     }
 }
