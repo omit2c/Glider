@@ -47,11 +47,11 @@ public final class RestoreService: Sendable {
         guard fstat(store.root.descriptor, &set) == 0 else { throw DestinationError.connectionLost }
         var next = url.standardizedFileURL
         // The folder itself may not exist yet, and a link could lead anywhere.
-        while access(next.path, F_OK) != 0, next.path != "/" { next.deleteLastPathComponent() }
+        while access(next.path.inSystemForm, F_OK) != 0, next.path != "/" { next.deleteLastPathComponent() }
         next = next.resolvingSymlinksInPath()
         while true {
             var info = stat()
-            if stat(next.path, &info) == 0, info.st_dev == set.st_dev, info.st_ino == set.st_ino { return true }
+            if stat(next.path.inSystemForm, &info) == 0, info.st_dev == set.st_dev, info.st_ino == set.st_ino { return true }
             if next.path == "/" { return false }
             next.deleteLastPathComponent()
         }

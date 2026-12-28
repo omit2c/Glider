@@ -26,12 +26,23 @@ final class OpenFolder: Sendable {
     deinit { Darwin.close(descriptor) }
 
     private func send(_ request: Simulation.Request, _ path: RelativePath, _ call: () -> Int32) -> Int32 {
-        if let code = simulation?.answer(request, path) {
+        if let code = simulation?.answer(request, sent(path)) {
             errno = code
             return -1
         }
         return call()
     }
+
+    // MARK: Names
+
+    /// As soon as anyone lists a folder of an SMB share, macOS finds the names in it only in its own form. A
+    /// copy looked up in any other form would seem to be missing. The catalog keeps the original names.
+    func sent(_ path: RelativePath) -> RelativePath { isNetwork ? path.inSystemForm : path }
+
+    func cString(_ path: RelativePath) -> [CChar] { sent(path).cString }
+
+    /// Only the last name.
+    func cName(_ path: RelativePath) -> [CChar] { sent(path).name.map(CChar.init(bitPattern:)) + [0] }
 
     // MARK: Errors
 
@@ -59,18 +70,13 @@ final class OpenFolder: Sendable {
     // MARK: Looking
 
     /// Returns nothing if there is no such item. A lost volume is an error, never a missing item.
-    ///
-    /// An SMB share may deny a file whose name was created in decomposed form when asked for the composed
-    /// one. So a name that seems free is looked up in the other form, too, if it has one.
     func find(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> FoundItem? {
-        if let info = try status(of: path, for: place) { return FoundItem(info) }
-        let other = path.withDecomposedName
-        return other == path ? nil : try status(of: other, for: place).map(FoundItem.init)
+        try status(of: path, for: place).map(FoundItem.init)
     }
 
     func status(of path: RelativePath, for place: DestinationPlace? = nil) throws -> stat? {
         var info = stat()
-        if send(.look, path, { fstatat(descriptor, path.cString, &info, AT_SYMLINK_NOFOLLOW_ANY) }) == 0 { return info }
+        if send(.look, path, { fstatat(descriptor, cString(path), &info, AT_SYMLINK_NOFOLLOW_ANY) }) == 0 { return info }
         let error = error(errno, place)
         switch error {
         case .failed(_, errno: ENOENT), .failed(_, errno: ENOTDIR): return nil
@@ -85,7 +91,7 @@ final class OpenFolder: Sendable {
         request.commonattr = attrgroup_t(ATTR_CMN_NAME)
         var answer = [UInt8](repeating: 0, count: 2048)
         let options = UInt(FSOPT_NOFOLLOW_ANY)
-        guard getattrlistat(descriptor, path.cString, &request, &answer, answer.count, options) == 0 else { return nil }
+        guard getattrlistat(descriptor, cString(path), &request, &answer, answer.count, options) == 0 else { return nil }
         // Four bytes with the total length, then a reference: offset from itself and length.
         return answer.withUnsafeBytes { bytes in
             let offset = 4 + Int(bytes.loadUnaligned(fromByteOffset: 4, as: Int32.self))
@@ -97,7 +103,7 @@ final class OpenFolder: Sendable {
 
     /// Only the names. A share may list links as regular files, so the kind has to come from `find`.
     func names(in path: RelativePath?) throws -> [String]? {
-        let copy = openat(descriptor, path?.cString ?? [46, 0], O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        let copy = openat(descriptor, path.map(cString) ?? [46, 0], O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
         if copy < 0, errno == ENOENT { return nil }
         guard copy >= 0, let listing = fdopendir(copy) else { throw error(errno) }
         defer { closedir(listing) }
@@ -124,22 +130,22 @@ final class OpenFolder: Sendable {
 
     /// Returns a negative number and sets `errno` if it fails.
     func openFolder(_ path: RelativePath) -> Int32 {
-        send(.openFolder, path) { openat(descriptor, path.cString, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC) }
+        send(.openFolder, path) { openat(descriptor, cString(path), O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC) }
     }
 
     /// Creates a folder in an existing one. Fails like `openFolder`.
     func makeFolder(_ path: RelativePath, in parent: OpenFolder) -> Int32 {
-        send(.makeFolder, path) { mkdirat(parent.descriptor, Array(path.name).map(CChar.init(bitPattern:)) + [0], 0o755) }
+        send(.makeFolder, path) { mkdirat(parent.descriptor, cName(path), 0o755) }
     }
 
     func openFile(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> Int32 {
-        let file = send(.open, path) { openat(descriptor, path.cString, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC) }
+        let file = send(.open, path) { openat(descriptor, cString(path), O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC) }
         guard file >= 0 else { throw error(errno, place) }
         return file
     }
 
     func readLink(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> [UInt8] {
-        let link = openat(descriptor, path.cString, O_RDONLY | O_SYMLINK | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        let link = openat(descriptor, cString(path), O_RDONLY | O_SYMLINK | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
         guard link >= 0 else { throw error(errno, place) }
         defer { Darwin.close(link) }
         var target = [CChar](repeating: 0, count: Int(MAXPATHLEN))
@@ -151,7 +157,7 @@ final class OpenFolder: Sendable {
     /// Fails with `POSIXError.EEXIST` if the name is taken.
     func createFile(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> Int32 {
         let file = send(.create, path) {
-            openat(descriptor, path.cString, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW_ANY | O_CLOEXEC, 0o644)
+            openat(descriptor, cString(path), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW_ANY | O_CLOEXEC, 0o644)
         }
         if file < 0 { throw errno == EEXIST ? POSIXError(.EEXIST) : error(errno, place) }
         return file
@@ -186,7 +192,7 @@ final class OpenFolder: Sendable {
 
     /// Writes to a file and flushes that, with everything the server flushes along with it.
     func flush(through marker: RelativePath) throws {
-        let file = openat(descriptor, marker.cString, O_WRONLY | O_CREAT | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC, 0o644)
+        let file = openat(descriptor, cString(marker), O_WRONLY | O_CREAT | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC, 0o644)
         guard file >= 0 else { throw error(errno) }
         // Written first, because a flush without a change may never reach the server.
         let isFlushed = pwrite(file, "\n", 1, 0) == 1 && fcntl(file, F_FULLFSYNC) == 0
@@ -213,14 +219,14 @@ final class OpenFolder: Sendable {
             values += withUnsafeBytes(of: UInt32(mode), Array.init)
         }
         return send(.setAttributes, path) {
-            setattrlistat(descriptor, path.cString, &request, &values, values.count, UInt32(FSOPT_NOFOLLOW_ANY))
+            setattrlistat(descriptor, cString(path), &request, &values, values.count, UInt32(FSOPT_NOFOLLOW_ANY))
         } == 0
     }
 
     // MARK: Small files
 
     func read(_ path: RelativePath) throws -> Data? {
-        let file = openat(descriptor, path.cString, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        let file = openat(descriptor, cString(path), O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
         if file < 0, errno == ENOENT { return nil }
         guard file >= 0 else { throw error(errno) }
         defer { Darwin.close(file) }
@@ -232,7 +238,7 @@ final class OpenFolder: Sendable {
 
     /// Unlike `read`, for files of any size.
     func readAll(_ path: RelativePath) throws -> Data? {
-        let file = openat(descriptor, path.cString, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        let file = openat(descriptor, cString(path), O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
         if file < 0, errno == ENOENT { return nil }
         guard file >= 0 else { throw error(errno) }
         defer { Darwin.close(file) }
@@ -260,7 +266,7 @@ final class OpenFolder: Sendable {
     /// Does nothing if the item is gone already.
     func remove(_ path: RelativePath, isFolder: Bool = false, for place: DestinationPlace? = nil) throws {
         let options = AT_SYMLINK_NOFOLLOW_ANY | (isFolder ? AT_REMOVEDIR : 0)
-        guard unlinkat(descriptor, path.cString, options) != 0 else { return }
+        guard unlinkat(descriptor, cString(path), options) != 0 else { return }
         let error = error(errno, place)
         if case .failed(_, errno: ENOENT) = error { return }
         throw error
@@ -291,7 +297,7 @@ final class OpenFolder: Sendable {
         _ from: RelativePath, _ to: RelativePath, _ request: Simulation.Request, for place: DestinationPlace?
     ) throws {
         let options = UInt32(RENAME_NOFOLLOW_ANY | (request == .renameExclusively ? RENAME_EXCL : 0))
-        if send(request, to, { renameatx_np(descriptor, from.cString, descriptor, to.cString, options) }) == 0 { return }
+        if send(request, to, { renameatx_np(descriptor, cString(from), descriptor, cString(to), options) }) == 0 { return }
         throw errno == EEXIST ? POSIXError(.EEXIST) : error(errno, place)
     }
 }

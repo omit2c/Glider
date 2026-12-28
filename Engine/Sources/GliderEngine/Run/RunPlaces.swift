@@ -36,7 +36,7 @@ struct RunPlaces: Sendable {
 extension RunPlaces.Source {
     init(_ source: ScanSource) {
         scan = source
-        let descriptor = open(source.url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        let descriptor = open(source.url.path.inSystemForm, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         var info = stat()
         guard descriptor >= 0, fstat(descriptor, &info) == 0 else {
             errno = Darwin.errno

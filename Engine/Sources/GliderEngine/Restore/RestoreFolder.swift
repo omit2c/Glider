@@ -22,7 +22,7 @@ final class RestoreFolder: Sendable {
     deinit { try? FileManager.default.removeItem(at: temporaryURL) }
 
     private static func open(_ url: URL) throws -> OpenFolder {
-        let descriptor = Darwin.open(url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        let descriptor = Darwin.open(url.path.inSystemForm, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
         return try OpenFolder(descriptor: descriptor)
     }
@@ -31,8 +31,7 @@ final class RestoreFolder: Sendable {
 
     /// Returns nothing if the place is free.
     func facts(at path: RelativePath) throws -> (kind: FileKind?, facts: FileFacts)? {
-        let other = path.withDecomposedName
-        guard let info = try folder.status(of: path) ?? (other == path ? nil : folder.status(of: other)) else { return nil }
+        guard let info = try folder.status(of: path) else { return nil }
         let kind = FoundItem(info).kind
         return (kind, FileFacts(info, kind: kind ?? .file))
     }
@@ -54,7 +53,7 @@ final class RestoreFolder: Sendable {
         if rename(name, path, UInt32(RENAME_SWAP)) { return name }
         guard errno == ENOTSUP || errno == EINVAL else { throw Self.problem(errno) }
         let aside = try RelativePath(name.description + "-old")
-        guard renameatx_np(folder.descriptor, path.cString, temporary.descriptor, aside.cString, UInt32(RENAME_NOFOLLOW_ANY)) == 0 else {
+        guard renameatx_np(folder.descriptor, folder.cString(path), temporary.descriptor, temporary.cString(aside), UInt32(RENAME_NOFOLLOW_ANY)) == 0 else {
             throw Self.problem(errno)
         }
         do { try publish(name, at: path) } catch {
@@ -66,7 +65,7 @@ final class RestoreFolder: Sendable {
 
     private func rename(_ name: RelativePath, _ path: RelativePath, _ options: UInt32) -> Bool {
         renameatx_np(
-            temporary.descriptor, name.cString, folder.descriptor, path.cString, options | UInt32(RENAME_NOFOLLOW_ANY)) == 0
+            temporary.descriptor, temporary.cString(name), folder.descriptor, folder.cString(path), options | UInt32(RENAME_NOFOLLOW_ANY)) == 0
     }
 
     /// Publishes under the first free name such as `Quote (restored 2).pdf`.
@@ -97,7 +96,7 @@ final class RestoreFolder: Sendable {
     func makeFolder(_ path: RelativePath, _ mode: mode_t) throws {
         // mkdirat would follow a link on the way, so it starts from the opened parent.
         let parent = try path.parent.map { path in try Self.writing { try folder.folder(path) } } ?? folder
-        guard mkdirat(parent.descriptor, Array(path.name).map(CChar.init(bitPattern:)) + [0], mode) == 0 else {
+        guard mkdirat(parent.descriptor, folder.cName(path), mode) == 0 else {
             throw Self.problem(errno)
         }
     }
@@ -118,7 +117,7 @@ final class RestoreFolder: Sendable {
         guard let found = try facts(at: path), found.kind != .folder, found.facts.isUnchanged(since: existing) else {
             throw RestoreProblem.changedMeanwhile
         }
-        guard renameatx_np(folder.descriptor, path.cString, temporary.descriptor, name.cString, UInt32(RENAME_NOFOLLOW_ANY)) == 0 else {
+        guard renameatx_np(folder.descriptor, folder.cString(path), temporary.descriptor, temporary.cString(name), UInt32(RENAME_NOFOLLOW_ANY)) == 0 else {
             throw Self.problem(errno)
         }
         do { try makeFolder(path, mode) } catch {

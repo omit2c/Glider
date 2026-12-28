@@ -122,7 +122,7 @@ private final class SourceFolder: Sendable {
     init(_ source: ScanSource, for path: RelativePath) throws {
         guard path.isInside(source.name), path != source.name else { throw SourceError.missing(path) }
         relative = path.bytes.dropFirst(source.name.bytes.count + 1).map(CChar.init(bitPattern:)) + [0]
-        descriptor = open(source.url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        descriptor = open(source.url.path.inSystemForm, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard descriptor >= 0 else { throw SourceError(errno, path) }
     }
 

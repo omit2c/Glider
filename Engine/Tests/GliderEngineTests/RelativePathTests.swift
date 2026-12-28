@@ -18,6 +18,20 @@ import Testing
         #expect(try RelativePath(composed) != RelativePath(decomposed))
     }
 
+    @Test func knowsTheFormThatTheSystemSends() throws {
+        let forms = [
+            ("plain", "plain"), ("caf\u{E9}", "cafe\u{301}"), ("cafe\u{301}", "cafe\u{301}"),
+            ("\u{D55C}", "\u{1112}\u{1161}\u{11AB}"), ("\u{304C}", "\u{304B}\u{3099}"),
+            // Unlike in plain NFD, these stay as they are.
+            ("\u{212B}", "\u{212B}"), ("\u{2126}", "\u{2126}"), ("\u{2241}", "\u{2241}"), ("\u{F900}", "\u{F900}"),
+        ]
+        for (name, form) in forms {
+            #expect(try Array(RelativePath("a/\(name)/b").inSystemForm.bytes) == Array("a/\(form)/b".utf8), "\(name)")
+        }
+        let invalid = try RelativePath(validating: [0x61, 0xFF, 0x2F, 0xC3, 0xA9])
+        #expect(invalid.inSystemForm == invalid)
+    }
+
     @Test func acceptsNamesThatOnlyLookSpecial() throws {
         #expect(try RelativePath("...").components.count == 1)
         #expect(try RelativePath("a/.git/b..c").components.count == 3)

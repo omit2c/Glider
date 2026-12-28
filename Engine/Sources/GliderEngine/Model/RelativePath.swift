@@ -54,21 +54,11 @@ public struct RelativePath: Hashable, Sendable {
 
     // MARK: Unicode forms
 
-    /// The whole path in composed form (NFC).
-    var composed: RelativePath {
-        RelativePath(trusted: Self.convert(bytes[...]) { $0.precomposedStringWithCanonicalMapping })
-    }
-
-    /// The path with only its last name in decomposed form (NFD).
-    var withDecomposedName: RelativePath {
-        let name = name
-        return RelativePath(trusted: bytes.dropLast(name.count) + Self.convert(name) { $0.decomposedStringWithCanonicalMapping })
-    }
-
-    /// Bytes that are not UTF-8 have no other form and stay as they are.
-    private static func convert(_ bytes: ArraySlice<UInt8>, _ form: (String) -> String) -> [UInt8] {
-        guard bytes.contains(where: { $0 >= 0x80 }), let text = String(validating: bytes, as: UTF8.self) else { return Array(bytes) }
-        return Array(form(text).utf8)
+    /// The form in which macOS itself sends names to servers and lists them. Mostly decomposed (NFD), but a
+    /// few characters stay as they are.
+    var inSystemForm: RelativePath {
+        guard bytes.contains(where: { $0 >= 0x80 }), let text = String(validating: bytes, as: UTF8.self) else { return self }
+        return RelativePath(trusted: Array(text.inSystemForm.utf8))
     }
 }
 
@@ -107,3 +97,13 @@ extension RelativePath: Codable {
 }
 
 public enum PathError: Error { case empty, invalidComponent }
+
+extension String {
+    /// See `RelativePath.inSystemForm`. For absolute paths.
+    var inSystemForm: String {
+        // A character of one byte stays one. The others become at most three times as long.
+        var name = [CChar](repeating: 0, count: utf8.count * 4 + 1)
+        guard CFStringGetFileSystemRepresentation(self as CFString, &name, name.count) else { return self }
+        return String(decoding: name.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+    }
+}

@@ -36,7 +36,7 @@ struct SourceWalk {
 
     private mutating func walk() throws(Canceled) {
         // `path` has no trailing slash. With one, a source that is a link would be followed.
-        let path = source.url.path
+        let path = source.url.path.inSystemForm
         var root = stat()
         guard lstat(path, &root) == 0 else { return try unreadable(source.name, errno) }
         guard root.st_mode & S_IFMT == S_IFDIR else { return try unreadable(source.name, ENOTDIR) }

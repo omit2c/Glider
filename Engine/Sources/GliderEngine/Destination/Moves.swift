@@ -71,16 +71,22 @@ extension DestinationStore {
     /// the name, so this also serves as a check before anything is copied.
     @discardableResult
     func path(_ place: DestinationPlace) throws -> RelativePath {
-        let path = try keepsNames ? place.path() : place.path().composed
+        let path = try place.path(), sent = root.sent(path)
         // What fits into `Current` could still be too long once it has to move to `Versions` or `Deleted`.
-        if case .current = place, path.bytes.count > Int(PATH_MAX) - 56 { throw DestinationError.nameTooLong(place) }
+        if case .current = place, sent.bytes.count > Int(PATH_MAX) - 56 { throw DestinationError.nameTooLong(place) }
         if root.isNetwork {
-            for name in path.components {
-                if name.count > 255 { throw DestinationError.nameTooLong(place) }
+            for name in sent.components {
+                if Self.isTooLong(name) { throw DestinationError.nameTooLong(place) }
                 if Self.isReserved(name) { throw DestinationError.nameReserved(place) }
             }
         }
         return path
+    }
+
+    /// The limit of 255 bytes holds for the composed form. Besides, a Synology NAS took 504 bytes in the form
+    /// that macOS sends, and refused 513.
+    private static func isTooLong(_ name: ArraySlice<UInt8>) -> Bool {
+        name.count > 255 && (name.count > 504 || String(decoding: name, as: UTF8.self).precomposedStringWithCanonicalMapping.utf8.count > 255)
     }
 
     /// Names that an SMB server accepts but stores as something else. Noticing it afterwards would take a
@@ -129,7 +135,7 @@ extension DestinationStore {
     }
 
     private func removeEmpty(_ path: RelativePath, _ place: DestinationPlace) throws -> Bool {
-        guard unlinkat(root.descriptor, path.cString, AT_REMOVEDIR | AT_SYMLINK_NOFOLLOW_ANY) != 0 else { return true }
+        guard unlinkat(root.descriptor, root.cString(path), AT_REMOVEDIR | AT_SYMLINK_NOFOLLOW_ANY) != 0 else { return true }
         switch root.error(errno, place) {
         // Not a folder means that a file has taken its place, or that of a folder above.
         case .failed(_, errno: ENOENT), .failed(_, errno: ENOTDIR): return true

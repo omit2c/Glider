@@ -36,7 +36,7 @@ final class Journal: Sendable {
     init(for run: Catalog.Run, in store: DestinationStore) throws {
         try store.requireClaim()
         root = store.root
-        guard mkdirat(root.descriptor, Self.folder.cString, 0o755) == 0 || errno == EEXIST else { throw root.error(errno) }
+        guard mkdirat(root.descriptor, root.cString(Self.folder), 0o755) == 0 || errno == EEXIST else { throw root.error(errno) }
         let path = try Self.path(run.folderName)
         try root.remove(path)
         do { file = try root.createFile(path) } catch is POSIXError {

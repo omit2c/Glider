@@ -77,7 +77,7 @@ import Testing
     @Test func createsTheLayoutAndOpensItAgain() throws {
         let store = try DestinationStore.create(at: address(), avoiding: [place.source])
         #expect(try names(in: "") == [".glider", "Current", "Deleted", "Versions"])
-        #expect(try names(in: ".glider") == ["backup-set.json", "name-\u{E9}", "staging"])
+        #expect(try names(in: ".glider") == ["backup-set.json", "staging"])
         #expect(store.backupSet.format == BackupSet.currentFormat)
         #expect(try DestinationStore.find(at: address()) == store.backupSet)
         let again = try DestinationStore.open(at: address(), expecting: store.backupSet.id, avoiding: [place.source])
@@ -708,55 +708,47 @@ import Testing
         }
     }
 
-    @Test func sendsOneFormOfANameToVolumesThatChangeIt() throws {
-        let decomposed = try path("S/cafe\u{301}/e\u{301}"), composed = Array("Current/S/caf\u{E9}/\u{E9}".utf8)
-        // Like an SMB share, HFS+ lists every name in decomposed form.
-        let image = try DiskImage(in: place.root, fileSystem: "HFS+", megabytes: 40)
-        let requests = Requests()
-        let store = try makeStore(on: image.mount, simulation: .init { request, path in
-            requests.add(request, path)
-            return nil
+    /// A stand-in for an SMB share after someone listed its folders: it finds names only in the system's form.
+    private func makeListedShare() throws -> DestinationStore {
+        try makeStore(simulation: .init { request, path in
+            if request == .renameExclusively { return ENOTSUP }
+            return path == path.inSystemForm ? nil : ENOENT
         })
-        #expect(!store.keepsNames)
-        let copy = try staged("text", in: store)
-        let move = Move(from: copy.place, to: .current(decomposed), copy: copy.destination)
-        _ = requests.take()
-        try store.perform(move)
-        #expect(requests.take().last?.path.bytes == composed)
-        #expect(try store.state(of: move) == .done)
-        #expect(try store.look(at: .current(decomposed))?.copy == copy.destination)
-        #expect(try store.holds(copy, at: .current(decomposed)))
-        #expect(try DestinationStore.open(at: address(image.mount), expecting: store.backupSet.id, avoiding: []).keepsNames == false)
     }
 
-    @Test func volumesThatKeepNamesGetTheOriginalBytes() throws {
+    @Test(arguments: ["\u{FC}ber/\u{E9}", "u\u{308}ber/e\u{301}", "\u{D55C}\u{AE00}/\u{304C}", "\u{212B}/\u{2126}", "\u{2241}/\u{F900}"])
+    func findsAccentedCopiesOnAShareAfterAListing(_ name: String) throws {
+        let store = try makeListedShare()
+        let target = DestinationPlace.current(try path("S/\(name)")), archived = DestinationPlace.versions(run: "R", try path("S/\(name)"))
+        let first = try staged("old", step: "1", in: store)
+        try store.perform(Move(from: first.place, to: target, copy: first.destination))
+        // Stored in the form that a listing returns.
+        #expect(read("Current/S/" + name.inSystemForm) == "old")
+        #expect(try names(in: "Current/S").map { Array($0.utf8) } == [Array(name.inSystemForm.split(separator: "/")[0].utf8)])
+        #expect(try store.look(at: target)?.copy == first.destination)
+        #expect(try store.holds(first, at: target))
+
+        let second = try staged("newer", step: "2", in: store)
+        #expect(throws: DestinationError.self) { try store.perform(Move(from: second.place, to: target, copy: second.destination)) }
+        #expect(read("Current/S/" + name.inSystemForm) == "old")
+        try store.perform(Move(from: target, to: archived, copy: first.destination))
+        try store.perform(Move(from: second.place, to: target, copy: second.destination))
+        #expect(try store.look(at: archived)?.copy == first.destination)
+        #expect(try store.holds(second, at: target))
+    }
+
+    @Test func localVolumesGetTheOriginalBytes() throws {
         let store = try makeStore()
-        #expect(store.keepsNames)
-        try publish(staged("text", in: store), as: "S/e\u{301}", in: store)
-        #expect(try names(in: "Current/S").map { Array($0.utf8) } == [Array("e\u{301}".utf8)])
+        try publish(staged("text", in: store), as: "S/\u{E9}", in: store)
+        #expect(try names(in: "Current/S").map { Array($0.utf8) } == [Array("\u{E9}".utf8)])
     }
 
-    @Test func aNameThatALookupMissesIsStillTaken() throws {
-        let image = try DiskImage(in: place.root, fileSystem: "HFS+", megabytes: 40)
-        let file = Array("Current/S/\u{E9}".utf8), folder = Array("Current/S/\u{E8}".utf8)
-        // The share denies files that someone created in decomposed form if asked for the composed one.
-        let store = try makeStore(on: image.mount, simulation: .init { request, path in
-            switch request {
-            case .renameExclusively: ENOTSUP
-            case .look where path.bytes == file, .openFolder where path.bytes == folder: ENOENT
-            default: nil
-            }
-        })
-        let set = image.mount.appending(path: "Backups/Test")
-        try write("foreign", to: set.appending(path: "Current/S/e\u{301}"))
-        try write("foreign", to: set.appending(path: "Current/S/e\u{300}/file"))
-        let copy = try staged("mine", in: store)
-        for name in ["S/\u{E9}", "S/\u{E8}/file"] {
-            let target = DestinationPlace.current(try path(name))
-            let error = #expect(throws: DestinationError.self) { try publish(copy, as: name, in: store) }
-            guard case .nameTaken(target, _)? = error else { Issue.record("\(String(describing: error))"); continue }
-        }
-        #expect(read("Current/S/\u{E9}", in: set) == "foreign")
+    @Test func aForeignFileInTheOtherFormIsStillTaken() throws {
+        let store = try makeListedShare()
+        try write("foreign", to: place.destination.appending(path: "Backups/Test/Current/S/e\u{301}"))
+        let error = try #require(throws: DestinationError.self) { try publish(staged("mine", in: store), as: "S/\u{E9}", in: store) }
+        guard case .nameTaken(.current(try path("S/\u{E9}")), _) = error else { Issue.record("\(error)"); return }
+        #expect(read("Current/S/e\u{301}") == "foreign")
     }
 
     @Test func refusesNamesAServerWouldChange() throws {
@@ -769,6 +761,11 @@ import Testing
         for name in ["console", "com0", "a.con", "COM10", "nul-1", "a:b", "trailing. "] { try server.path(.current(path("S/\(name)"))) }
         let long = DestinationPlace.current(try path("S/" + String(repeating: "\u{E9}", count: 128)))
         #expect(throws: DestinationError.nameTooLong(long)) { try server.path(long) }
+        // Within the limit, though the form that is sent has 381 bytes.
+        try server.path(.current(path("S/" + String(repeating: "\u{E9}", count: 127))))
+        // 171 bytes, sent as 513.
+        let hangul = DestinationPlace.current(try path("S/" + String(repeating: "\u{D55C}", count: 57)))
+        #expect(throws: DestinationError.nameTooLong(hangul)) { try server.path(hangul) }
 
         try FileManager.default.removeItem(at: place.destination.appending(path: "Backups"))
         let local = try makeStore()

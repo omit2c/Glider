@@ -90,7 +90,7 @@ extension DestinationStore {
     /// Stores a copy of the catalog and reads it back. Returns its checksum.
     func uploadCatalog(_ file: URL, as name: String, checkpoint: () throws -> Void) throws -> (size: Int64, sha256: [UInt8]) {
         try requireClaim()
-        guard mkdirat(root.descriptor, Self.catalogFolder.cString, 0o755) == 0 || errno == EEXIST else { throw root.error(errno) }
+        guard mkdirat(root.descriptor, root.cString(Self.catalogFolder), 0o755) == 0 || errno == EEXIST else { throw root.error(errno) }
         let path = try catalogPath(name), local = try LocalFile(file)
         // Left from an attempt that was interrupted.
         try root.remove(path)

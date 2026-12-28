@@ -147,7 +147,7 @@ struct RestorePlanner {
                 if root.mayBeCreated { continue }
                 throw DestinationError.missingDestination
             }
-            let descriptor = open(root.url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+            let descriptor = open(root.url.path.inSystemForm, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
             guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
             let folder = try OpenFolder(descriptor: descriptor)
             // Nothing can be said about what is in a folder that does not exist or is something else.

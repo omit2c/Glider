@@ -9,7 +9,7 @@ public enum VolumeIdentity: Codable, Hashable, Sendable {
 
     /// The volume a folder is on.
     public init(of folder: URL) throws {
-        let descriptor = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        let descriptor = open(folder.path.inSystemForm, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { throw DestinationError.opening(errno) }
         defer { close(descriptor) }
         try self.init(descriptor: descriptor)
