@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="128" alt="Glider app icon">
+
 # Glider
 
 Glider is a native macOS backup app for iCloud Drive and other folders. It copies many files at once, skips folders like `node_modules` and keeps every backed-up file readable in Finder.
