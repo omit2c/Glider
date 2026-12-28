@@ -152,3 +152,16 @@ public struct PresetDraft: Sendable {
         return format.string(from: date)
     }
 }
+
+extension Preset {
+    /// The path of an item in one of the sources, as rules name it. Nothing for anything else.
+    public func path(of item: URL) -> RelativePath? {
+        let parts = item.resolvingSymlinksInPath().pathComponents
+        for source in sources {
+            let folder = URL(filePath: source.folder.lastKnownPath).resolvingSymlinksInPath().pathComponents
+            guard parts.count > folder.count, parts.starts(with: folder) else { continue }
+            return try? RelativePath(([source.folderName] + parts.dropFirst(folder.count)).joined(separator: "/"))
+        }
+        return nil
+    }
+}

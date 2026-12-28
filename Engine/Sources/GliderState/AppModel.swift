@@ -351,6 +351,14 @@ import Observation
         try await cleanupService(model).plan(action)
     }
 
+    /// What a shorter period would delete with the next backup.
+    public func planRetention(_ retention: Retention, of model: PresetModel) async throws -> CleanupPlan {
+        try await planCleanup(.retention(retention), of: model)
+    }
+
+    /// Folders that Finder shows in iCloud Drive. The first call makes macOS ask for access.
+    public func cloudFolders() async throws -> [CloudFolder] { try await Blocking.run { try CloudFolder.visible() } }
+
     /// Everything that the rules exclude now.
     public func excludedFiles(of model: PresetModel) -> CleanupAction { .excludedFiles(model.preset.matcher(profiles: profiles)) }
 

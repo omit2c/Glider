@@ -1,0 +1,284 @@
+import GliderEngine
+import GliderState
+import SwiftUI
+
+struct PresetEditor: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Navigation.self) private var navigation
+    @Environment(\.dismiss) private var dismiss
+    private let model: PresetModel?
+    @State private var draft: PresetDraft
+    @State private var failure: String?
+    @State private var showsIssues = false
+    @State private var isLoadingCloud = false
+    @State private var retentionPlan: CleanupPlan?
+    @State private var asksAboutNewSet = false
+
+    init(model: PresetModel?) {
+        self.model = model
+        var draft = model.map { PresetDraft($0.preset) } ?? PresetDraft()
+        draft.hasVersions = model?.runs.contains { $0.strategy == .versioned && [.complete, .omissions].contains($0.status) } ?? false
+        _draft = State(initialValue: draft)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section { TextField("Name", text: $draft.preset.name, prompt: Text("My Files")) }
+                sources
+                destination
+                strategy
+                cloud
+                AdvancedSection(preset: $draft.preset)
+            }
+            .formStyle(.grouped)
+            Divider()
+            footer
+        }
+        .frame(width: 580, height: 640)
+        .confirmationDialog("Start a new backup?", isPresented: $asksAboutNewSet) {
+            Button("Save and Start New") { save() }
+        } message: {
+            Text(draft.consequences.contains(.newStrategy)
+                ? "Earlier states can only be kept with the versioned strategy. The existing backup stays where it is, and the next one copies everything into a new folder."
+                : "The existing backup stays where it is. The next one copies everything to the new destination.")
+        }
+        .confirmationDialog("Keep earlier versions for a shorter time?", isPresented: isPresent($retentionPlan), presenting: retentionPlan) { _ in
+            Button("Save", role: .destructive) { save() }
+        } message: { plan in
+            Text("After the next complete backup, Glider deletes \(Texts.total(plan.total)) in earlier versions. \(plan.droppedRuns.count) earlier states can then no longer be restored.")
+        }
+    }
+
+    // MARK: Parts
+
+    private var sources: some View {
+        Section {
+            ForEach(draft.preset.sources) { source in
+                HStack {
+                    Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(source.folderName)
+                        Text(source.folder.lastKnownPath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    Button("Choose Another Folder", systemImage: "folder.badge.gearshape") { Task { await move(source) } }
+                        .help("The folder is somewhere else now")
+                    Button("Remove", systemImage: "minus.circle") { draft.removeSource(source.id) }
+                        .help("Remove. Its files stay in the backup")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+            }
+            HStack {
+                Menu("Add Folder") {
+                    Button("Choose…") { Task { await choose() } }
+                    Divider()
+                    Button("iCloud Drive") { Task { await addCloud(withApps: false) } }
+                    Button("iCloud Drive With App Folders") { Task { await addCloud(withApps: true) } }
+                    Divider()
+                    Button("Desktop") { add([.desktopDirectory]) }
+                    Button("Documents") { add([.documentDirectory]) }
+                }
+                .fixedSize()
+                if isLoadingCloud { ProgressView().controlSize(.small) }
+            }
+            if draft.preset.includesCloudApps == true {
+                Toggle("Add folders of new apps in iCloud Drive automatically", isOn: Binding {
+                    draft.preset.includesCloudApps == true
+                } set: { draft.preset.includesCloudApps = $0 ? true : nil })
+            }
+        } header: {
+            Text("Back Up")
+        }
+    }
+
+    private var destination: some View {
+        Section("Destination") {
+            LabeledContent {
+                Button(draft.hasDestination ? "Change…" : "Choose…") { Task { await chooseDestination() } }
+            } label: {
+                if draft.hasDestination {
+                    Text(URL(filePath: draft.preset.destination.lastKnownPath).lastPathComponent)
+                    Text(draft.preset.destination.lastKnownPath + "/" + (draft.preset.destinationSubfolder ?? draft.preset.suggestedSubfolder))
+                } else {
+                    Text("A folder on an external drive or a server")
+                }
+            }
+            if draft.consequences.contains(.newDestination) {
+                Label("The existing backup stays where it is, and a new one starts here.", systemImage: "info.circle")
+            }
+        }
+    }
+
+    private var strategy: some View {
+        Section("Strategy") {
+            Picker("Strategy", selection: $draft.preset.strategy) {
+                ForEach([Strategy.versioned, .mirror, .incremental], id: \.self) { strategy in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Texts.strategy(strategy))
+                        Text(Texts.explanation(strategy)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .tag(strategy)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            if draft.preset.strategy != .incremental {
+                Toggle(
+                    draft.preset.strategy == .versioned ? "Delete old versions" : "Delete old copies of deleted files",
+                    isOn: Binding { draft.preset.retention.days != nil } set: { draft.preset.retention.days = $0 ? 90 : nil })
+                if let days = draft.preset.retention.days {
+                    LabeledContent("Keep them for") {
+                        HStack {
+                            TextField("Days", value: Binding { days } set: { draft.preset.retention.days = $0 }, format: .number)
+                                .labelsHidden().frame(width: 60).multilineTextAlignment(.trailing)
+                            Text("days")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var cloud: some View {
+        Section("Files in iCloud") {
+            Picker("Files in iCloud", selection: $draft.preset.cloudMode) {
+                ForEach(CloudMode.allCases, id: \.self) { mode in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Texts.cloudMode(mode))
+                        Text(Texts.explanation(mode)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .tag(mode)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+        }
+    }
+
+    private var footer: some View {
+        HStack(alignment: .top) {
+            if let failure {
+                Label(failure, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+            } else if showsIssues, let issue = draft.issues.first {
+                Label(Texts.issue(issue), systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+            }
+            Spacer()
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(draft.isNew ? "Create" : "Save") { Task { await confirm() } }.keyboardShortcut(.defaultAction)
+        }
+        .padding(16)
+    }
+
+    // MARK: Actions
+
+    private func attempt(_ work: () throws -> Void) {
+        do {
+            try work()
+            failure = nil
+        } catch { failure = Texts.error(error) }
+    }
+
+    private func choose() async {
+        let folders = await Panels.folders(
+            String(localized: "Add"), message: String(localized: "Choose the folders to back up."), several: true)
+        attempt { for folder in folders { try draft.addSource(folder) } }
+    }
+
+    private func add(_ folders: [FileManager.SearchPathDirectory]) {
+        attempt { for folder in folders { try draft.addSource(FileManager.default.url(for: folder, in: .userDomainMask, appropriateFor: nil, create: false)) } }
+    }
+
+    private func addCloud(withApps: Bool) async {
+        isLoadingCloud = true
+        defer { isLoadingCloud = false }
+        do {
+            let folders = try await app.cloudFolders()
+            try draft.addSources(for: withApps ? folders : folders.filter(\.isDrive))
+            if withApps { draft.preset.includesCloudApps = true }
+            let locked = folders.filter { $0.problem != nil && (withApps || $0.isDrive) }
+            failure = locked.isEmpty ? nil : String(
+                localized: "Glider has no access to \(locked.map(\.displayName).formatted(.list(type: .and))). Allow it in System Settings under Privacy & Security.")
+        } catch { failure = String(localized: "iCloud Drive cannot be read. \(Texts.error(error))") }
+    }
+
+    private func move(_ source: Preset.Source) async {
+        guard let folder = await Panels.folder(
+            String(localized: "Choose"), message: String(localized: "Where is “\(source.folderName)” now?")) else { return }
+        attempt { try draft.moveSource(source.id, to: folder) }
+    }
+
+    private func chooseDestination() async {
+        let folder = await Panels.folder(
+            String(localized: "Choose"), message: String(localized: "Glider creates a folder “Glider Backups” in the folder you choose."))
+        if let folder { attempt { try draft.setDestination(folder) } }
+    }
+
+    private func confirm() async {
+        showsIssues = true
+        guard draft.issues.isEmpty else { return failure = nil }
+        if !draft.consequences.isEmpty { return asksAboutNewSet = true }
+        if draft.shortensRetention, let model {
+            do {
+                let plan = try await app.planRetention(draft.preset.retention, of: model)
+                if !plan.isEmpty { return retentionPlan = plan }
+            } catch { return failure = Texts.error(error) }
+        }
+        save()
+    }
+
+    private func save() {
+        attempt {
+            let saved = try app.save(draft.result(besides: app.presets.map(\.preset)))
+            navigation.selection = saved.id
+            navigation.tab = .overview
+            dismiss()
+        }
+    }
+}
+
+/// Numbers that Glider can choose by itself.
+private struct AdvancedSection: View {
+    @Binding var preset: Preset
+    @State private var isExpanded = false
+
+    var body: some View {
+        Section {
+            DisclosureGroup("Advanced", isExpanded: $isExpanded) {
+                limit("Small files at once", $preset.concurrency.smallCopies, start: 8)
+                limit("Large files at once", $preset.concurrency.largeCopies, start: 1)
+                limit("Downloads from iCloud at once", $preset.concurrency.downloads, start: 4)
+                gigabytes("Space for downloads", $preset.downloadBudget, Preset.defaultDownloadBudget)
+                gigabytes("Always keep free on this Mac", $preset.freeSpaceReserve, Preset.defaultFreeSpaceReserve)
+                LabeledContent("Recommend to exclude folders from") {
+                    HStack {
+                        TextField("Files", value: $preset.suggestions.files, format: .number).labelsHidden().frame(width: 80).multilineTextAlignment(.trailing)
+                        Text("files")
+                    }
+                }
+            }
+        }
+    }
+
+    private func limit(_ title: LocalizedStringKey, _ value: Binding<Int?>, start: Int) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Toggle("Automatic", isOn: Binding { value.wrappedValue == nil } set: { value.wrappedValue = $0 ? nil : start })
+                if let number = value.wrappedValue {
+                    Stepper(value: Binding { number } set: { value.wrappedValue = $0 }, in: 1...32) { Text(number, format: .number).monospacedDigit() }
+                }
+            }
+        }
+    }
+
+    private func gigabytes(_ title: LocalizedStringKey, _ value: Binding<Int64?>, _ standard: Int64) -> some View {
+        LabeledContent(title) {
+            HStack {
+                TextField(title, value: Binding { Double(value.wrappedValue ?? standard) / 1e9 } set: { value.wrappedValue = Int64($0 * 1e9) }, format: .number)
+                    .labelsHidden().frame(width: 80).multilineTextAlignment(.trailing)
+                Text("GB")
+            }
+        }
+    }
+}

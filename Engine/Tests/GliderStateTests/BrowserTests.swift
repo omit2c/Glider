@@ -94,4 +94,53 @@ import Testing
         await restore.finishPlanning()
         #expect(try String(contentsOf: fixture.source.appending(path: "docs/A"), encoding: .utf8) == "A1")
     }
+
+    /// A preset with two folders.
+    private func twoFolders() async throws -> (AppFixture, PresetModel) {
+        let fixture = try AppFixture()
+        try fixture.write("letter", to: "letter")
+        let other = fixture.root.appending(path: "Projects")
+        try FileManager.default.createDirectory(at: other.appending(path: "node_modules"), withIntermediateDirectories: true)
+        for name in ["plan", "node_modules/a", "node_modules/b"] { try Data(name.utf8).write(to: other.appending(path: name)) }
+        var draft = try fixture.draft()
+        try draft.addSource(other)
+        let model = try fixture.app.save(draft.result(besides: []))
+        await fixture.backUp(model)
+        return (fixture, model)
+    }
+
+    @Test func oneOfTheFoldersIsRestoredAlone() async throws {
+        let (fixture, model) = try await twoFolders()
+        let browser = StateBrowser(model, in: fixture.app)
+        await browser.load(model)
+        let source = try #require(browser.sources.first { $0.folderName == "Projects" })
+        let restore = RestoreModel(.source(source.id, run: model.runs[0].id), name: "Projects", of: model, in: fixture.app)
+        restore.plan(newFolderIn: fixture.root)
+        await restore.finishPlanning()
+        restore.restore()
+        await restore.finishPlanning()
+        guard case .done(let report) = restore.step else { Issue.record("\(restore.step)"); return }
+        #expect(report.restored.files == 3 && report.problems.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: #require(restore.newFolder).path) == ["Projects"])
+    }
+
+    @Test func aCleanupShowsEveryFileOnce() async throws {
+        let (fixture, model) = try await twoFolders()
+        fixture.app.exclude(path("Projects/node_modules"), in: model)
+        let cleanup = CleanupModel(.excludedFiles, of: model, in: fixture.app)
+        await cleanup.load()
+        #expect(cleanup.failure == nil && cleanup.plan?.total.files == 2)
+        #expect(Set(cleanup.paths.map(\.path)) == [path("Projects/node_modules/a"), path("Projects/node_modules/b")])
+        #expect(cleanup.paths.count == 2)
+        cleanup.confirm()
+        await fixture.wait(model)
+        #expect(model.cleanupReport?.removed.files == 2)
+    }
+
+    @Test func rulesNameAnItemByItsFolder() async throws {
+        let fixture = try AppFixture()
+        let preset = try fixture.draft().preset
+        #expect(preset.path(of: fixture.source.appending(path: "a/b")) == path("Documents/a/b"))
+        #expect(preset.path(of: fixture.source) == nil && preset.path(of: fixture.destination) == nil)
+    }
 }

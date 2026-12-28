@@ -64,13 +64,8 @@ struct RestorePlanner {
     /// The entries of each source, and the run whose state they show.
     private func parts(_ sources: [Catalog.Source]) async throws -> ([Part], Catalog.Run.ID) {
         switch selection {
-        case .state(let run):
-            var parts: [Part] = []
-            for source in sources {
-                let name = try RelativePath(source.folderName)
-                try await parts.append(Part(source: name, path: name, entries: catalog.state(of: run, source: source.id)))
-            }
-            return (parts, run)
+        case .state(let run): return (try await complete(sources, at: run), run)
+        case .source(let id, let run): return (try await complete(sources.filter { $0.id == id }, at: run), run)
         case .item(let path, let id, let run):
             guard let source = sources.first(where: { $0.id == id }) else { throw RestoreError.nothingToRestore }
             guard try await catalog.finishedRuns().contains(where: { $0.id == run }) else { throw CatalogError.runNotFinished(run) }
@@ -87,6 +82,15 @@ struct RestorePlanner {
             }
             return ([try await part(entry.path, at: last, source)], last)
         }
+    }
+
+    private func complete(_ sources: [Catalog.Source], at run: Catalog.Run.ID) async throws -> [Part] {
+        var parts: [Part] = []
+        for source in sources {
+            let name = try RelativePath(source.folderName)
+            try await parts.append(Part(source: name, path: name, entries: catalog.state(of: run, source: source.id)))
+        }
+        return parts
     }
 
     /// A file package is one item, so a file in it stands for all of it.

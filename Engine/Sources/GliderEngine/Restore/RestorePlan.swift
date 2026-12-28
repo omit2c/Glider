@@ -4,6 +4,8 @@ import Foundation
 public enum RestoreSelection: Hashable, Sendable {
     /// Everything a finished run contains.
     case state(Catalog.Run.ID)
+    /// One of the backed-up folders, as a finished run contains it.
+    case source(Catalog.Source.ID, run: Catalog.Run.ID)
     /// A file or a folder with everything in it, as a finished run contains it.
     case item(RelativePath, source: Catalog.Source.ID, run: Catalog.Run.ID)
     /// One version from the history of a path or from a search. A folder is restored as it was before it was

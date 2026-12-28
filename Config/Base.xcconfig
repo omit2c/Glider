@@ -1,6 +1,13 @@
-// Shared build settings. Personal signing settings go into Local.xcconfig:
+// Shared build settings. Personal settings go into Local.xcconfig, which Git ignores:
 //   DEVELOPMENT_TEAM = <your team ID>
 //   CODE_SIGN_IDENTITY = Apple Development
 MACOSX_DEPLOYMENT_TARGET = 15.0
 SWIFT_VERSION = 6.0
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1
+// A placeholder until the project has a home. macOS ties folder permissions to it.
+GLIDER_BUNDLE_ID = org.example.glider
+// Builds without any certificate. macOS then asks for folder access again after each build.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
 #include? "Local.xcconfig"

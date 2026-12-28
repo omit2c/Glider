@@ -2,7 +2,7 @@
 
 Glider is a native macOS backup app for iCloud Drive and other folders. It copies many files at once, skips folders like `node_modules` and keeps every backed-up file readable in Finder.
 
-**Glider is not ready for real backups.** There is no app yet. The project is at the stage of testing how iCloud Drive and SMB shares behave.
+**Glider is not ready for real backups.** The app runs, but it has no schedule yet and nobody has used it for real data. Keep your other backups.
 
 - [Design](docs/superpowers/specs/2026-12-28-glider-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-12-28-glider.md)
@@ -13,8 +13,16 @@ Glider is a native macOS backup app for iCloud Drive and other folders. It copie
 You need macOS 15 or later and Xcode 27.3.
 
 ```sh
+xcodebuild -project Glider.xcodeproj -scheme Glider -derivedDataPath build build
+open build/Build/Products/Debug/Glider.app
+```
+
+You can also open `Glider.xcodeproj` in Xcode. macOS asks for folder access again after each build unless you sign the app. To do that, put your team and identity in `Config/Local.xcconfig`, see `Config/Base.xcconfig`.
+
+The engine and its tests build without Xcode's app project:
+
+```sh
 cd Engine
-swift build
 swift test
 ```
 

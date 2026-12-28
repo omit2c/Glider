@@ -1,0 +1,920 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ Make sure that no backup is running there. The other Mac cannot write to this backup afterwards." : {},
+    "%@ copy" : {},
+    "%@ files/s" : {},
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@, %@. %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@. %3$@."
+          }
+        }
+      }
+    },
+    "%@, files missing" : {},
+    "%@/s" : {},
+    "%@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "%lld downloads from iCloud" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld download from iCloud"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld downloads from iCloud"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files are missing" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file is missing"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files are missing"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files are missing in the last backup" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file is missing in the last backup"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files are missing in the last backup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files could not be restored." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file could not be restored."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files could not be restored."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files missing" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file missing"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files missing"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files, %@" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld file, %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld files, %2$@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld folders" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld folder"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld folders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld items exist already" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item exists already"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items exist already"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld items found" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item found"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items found"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld files" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld files"
+          }
+        }
+      }
+    },
+    "%lld of %lld items would be replaced or removed in the backup. That is unusually many, so nothing was touched." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld items would be replaced or removed in the backup. That is unusually many, so nothing was touched."
+          }
+        }
+      }
+    },
+    "%lld presets cannot be read" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld preset cannot be read"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld presets cannot be read"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld problems" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld problem"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld problems"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld states cannot be shown." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld state cannot be shown."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld states cannot be shown."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld versions are missing at the destination." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld version is missing at the destination."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld versions are missing at the destination."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld versions cannot be restored." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld version cannot be restored."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld versions cannot be restored."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "A backup was interrupted, and Glider cannot tell what happened to %lld files at the destination. Nothing was changed." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A backup was interrupted, and Glider cannot tell what happened to %lld file at the destination. Nothing was changed."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A backup was interrupted, and Glider cannot tell what happened to %lld files at the destination. Nothing was changed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "A folder has a name that cannot be used at the destination." : {},
+    "A folder is in its place" : {},
+    "A folder on an external drive or a server" : {},
+    "A link in its path leads somewhere else" : {},
+    "A newer version of Glider has saved this preset." : {},
+    "A newer version of Glider has written the record of this backup." : {},
+    "A newer version of Glider has written this backup." : {},
+    "A part of the backup is damaged or missing: %@" : {},
+    "A preset says which folders to back up, where to and how." : {},
+    "About %@ left" : {},
+    "Accept" : {},
+    "Accepted Omissions" : {},
+    "Add" : {},
+    "Add Folder" : {},
+    "Add at least one folder to back up." : {},
+    "Add folders of new apps in iCloud Drive automatically" : {},
+    "Advanced" : {},
+    "Affected files" : {},
+    "After the first backup, you can restore files here." : {},
+    "After the next complete backup, Glider deletes %@ in earlier versions. %lld earlier states can then no longer be restored." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "After the next complete backup, Glider deletes %1$@ in earlier versions. %2$lld earlier state can then no longer be restored."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "After the next complete backup, Glider deletes %1$@ in earlier versions. %2$lld earlier states can then no longer be restored."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "All extended attributes" : {},
+    "All presets share the profiles. A rule that you turn on here applies to every preset with this profile." : {},
+    "Allow" : {},
+    "Allow these changes in the backup?" : {},
+    "Allow…" : {},
+    "Already there" : {},
+    "Always Back Up" : {},
+    "Always keep free on this Mac" : {},
+    "And %lld more" : {},
+    "And more" : {},
+    "Another Mac has continued this backup. Newer states are not shown here." : {},
+    "Another Mac has taken over this backup." : {},
+    "Another Mac is using this backup." : {},
+    "Another backup is at the place of this one." : {},
+    "Another drive or server is at the place of the destination." : {},
+    "At least one file has to be copied at a time." : {},
+    "Attribute “%@”" : {},
+    "Automatic" : {},
+    "Back" : {},
+    "Back Up" : {},
+    "Back Up Now" : {},
+    "Back to where it was" : {},
+    "Back up" : {},
+    "Back up these items even if a rule excludes them." : {},
+    "Backed up %@" : {},
+    "Backup" : {},
+    "Cancel" : {},
+    "Cannot be read" : {},
+    "Cannot be stored" : {},
+    "Changed" : {},
+    "Changed files are replaced. Files you delete stay in the backup." : {},
+    "Changes apply to the next backup." : {},
+    "Change…" : {},
+    "Check Backup" : {},
+    "Checking the backup" : {},
+    "Choose" : {},
+    "Choose Another Folder" : {},
+    "Choose Items…" : {},
+    "Choose a destination." : {},
+    "Choose a folder outside of the backup." : {},
+    "Choose items inside the folders of this preset." : {},
+    "Choose the folder with the backup, or the drive or server folder that contains “Glider Backups”." : {},
+    "Choose the folders to back up." : {},
+    "Choose what to leave out:" : {},
+    "Choose where these folders are on this Mac to continue the backup. You can restore files without that." : {},
+    "Choose…" : {},
+    "Close" : {},
+    "Complete" : {},
+    "Connect" : {},
+    "Connect Existing Backup…" : {},
+    "Connect an Existing Backup" : {},
+    "Continue" : {},
+    "Continue Without These Files…" : {},
+    "Continue without these files?" : {},
+    "Copied" : {},
+    "Copying" : {},
+    "Create" : {},
+    "Current" : {},
+    "Damaged or missing" : {},
+    "Days" : {},
+    "Decide for each file" : {},
+    "Delete old copies of deleted files" : {},
+    "Delete old versions" : {},
+    "Deleted on this Mac" : {},
+    "Desktop" : {},
+    "Destination" : {},
+    "Documents" : {},
+    "Done" : {},
+    "Downloaded from iCloud" : {},
+    "Downloads files that are only in iCloud and leaves them on this Mac." : {},
+    "Downloads files that are only in iCloud, backs them up and removes the download again." : {},
+    "Downloads from iCloud at once" : {},
+    "Downloads nothing. Files that are only in iCloud are left out and listed." : {},
+    "Duplicate" : {},
+    "Duration" : {},
+    "Earlier states can only be kept with the versioned strategy. The existing backup stays where it is, and the next one copies everything into a new folder." : {},
+    "Earlier versions have to be kept for at least one day." : {},
+    "Earlier versions stay in the backup." : {},
+    "Edit" : {},
+    "Edit Preset" : {},
+    "Edit Preset…" : {},
+    "Edit Profiles…" : {},
+    "Edit…" : {},
+    "Empty Folder" : {},
+    "Enter a name." : {},
+    "Everything was restored and checked." : {},
+    "Example: %@" : {},
+    "Exclude" : {},
+    "Excluded" : {},
+    "Excluded, but still in the backup" : {},
+    "Exclusions" : {},
+    "Failed" : {},
+    "File extension" : {},
+    "Files" : {},
+    "Files ending in .%@" : {},
+    "Files in iCloud" : {},
+    "Files missing" : {},
+    "Files that exist already" : {},
+    "Finds files that are damaged or missing at the destination." : {},
+    "Finishing" : {},
+    "Finishing what was interrupted" : {},
+    "Folder name" : {},
+    "Folders in “%@”" : {},
+    "Folders named “%@”" : {},
+    "Found" : {},
+    "Free up space" : {},
+    "GB" : {},
+    "Glider" : {},
+    "Glider backs up these folders and does not ask about them again." : {},
+    "Glider creates a folder “Glider Backups” in the folder you choose." : {},
+    "Glider creates a new folder for the restored files in the folder you choose." : {},
+    "Glider forgets the unclear copies and backs up the current files again. Earlier versions of these files may be lost." : {},
+    "Glider has no access to %@. Allow it in System Settings under Privacy & Security." : {},
+    "Glider has no access to these items." : {},
+    "Glider is still waiting for the destination to answer an earlier request. Try again later. If that does not help, reconnect the server or restart Glider." : {},
+    "Glider keeps looking for the destination and goes on by itself." : {},
+    "Glider shows what is in the way before anything happens." : {},
+    "Glider, %@" : {},
+    "Has many small files" : {},
+    "Has very deep folders" : {},
+    "Has very many files" : {},
+    "History" : {},
+    "Ignore" : {},
+    "Ignored Recommendations" : {},
+    "In a pattern, * stands for any text and ? for one character" : {},
+    "Incremental" : {},
+    "Interrupted" : {},
+    "Into a new folder" : {},
+    "Is very large" : {},
+    "It cannot be read (%@)" : {},
+    "It changed in the meantime" : {},
+    "It could not be written (%@)" : {},
+    "It kept changing while it was copied" : {},
+    "It was deleted during the backup" : {},
+    "It was on this Mac before" : {},
+    "It was removed from the backup" : {},
+    "It was stopped." : {},
+    "Its copy cannot be read (%@)" : {},
+    "Its copy is damaged" : {},
+    "Its copy is missing at the destination" : {},
+    "Its folder could not be backed up" : {},
+    "Its folder could not be restored" : {},
+    "Its name is too long for the destination" : {},
+    "Keep backing up this folder" : {},
+    "Keep both" : {},
+    "Keep downloaded files" : {},
+    "Keep earlier versions for a shorter time?" : {},
+    "Keep them for" : {},
+    "Keeps the previous version of every changed or deleted file. You can go back to any earlier backup." : {},
+    "Kept on this Mac after the download" : {},
+    "Kind of rule" : {},
+    "Large files at once" : {},
+    "Larger than the limit for downloads (%@)" : {},
+    "Last Backup" : {},
+    "Last complete backup" : {},
+    "Leave Out" : {},
+    "Left alone, because someone changed them" : {},
+    "Local files only" : {},
+    "Looking again…" : {},
+    "Looking at the destination…" : {},
+    "Looking for changes" : {},
+    "Looking for changes in “%@”" : {},
+    "Looks the same" : {},
+    "Maintenance" : {},
+    "Make sure that no backup is running on the other Mac. It cannot write to this backup afterwards." : {},
+    "Mirror" : {},
+    "Missing copies that were made again" : {},
+    "Modification date" : {},
+    "Modified" : {},
+    "Modified %@" : {},
+    "My Files" : {},
+    "Name" : {},
+    "Names like “%@”" : {},
+    "Needs attention" : {},
+    "Never backed up" : {},
+    "New" : {},
+    "New Preset…" : {},
+    "New Profile" : {},
+    "Newest version of each match, also from deleted files" : {},
+    "No Backup Yet" : {},
+    "No Presets" : {},
+    "No Preview" : {},
+    "No folders yet" : {},
+    "No longer included" : {},
+    "No longer kept" : {},
+    "No preset uses this profile. Turn it on under Exclusions." : {},
+    "No presets yet" : {},
+    "None yet" : {},
+    "Not Available" : {},
+    "Not Possible Now" : {},
+    "Not all folders could be read. New files were backed up, but this is no complete state." : {},
+    "Not as in the Original" : {},
+    "Not backed up from this Mac" : {},
+    "Not enough space on this Mac to download it (%@)" : {},
+    "Not everything could be read, so nothing is deleted in the backup." : {},
+    "Not found" : {},
+    "Not found, but not deleted for certain" : {},
+    "Not in this state" : {},
+    "Not restored" : {},
+    "Nothing to Do" : {},
+    "Nothing to Remove" : {},
+    "Of these, changed files" : {},
+    "Old copies could not be removed. %@" : {},
+    "Older version instead of the missing one" : {},
+    "On this Mac: %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "On this Mac: %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Only in iCloud" : {},
+    "Open" : {},
+    "Open Glider" : {},
+    "Original Location" : {},
+    "Other Macs cannot see this backup yet. The next one tries again. %@" : {},
+    "Overview" : {},
+    "Parts of it are missing" : {},
+    "Pattern" : {},
+    "Pause" : {},
+    "Paused" : {},
+    "Permissions. Glider remembers them and restores them." : {},
+    "Preparing" : {},
+    "Preview" : {},
+    "Preview…" : {},
+    "Problems" : {},
+    "Profiles" : {},
+    "Quit Glider" : {},
+    "Read From Destination" : {},
+    "Read every copy" : {},
+    "Reading the catalog at the destination" : {},
+    "Recommend to exclude folders from" : {},
+    "Recommended" : {},
+    "Recommended Exclusions" : {},
+    "Recommended. Nothing on this Mac is touched." : {},
+    "Remove" : {},
+    "Remove %@ from the backup?" : {},
+    "Remove Deleted Files…" : {},
+    "Remove From Backup" : {},
+    "Remove From Backup…" : {},
+    "Remove Preset" : {},
+    "Remove the preset “%@”?" : {},
+    "Remove. Its files stay in the backup" : {},
+    "Removed old copies" : {},
+    "Removed: %@\nReplaced: %@\n%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Removed: %1$@\nReplaced: %2$@\n%3$@"
+          }
+        }
+      }
+    },
+    "Removes copies of files that you have deleted on this Mac." : {},
+    "Remove…" : {},
+    "Removing old copies" : {},
+    "Replace" : {},
+    "Replaced or deleted %@" : {},
+    "Replaced packages that were kept" : {},
+    "Replaced versions are gone for good." : {},
+    "Restore" : {},
+    "Restore Everything…" : {},
+    "Restore Here" : {},
+    "Restore Selected…" : {},
+    "Restore “%@”" : {},
+    "Restored" : {},
+    "Restored under a new name" : {},
+    "Restore…" : {},
+    "Restoring" : {},
+    "Resume" : {},
+    "Review…" : {},
+    "Rules exclude these files now. All their versions are deleted at the destination. The files on this Mac stay." : {},
+    "Rules leave these items out. Nothing inside them was looked at, so their size is unknown." : {},
+    "Rules of This Preset" : {},
+    "Save" : {},
+    "Save and Start New" : {},
+    "Save space" : {},
+    "Search all states" : {},
+    "Select a Preset" : {},
+    "Select a Profile" : {},
+    "Settings…" : {},
+    "Show Details…" : {},
+    "Show in Finder" : {},
+    "Show the enclosing folder" : {},
+    "Show what a backup would do" : {},
+    "Size" : {},
+    "Skip" : {},
+    "Skipped" : {},
+    "Small files at once" : {},
+    "Someone changed files at the destination." : {},
+    "Someone changed its copy at the destination" : {},
+    "Someone changed the backup while it was read. Try again." : {},
+    "Something at the destination or a similar name is in the way." : {},
+    "Something else is in its place now" : {},
+    "Something else named “%@” is in its place" : {},
+    "Something that must not be deleted is in its place" : {},
+    "Something went wrong" : {},
+    "Space for downloads" : {},
+    "Space freed again" : {},
+    "Start a new backup?" : {},
+    "State" : {},
+    "Still in the backup, but not part of it any more" : {},
+    "Stop" : {},
+    "Stopped" : {},
+    "Stopping…" : {},
+    "Strategy" : {},
+    "Take Over" : {},
+    "Take Over…" : {},
+    "The backup ended first" : {},
+    "The backup has an earlier version of these files." : {},
+    "The backup has an older version" : {},
+    "The backup is intact. %@ checked." : {},
+    "The backup is up to date." : {},
+    "The backup looks like your folders. Deleted files move to a separate folder. Changed files are replaced." : {},
+    "The backup must not be inside “%@” or the other way round." : {},
+    "The backup must not be inside “%@”, or it would back up itself." : {},
+    "The backup was changed by another Mac. Its record has to be read from the destination first." : {},
+    "The backups at the destination stay. You can connect them again later." : {},
+    "The check ended early. %@" : {},
+    "The check was stopped." : {},
+    "The connection to the destination was lost." : {},
+    "The contents of these files are not on this Mac." : {},
+    "The copy at the destination could not be confirmed" : {},
+    "The destination cannot store this name." : {},
+    "The destination cannot tell its name from “%@”" : {},
+    "The destination does not allow its name" : {},
+    "The destination does not support links" : {},
+    "The destination has %@ free, but %@ are needed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The destination has %1$@ free, but %2$@ are needed."
+          }
+        }
+      }
+    },
+    "The destination is full." : {},
+    "The destination is not there. Connect the drive or server and try again." : {},
+    "The destination reports an error: %@" : {},
+    "The destination reserves its name" : {},
+    "The disk or server did not answer." : {},
+    "The download from iCloud did not finish" : {},
+    "The existing backup stays where it is, and a new one starts here." : {},
+    "The existing backup stays where it is. The next one copies everything to the new destination." : {},
+    "The file of this preset cannot be read: %@" : {},
+    "The file of this preset is damaged." : {},
+    "The file on this Mac changed in the meantime" : {},
+    "The folder could not be found or opened. Its backup stays as it is." : {},
+    "The folder for this backup already has files that are not from Glider. Rename the preset or choose another destination." : {},
+    "The folder for this backup has a name that cannot be used." : {},
+    "The folder is empty now. Its backup stays as it is until you confirm that." : {},
+    "The folder is somewhere else now" : {},
+    "The last backup failed" : {},
+    "The last backup was stopped" : {},
+    "The limits for downloads are not valid." : {},
+    "The newest record of the backup was damaged, so an older one was used." : {},
+    "The original folder “%@” is not there." : {},
+    "The preset has a mistake." : {},
+    "The record of this backup is damaged." : {},
+    "The record of this backup is damaged. Its files are still readable in Finder." : {},
+    "The replaced files on this Mac are deleted." : {},
+    "The restore ended early. %@" : {},
+    "The restore was stopped. What is finished is complete." : {},
+    "There are no backups of this preset yet." : {},
+    "There is already a backup in this folder. Connect it, or rename the preset to start a new one." : {},
+    "There is no backup at the destination any more." : {},
+    "There is no backup in this folder that Glider does not know already." : {},
+    "There is nothing to restore." : {},
+    "These files are deleted on this Mac. Their copies are deleted at the destination, too." : {},
+    "These files could not be backed up in this state. If there is an older version, it is shown instead." : {},
+    "These files look unchanged but may have been replaced. Glider compares their contents and copies only what differs." : {},
+    "These files may be missing without making a backup incomplete." : {},
+    "These items are gone on this Mac. The strategy of the preset decides what happens to their copies." : {},
+    "These items are in the backup, but the preset does not include them any more. Their copies stay." : {},
+    "These items are not in the backup yet." : {},
+    "These items were not found, but it is not certain that they were deleted. Their copies stay." : {},
+    "This Is Correct" : {},
+    "This Mac already knows this backup." : {},
+    "This Mac has lost its record of this backup. It can be read from the destination." : {},
+    "This backup has earlier states that another strategy would destroy. Edit the preset to start a new backup." : {},
+    "This cannot be undone." : {},
+    "This file may be missing from now on" : {},
+    "This folder belongs to another backup." : {},
+    "This is another folder than before. Its backup stays as it is until you confirm that." : {},
+    "To" : {},
+    "To compare" : {},
+    "Try Again" : {},
+    "Two folders contain the same files." : {},
+    "Two folders have the same name at the destination." : {},
+    "Uncertain, check again" : {},
+    "Unchanged" : {},
+    "Use this backup on this Mac?" : {},
+    "Used by %@. Changes apply to the next backup." : {},
+    "Usually contains files that a program can create again" : {},
+    "Value" : {},
+    "Versioned" : {},
+    "Versions of “%@”" : {},
+    "View" : {},
+    "Waiting" : {},
+    "Waiting for Your Decision" : {},
+    "Waiting for another backup" : {},
+    "Waiting for iCloud" : {},
+    "Waiting for the destination" : {},
+    "Waiting for your decision" : {},
+    "What the destination does not store" : {},
+    "Where is the backup?" : {},
+    "Where is “%@” now?" : {},
+    "Where is “%@” on this Mac?" : {},
+    "Without some of their attributes, such as Finder tags" : {},
+    "Working" : {},
+    "backup in progress" : {},
+    "days" : {},
+    "deleted" : {},
+    "files" : {},
+    "iCloud Drive" : {},
+    "iCloud Drive With App Folders" : {},
+    "iCloud Drive cannot be read. %@" : {},
+    "iCloud could not deliver it (%@)" : {},
+    "iCloud did not answer" : {},
+    "iCloud does not have its latest version yet" : {},
+    "macOS did not release it (%@)" : {},
+    "macOS was still busy with it" : {},
+    "needs attention" : {},
+    "no permission" : {},
+    "nothing to do" : {},
+    "older version" : {},
+    "removed" : {},
+    "“%@” cannot be read: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” cannot be read: %2$@"
+          }
+        }
+      }
+    },
+    "“%@” changed." : {},
+    "“%@” has been using this backup since %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” has been using this backup since %2$@."
+          }
+        }
+      }
+    },
+    "“%@” is already part of “%@”." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is already part of “%2$@”."
+          }
+        }
+      }
+    },
+    "“%@” is gone." : {},
+    "“%@” is in the list twice." : {},
+    "“%@” is only in iCloud." : {}
+  },
+  "version" : "1.0"
+}

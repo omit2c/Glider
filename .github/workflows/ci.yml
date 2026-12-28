@@ -15,3 +15,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift build
       - run: swift test
+      - run: xcodebuild -project ../Glider.xcodeproj -scheme Glider -configuration Release -derivedDataPath ../build CODE_SIGNING_ALLOWED=NO build
