@@ -423,7 +423,7 @@ struct Checks: Sendable {
         report.info(5, "state before the step: \(start.text)")
         report.info(5, "ACTION NEEDED within \(Int(timing.tester.seconds)) seconds: in Finder, right-click \(folder.lastPathComponent)/\(file.name) and choose Keep Downloaded")
         // Finder and macOS change these on their own, for example when the file is only selected.
-        let noise: Set<String> = [Facts.xattr + "com.apple.lastuseddate#PS", "ctime"]
+        let noise: Set<String> = [Facts.xattr + "com.apple.lastuseddate#PS", "ctime", "isDownloading"]
         var latest = start
         var deadline = clock.now + timing.tester
         var reacted = false
