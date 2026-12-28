@@ -7,6 +7,7 @@ Glider is a native macOS backup app for iCloud Drive and other folders. It copie
 - [Design](docs/superpowers/specs/2026-12-28-glider-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-12-28-glider.md)
 - [Results of experiments](docs/decisions)
+- [Acceptance of the first version](docs/acceptance.md)
 
 ## Build
 
