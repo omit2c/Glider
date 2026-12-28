@@ -4,7 +4,7 @@ import UserNotifications
 
 /// Notifications for failures and decisions. macOS asks for permission when the first schedule is turned on.
 @MainActor @Observable final class Notifications: NSObject, UNUserNotificationCenterDelegate {
-    private(set) var isDenied = false
+    private(set) var status = PermissionStatus.open
     @ObservationIgnored var open: ((UUID) -> Void)?
 
     func start() {
@@ -13,7 +13,11 @@ import UserNotifications
     }
 
     func refresh() async {
-        isDenied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+        status = switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .notDetermined: .open
+        case .denied: .denied
+        default: .allowed
+        }
     }
 
     func ask() {

@@ -79,9 +79,8 @@ struct MainWindow: View {
         } message: {
             Text(app.problem.map(Texts.error) ?? "")
         }
-        .onAppear { NSApp.setActivationPolicy(.regular) }
-        // Without the window, Glider only lives in the menu bar.
-        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        .onAppear { navigation.window(.main, isVisible: true) }
+        .onDisappear { navigation.window(.main, isVisible: false) }
     }
 
     @ViewBuilder private func menu(for model: PresetModel) -> some View {

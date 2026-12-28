@@ -9,7 +9,7 @@ struct MenuBarLabel: View {
     var body: some View {
         let state = MenuBarState(app)
         Image(systemName: state.symbol).accessibilityLabel(Text("Glider, \(Text(state.text))"))
-            .onAppear { navigation.openWindow = { openWindow(id: "main") } }
+            .onAppear { navigation.openWindow = { openWindow(id: $0.rawValue) } }
     }
 }
 
@@ -78,7 +78,7 @@ struct MenuBarMenu: View {
         if app.presets.isEmpty { Text("No presets yet") }
         Divider()
         Button("Open Glider") { navigation.showWindow() }
-        SettingsLink { Text("Settings…") }
+        Button("Settings…") { navigation.showSettings() }
         Divider()
         Button("Quit Glider") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }

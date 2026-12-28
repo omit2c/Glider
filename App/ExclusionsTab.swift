@@ -75,6 +75,7 @@ struct ExclusionsTab: View {
                     RuleList(rules: Binding { profile.rules } set: { rules in
                         app.save(app.profiles.map { $0.id == profile.id ? RuleProfile(id: $0.id, name: $0.name, rules: rules) : $0 })
                     }, canRemove: { _ in false })
+                    .toggleStyle(.checkbox)
                     .padding(.leading, 16)
                 }
             }
@@ -84,7 +85,10 @@ struct ExclusionsTab: View {
             HStack {
                 Text("All presets share the profiles. A rule that you turn on here applies to every preset with this profile.")
                 Spacer()
-                SettingsLink { Text("Edit Profiles…") }
+                Button("Edit Profiles…") {
+                    let used = app.profiles.first { model.preset.profileIDs.contains($0.id) } ?? app.profiles.first
+                    navigation.showSettings(used.map { .profile($0.id) })
+                }
             }
         }
     }
@@ -92,6 +96,7 @@ struct ExclusionsTab: View {
     private var rules: some View {
         Section("Rules of This Preset") {
             RuleList(rules: Binding { model.preset.rules } set: { new in app.change(model) { $0.rules = new } })
+                .toggleStyle(.checkbox)
             HStack { NewRuleField { rule in app.change(model) { $0.rules.append(rule) } } }
             LabeledContent("Certain files or folders") {
                 Button("Choose…") { Task { await choose { path in app.exclude(path, in: model) } } }
@@ -170,7 +175,6 @@ struct RuleList: View {
                     RemoveButton(name: Texts.rule(rule.kind)) { rules.removeAll { $0.id == rule.id } }
                 }
             }
-            .toggleStyle(.checkbox)
         }
     }
 }

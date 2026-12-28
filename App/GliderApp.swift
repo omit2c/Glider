@@ -6,7 +6,7 @@ import SwiftUI
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("Glider", id: "main") {
+        Window("Glider", id: Navigation.WindowID.main.rawValue) {
             MainWindow()
                 .environment(delegate.app)
                 .environment(delegate.navigation)
@@ -18,9 +18,18 @@ import SwiftUI
         .restorationBehavior(.disabled)
         .commands { AppCommands(app: delegate.app, navigation: delegate.navigation) }
 
-        Settings {
-            SettingsView().environment(delegate.app).environment(delegate.services)
+        // Not a `Settings` scene, because that one cannot have a toolbar next to its title.
+        Window("Settings", id: Navigation.WindowID.settings.rawValue) {
+            SettingsView()
+                .environment(delegate.app)
+                .environment(delegate.navigation)
+                .environment(delegate.services)
         }
+        .defaultSize(width: 800, height: 620)
+        .windowToolbarStyle(.unified)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
 
         MenuBarExtra {
             MenuBarMenu(app: delegate.app, navigation: delegate.navigation)
@@ -118,20 +127,37 @@ import SwiftUI
     var selection: Preset.ID?
     var tab = Tab.overview
     var sheet: Sheet?
+    var settings = PageHistory(SettingsPage.general)
     /// A backup that the user wants although a condition is not met.
     var skipping: (model: PresetModel, condition: Autopilot.Waiting)?
     @ObservationIgnored var autopilot: Autopilot?
 
-    /// Only a view can open a window, so the menu bar item lends its way to do that.
-    @ObservationIgnored var openWindow: (() -> Void)? { didSet { if isWindowWanted { showWindow() } } }
-    @ObservationIgnored private var isWindowWanted = false
+    enum WindowID: String { case main, settings }
 
-    func showWindow() {
-        guard let openWindow else { return isWindowWanted = true }
-        isWindowWanted = false
+    /// Only a view can open a window, so the menu bar item lends its way to do that.
+    @ObservationIgnored var openWindow: ((WindowID) -> Void)? { didSet { if let wanted { show(wanted) } } }
+    @ObservationIgnored private var wanted: WindowID?
+    @ObservationIgnored private var visible: Set<WindowID> = []
+
+    func showWindow() { show(.main) }
+
+    func showSettings(_ page: SettingsPage? = nil) {
+        if let page { settings.show(page) }
+        show(.settings)
+    }
+
+    private func show(_ window: WindowID) {
+        guard let openWindow else { return wanted = window }
+        wanted = nil
         NSApp.setActivationPolicy(.regular)
-        openWindow()
+        openWindow(window)
         NSApp.activate()
+    }
+
+    /// Glider is only in the Dock while it has a window.
+    func window(_ window: WindowID, isVisible: Bool) {
+        if isVisible { visible.insert(window) } else { visible.remove(window) }
+        NSApp.setActivationPolicy(visible.isEmpty ? .accessory : .regular)
     }
 
     /// The first backup starts from a preview, so nobody copies the wrong folders for hours.
@@ -160,6 +186,9 @@ struct AppCommands: Commands {
     private var model: PresetModel? { app.model(navigation.selection) }
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { navigation.showSettings() }.keyboardShortcut(",")
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Preset…") { navigation.sheet = .newPreset }.keyboardShortcut("n")
             Button("Connect Existing Backup…") { navigation.sheet = .connect }

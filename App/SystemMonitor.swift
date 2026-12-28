@@ -6,12 +6,13 @@ import IOKit.ps
 import Network
 
 /// Tells the autopilot what changes on this Mac.
-@MainActor final class SystemMonitor: NSObject, CLLocationManagerDelegate {
+@MainActor @Observable final class SystemMonitor: NSObject, CLLocationManagerDelegate {
+    private(set) var locationStatus = PermissionStatus.open
     private let paths = NWPathMonitor()
     private let location = CLLocationManager()
-    private var path: NWPath?
-    private var handle: ((SystemEvent) -> Void)?
-    private var settling: Task<Void, Never>?
+    @ObservationIgnored private var path: NWPath?
+    @ObservationIgnored private var handle: ((SystemEvent) -> Void)?
+    @ObservationIgnored private var settling: Task<Void, Never>?
 
     func start(_ handle: @escaping (SystemEvent) -> Void) {
         self.handle = handle
@@ -85,6 +86,13 @@ import Network
     func askForLocation() { location.requestWhenInUseAuthorization() }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        MainActor.assumeIsolated { handle?(.networkChanged) }
+        MainActor.assumeIsolated {
+            locationStatus = switch location.authorizationStatus {
+            case .notDetermined: .open
+            case .authorizedAlways, .authorized: .allowed
+            default: .denied
+            }
+            handle?(.networkChanged)
+        }
     }
 }
