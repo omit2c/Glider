@@ -1,0 +1,64 @@
+extension Catalog {
+    /// Entry `n` upgrades a catalog from format `n` to `n + 1`. Published steps never change.
+    static let migrations = [
+        """
+        CREATE TABLE source (
+          id INTEGER PRIMARY KEY,
+          folder_name TEXT NOT NULL UNIQUE,
+          volume_id TEXT,
+          root_id TEXT
+        ) STRICT;
+
+        CREATE TABLE run (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,   -- plain keys can be reused
+          uuid TEXT NOT NULL UNIQUE,
+          started_at INTEGER NOT NULL,            -- milliseconds since 1970
+          finished_at INTEGER,
+          status TEXT NOT NULL CHECK (status IN ('running', 'complete', 'omissions', 'failed', 'canceled')),
+          folder_name TEXT NOT NULL UNIQUE
+        ) STRICT;
+        -- States are only well defined if runs never overlap.
+        CREATE UNIQUE INDEX run_open ON run(status) WHERE status = 'running';
+
+        CREATE TABLE entry (
+          id INTEGER PRIMARY KEY,
+          source_id INTEGER NOT NULL REFERENCES source(id),
+          parent BLOB NOT NULL,                   -- empty at the top level
+          name BLOB NOT NULL,
+          kind INTEGER NOT NULL CHECK (kind IN (0, 1, 2)),      -- file, folder, link
+          size INTEGER NOT NULL,
+          mtime_ns INTEGER NOT NULL,
+          mode INTEGER NOT NULL,
+          sha256 BLOB,
+          link_target BLOB,
+          source_inode INTEGER NOT NULL,
+          source_ctime_ns INTEGER NOT NULL,
+          dest_size INTEGER,
+          dest_mtime_ns INTEGER,
+          first_run INTEGER NOT NULL REFERENCES run(id),
+          end_run INTEGER REFERENCES run(id),
+          area INTEGER NOT NULL CHECK (area IN (0, 1, 2, 3)),   -- current, versions, deleted, removed
+          area_run INTEGER REFERENCES run(id),
+          CHECK (kind <> 0 OR length(sha256) IS 32),
+          CHECK (kind <> 2 OR link_target IS NOT NULL),
+          CHECK (end_run >= first_run),
+          CHECK (end_run IS NOT NULL OR area = 0),
+          CHECK ((area IN (1, 2)) = (area_run IS NOT NULL))
+        ) STRICT;
+        CREATE INDEX entry_history ON entry(source_id, parent, name, first_run);
+        -- One place at the destination holds one version.
+        CREATE UNIQUE INDEX entry_current ON entry(source_id, parent, name) WHERE area = 0;
+        CREATE UNIQUE INDEX entry_archived ON entry(source_id, parent, name, area, area_run) WHERE area IN (1, 2);
+
+        CREATE TABLE omission (
+          run_id INTEGER NOT NULL REFERENCES run(id),
+          source_id INTEGER NOT NULL REFERENCES source(id),
+          path BLOB NOT NULL,
+          reason TEXT NOT NULL,
+          accepted INTEGER NOT NULL,
+          fallback_entry INTEGER REFERENCES entry(id),
+          PRIMARY KEY (run_id, source_id, path)
+        ) STRICT, WITHOUT ROWID;
+        """
+    ]
+}

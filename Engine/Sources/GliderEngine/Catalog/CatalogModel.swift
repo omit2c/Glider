@@ -1,0 +1,215 @@
+import Foundation
+
+public enum CatalogError: Error, Equatable {
+    case notACatalog
+    case newerFormat(Int64)
+    case damaged(String)
+    case runStillOpen(Catalog.Run.ID)
+    case runNotOpen(Catalog.Run.ID)
+    case runNotFinished(Catalog.Run.ID)
+    case nothingInCurrent(RelativePath)
+    case unknownEntry(Catalog.Entry.ID)
+    case wrongFallback(Catalog.Entry.ID)
+}
+
+extension Catalog {
+    public struct Source: Identifiable, Hashable, Sendable {
+        public let id: Int64
+        public let folderName: String
+        public let volumeID: String?
+        public let rootID: String?
+    }
+
+    public struct Run: Identifiable, Hashable, Sendable {
+        public enum Status: String, Sendable { case running, complete, omissions, failed, canceled }
+
+        public let id: Int64
+        public let uuid: UUID
+        public let startedAt: Date
+        public let finishedAt: Date?
+        public let status: Status
+        /// Names the run's folder in `Versions` and `Deleted`.
+        public let folderName: String
+    }
+
+    /// Where the contents of a version are. The run names the subfolder.
+    ///
+    /// Folders have no contents to move. Their entry alone is enough to restore them from any place.
+    public enum Location: Hashable, Sendable {
+        case current
+        case versions(Run.ID)
+        case deleted(Run.ID)
+        case removed
+    }
+
+    /// One item as it was backed up.
+    public struct Version: Hashable, Sendable {
+        /// Size and time of the copy, to notice outside changes.
+        public struct Destination: Hashable, Sendable {
+            public var size: Int64
+            public var modifiedNanoseconds: Int64
+
+            public init(size: Int64, modifiedNanoseconds: Int64) {
+                self.size = size
+                self.modifiedNanoseconds = modifiedNanoseconds
+            }
+        }
+
+        public var path: RelativePath
+        public var kind: FileKind
+        public var size: Int64
+        public var modifiedNanoseconds: Int64
+        public var mode: UInt16
+        /// Required for files.
+        public var sha256: [UInt8]?
+        /// Required for links.
+        public var linkTarget: [UInt8]?
+        public var sourceInode: UInt64
+        public var sourceStatusChangedNanoseconds: Int64
+        public var destination: Destination?
+
+        public init(
+            path: RelativePath, facts: FileFacts, sha256: [UInt8]? = nil, linkTarget: [UInt8]? = nil,
+            destination: Destination? = nil
+        ) {
+            self.path = path
+            kind = facts.kind
+            size = facts.size
+            modifiedNanoseconds = facts.modifiedNanoseconds
+            mode = facts.mode
+            self.sha256 = sha256
+            self.linkTarget = linkTarget
+            sourceInode = facts.inode
+            sourceStatusChangedNanoseconds = facts.statusChangedNanoseconds
+            self.destination = destination
+        }
+    }
+
+    /// A version together with the runs it belongs to.
+    public struct Entry: Identifiable, Hashable, Sendable {
+        public let id: Int64
+        public let sourceID: Source.ID
+        public let version: Version
+        public let firstRun: Run.ID
+        /// The first run that no longer contains this version. Empty while the entry is open.
+        public let endRun: Run.ID?
+        public let location: Location
+
+        public var path: RelativePath { version.path }
+    }
+
+    public enum Change: Sendable {
+        /// The path has no copy in `Current` yet.
+        case added(Version)
+        /// The version takes the place of the copy in `Current`, which may belong to an entry that has
+        /// already ended. `previous` says where that copy went.
+        case replaced(Version, previous: Location)
+        /// Gone at the source. Incremental presets pass `.current`, because their copy stays.
+        case deleted(RelativePath, to: Location)
+        /// The copy of an ended entry went somewhere else.
+        case moved(Entry.ID, to: Location)
+        /// Inode or status change time are new, the contents are not.
+        case sourceTouched(RelativePath, inode: UInt64, statusChangedNanoseconds: Int64)
+    }
+
+    /// An item a run could not back up.
+    public struct Omission: Hashable, Sendable {
+        public var sourceID: Source.ID
+        public var path: RelativePath
+        public var reason: String
+        public var isAccepted: Bool
+        /// An older version of the same path that the run's state shows instead.
+        public var fallback: Entry.ID?
+
+        public init(
+            sourceID: Source.ID, path: RelativePath, reason: String, isAccepted: Bool, fallback: Entry.ID? = nil
+        ) {
+            self.sourceID = sourceID
+            self.path = path
+            self.reason = reason
+            self.isAccepted = isAccepted
+            self.fallback = fallback
+        }
+    }
+}
+
+// MARK: Reading rows
+
+extension Catalog.Source {
+    static let columns = "id, folder_name, volume_id, root_id"
+
+    init(_ row: SQLiteRow) {
+        self.init(id: row.int(0), folderName: row.text(1), volumeID: row.optionalText(2), rootID: row.optionalText(3))
+    }
+}
+
+extension Catalog.Run {
+    static let columns = "id, uuid, started_at, finished_at, status, folder_name"
+
+    init(_ row: SQLiteRow) throws {
+        guard let uuid = UUID(uuidString: row.text(1)), let status = Status(rawValue: row.text(4)) else {
+            throw CatalogError.damaged("run \(row.int(0))")
+        }
+        self.init(
+            id: row.int(0), uuid: uuid, startedAt: Date(milliseconds: row.int(2)),
+            finishedAt: row.optionalInt(3).map(Date.init(milliseconds:)), status: status, folderName: row.text(5))
+    }
+}
+
+extension Catalog.Entry {
+    static let columns = """
+        id, source_id, parent, name, kind, size, mtime_ns, mode, sha256, link_target, \
+        source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, end_run, area, area_run
+        """
+
+    init(_ row: SQLiteRow) throws {
+        guard let kind = FileKind(rawValue: Int(row.int(4))),
+              let location = Catalog.Location(area: row.int(16), run: row.optionalInt(17))
+        else { throw CatalogError.damaged("entry \(row.int(0))") }
+        let facts = FileFacts(
+            kind: kind, size: row.int(5), modifiedNanoseconds: row.int(6), statusChangedNanoseconds: row.int(11),
+            inode: UInt64(bitPattern: row.int(10)), mode: UInt16(truncatingIfNeeded: row.int(7)), isOffloaded: false)
+        var version = try Catalog.Version(
+            path: RelativePath(validating: Catalog.join(row.blob(2), row.blob(3))), facts: facts,
+            sha256: row.optionalBlob(8), linkTarget: row.optionalBlob(9))
+        if let size = row.optionalInt(12), let modified = row.optionalInt(13) {
+            version.destination = .init(size: size, modifiedNanoseconds: modified)
+        }
+        self.init(
+            id: row.int(0), sourceID: row.int(1), version: version, firstRun: row.int(14),
+            endRun: row.optionalInt(15), location: location)
+    }
+}
+
+extension Catalog.Location {
+    var area: Int64 {
+        switch self {
+        case .current: 0
+        case .versions: 1
+        case .deleted: 2
+        case .removed: 3
+        }
+    }
+
+    var run: Catalog.Run.ID? {
+        switch self {
+        case .versions(let run), .deleted(let run): run
+        case .current, .removed: nil
+        }
+    }
+
+    init?(area: Int64, run: Catalog.Run.ID?) {
+        switch (area, run) {
+        case (0, nil): self = .current
+        case (1, let run?): self = .versions(run)
+        case (2, let run?): self = .deleted(run)
+        case (3, nil): self = .removed
+        default: return nil
+        }
+    }
+}
+
+extension Date {
+    init(milliseconds: Int64) { self.init(timeIntervalSince1970: Double(milliseconds) / 1_000) }
+    var milliseconds: Int64 { Int64((timeIntervalSince1970 * 1_000).rounded()) }
+}
