@@ -1,0 +1,80 @@
+import Foundation
+
+/// A source file that is open for reading. Links are never followed, neither at the end of the path
+/// nor on the way there.
+public final class SourceFile: Sendable {
+    public let path: RelativePath
+    /// Taken from the open file, not from the scan, so they belong to the contents that are read.
+    public let facts: FileFacts
+    let descriptor: Int32
+    private let folder: SourceFolder
+
+    public init(_ path: RelativePath, in source: ScanSource) throws {
+        folder = try SourceFolder(source, for: path)
+        self.path = path
+        // Without O_NONBLOCK, a pipe that took the file's place would block forever.
+        descriptor = openat(folder.descriptor, folder.relative, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw SourceError(errno, path) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            close(descriptor)
+            throw SourceError.changed(path)
+        }
+        facts = FileFacts(info, kind: .file)
+        // Reading would download the file unless the process has turned that off.
+        guard !facts.isOffloaded else {
+            close(descriptor)
+            throw SourceError.offloaded(path)
+        }
+    }
+
+    deinit { close(descriptor) }
+
+    /// Returns 0 at the end of the file.
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
+        while true {
+            let count = Darwin.read(descriptor, buffer.baseAddress, buffer.count)
+            if count >= 0 { return count }
+            if errno != EINTR { throw SourceError(errno, path) }
+        }
+    }
+
+    /// Throws unless the open file is unchanged and still the one at its path. The status change time
+    /// counts too, because it also reveals new extended attributes.
+    func requireUnchanged(bytesRead: Int64) throws {
+        var open = stat(), atPath = stat()
+        guard bytesRead == facts.size, fstat(descriptor, &open) == 0, FileFacts(open, kind: .file) == facts,
+              fstatat(folder.descriptor, folder.relative, &atPath, AT_SYMLINK_NOFOLLOW_ANY) == 0,
+              atPath.st_dev == open.st_dev, FileFacts(atPath, kind: .file) == facts
+        else { throw SourceError.changed(path) }
+    }
+
+    /// Reads where a link points without following it.
+    static func link(_ path: RelativePath, in source: ScanSource) throws -> (target: [UInt8], facts: FileFacts) {
+        let folder = try SourceFolder(source, for: path)
+        let descriptor = openat(folder.descriptor, folder.relative, O_RDONLY | O_SYMLINK | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw SourceError(errno, path) }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { throw SourceError.changed(path) }
+        var target = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        let count = freadlink(descriptor, &target, target.count)
+        guard count >= 0 else { throw SourceError(errno, path) }
+        return (target.prefix(count).map(UInt8.init(bitPattern:)), FileFacts(info, kind: .link))
+    }
+}
+
+private final class SourceFolder: Sendable {
+    let descriptor: Int32
+    /// The path below the source, without the source's own name.
+    let relative: [CChar]
+
+    init(_ source: ScanSource, for path: RelativePath) throws {
+        guard path.isInside(source.name), path != source.name else { throw SourceError.missing(path) }
+        relative = path.bytes.dropFirst(source.name.bytes.count + 1).map(CChar.init(bitPattern:)) + [0]
+        descriptor = open(source.url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw SourceError(errno, path) }
+    }
+
+    deinit { close(descriptor) }
+}
