@@ -44,8 +44,17 @@ final class DiskImage: Sendable {
         }
     }
 
+    /// Tries again, because macOS now and then refuses to attach or detach an image while it is busy.
     @discardableResult
     private static func run(_ tool: String, _ arguments: String...) throws -> String {
+        for _ in 1...4 {
+            if let text = try? runOnce(tool, arguments) { return text }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return try runOnce(tool, arguments)
+    }
+
+    private static func runOnce(_ tool: String, _ arguments: [String]) throws -> String {
         let process = Process(), output = Pipe()
         process.executableURL = URL(filePath: tool)
         process.arguments = arguments
