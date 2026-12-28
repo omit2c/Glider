@@ -27,8 +27,11 @@ public struct ChangePlan: Sendable {
 
         /// New or changed at the source, but not backed up by this run.
         public var blocked: [Blocked] = []
-        /// New or changed files that exist only in iCloud, if nothing may be downloaded.
+        /// New or changed files and file packages that exist only in iCloud, if nothing may be downloaded.
         public var skippedOnline: [ScannedEntry] = []
+        /// File packages that are new or changed and exist only in iCloud. Their contents are unknown until
+        /// they have been downloaded.
+        public var offloadedPackages: [ScannedEntry] = []
         /// Left out by the scan, together with everything below.
         public var skipped: [Skipped] = []
         public var unreadable: [Unreadable] = []

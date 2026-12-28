@@ -80,6 +80,19 @@ final class DownloadShare: Sendable {
         return true
     }
 
+    /// All of it is here, and only now its size is known. Whatever was set aside beyond that is free again.
+    func arrived(inFull bytes: Int64) {
+        state.withLock { state in
+            budget.state.withLock {
+                $0.inUse += bytes - state.bytes
+                $0.onTheWay -= state.missing
+                $0.arrived += bytes
+            }
+            state.bytes = bytes
+            state.missing = 0
+        }
+    }
+
     func arrived(_ bytes: Int64) {
         state.withLock { state in
             let bytes = min(bytes, state.missing)

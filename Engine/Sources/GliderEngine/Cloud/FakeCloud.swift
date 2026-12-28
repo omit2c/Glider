@@ -3,10 +3,11 @@ import CryptoKit
 import Foundation
 import Synchronization
 
-/// Plays iCloud for ordinary files in a temporary folder, so that no test needs the real one.
+/// Plays iCloud for ordinary files and packages in a temporary folder, so that no test needs the real one.
 ///
 /// An offloaded file keeps its size and time, but reads as zeros, and carries the flag that stands for
 /// `SF_DATALESS` in debug builds. Its contents wait in `storage`, where another process finds them, too.
+/// A package is one item. Offloaded, only its empty folder is left, as macOS does it.
 package final class FakeCloud: CloudAccess {
     /// What goes wrong or takes long, by the names of the files.
     package struct Behavior: Sendable {
@@ -62,6 +63,7 @@ package final class FakeCloud: CloudAccess {
         let path = url.path, info = try status(path)
         guard !isOffloaded(info) else { return }
         try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+        if info.st_mode & S_IFMT == S_IFDIR { return try offloadFolder(url, info) }
         try Data(contentsOf: url).write(to: stored(url), options: .atomic)
         // The mark comes first, so nobody takes the zeros for contents.
         try check(chflags(path, info.st_flags | UInt32(UF_OPAQUE)))
@@ -75,6 +77,7 @@ package final class FakeCloud: CloudAccess {
         let path = url.path, behavior = state.withLock { $0.behavior }
         var info = try status(path)
         guard isOffloaded(info) else { return }
+        if info.st_mode & S_IFMT == S_IFDIR { return try deliverFolder(url, info, behavior) }
         let contents = try Data(contentsOf: stored(url)), replacement = path + ".arriving"
         let target = behavior.replacesFiles ? replacement : path
         let file = open(target, O_WRONLY | O_CREAT, info.st_mode & 0o777)
@@ -103,7 +106,7 @@ package final class FakeCloud: CloudAccess {
     }
 
     package func requestDownload(of url: URL) throws {
-        let name = url.lastPathComponent, size = try Int64(status(url.path).st_size)
+        let name = url.lastPathComponent, size = try size(of: url)
         let behavior = state.withLock { state in
             state.requested.append(name)
             if !state.behavior.failing.contains(name) {
@@ -121,7 +124,7 @@ package final class FakeCloud: CloudAccess {
         if behavior.refusing.contains(name) {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: NSError(domain: "NSFileProviderErrorDomain", code: -2008)])
         }
-        let size = try Int64(status(url.path).st_size)
+        let size = try size(of: url)
         state.withLock {
             $0.released.append(name)
             if !behavior.ignoring.contains(name) { $0.occupied = max(0, $0.occupied - size) }
@@ -132,6 +135,46 @@ package final class FakeCloud: CloudAccess {
     }
 
     package func freeSpace(at url: URL) throws -> Int64 { state.withLock { $0.behavior.space - $0.occupied } }
+
+    // MARK: Packages
+
+    /// The folder is another one afterwards, with the same time.
+    private func offloadFolder(_ url: URL, _ info: stat) throws {
+        let parent = url.deletingLastPathComponent().path, around = try status(parent)
+        try? FileManager.default.removeItem(at: stored(url))
+        try FileManager.default.moveItem(at: url, to: stored(url))
+        try check(mkdir(url.path, info.st_mode & 0o777))
+        try setTime(url.path, info.st_mtimespec)
+        try check(chflags(url.path, info.st_flags | UInt32(UF_OPAQUE)))
+        try setTime(parent, around.st_mtimespec)
+    }
+
+    /// Everything in it is new, and its times have lost what is below a second. The folder keeps its own.
+    private func deliverFolder(_ url: URL, _ info: stat, _ behavior: Behavior) throws {
+        let parent = url.deletingLastPathComponent().path, around = try status(parent)
+        let arriving = storage.appending(path: UUID().uuidString)
+        try FileManager.default.copyItem(at: stored(url), to: arriving)
+        for name in try FileManager.default.subpathsOfDirectory(atPath: arriving.path).sorted().reversed() {
+            let path = arriving.path + "/" + name
+            try setTime(path, timespec(tv_sec: status(path).st_mtimespec.tv_sec, tv_nsec: 0))
+        }
+        var time = info.st_mtimespec
+        time.tv_nsec += behavior.timeShift
+        try setTime(arriving.path, time)
+        try check(rename(arriving.path, url.path))
+        try setTime(parent, around.st_mtimespec)
+        state.withLock { $0.arrivals[url.lastPathComponent] = .now }
+    }
+
+    private func size(of url: URL) throws -> Int64 {
+        let info = try status(url.path)
+        guard info.st_mode & S_IFMT == S_IFDIR else { return Int64(info.st_size) }
+        let folder = isOffloaded(info) ? stored(url) : url
+        return try FileManager.default.subpathsOfDirectory(atPath: folder.path).reduce(0) { total, name in
+            let info = try status(folder.path + "/" + name)
+            return total + (info.st_mode & S_IFMT == S_IFREG ? Int64(info.st_size) : 0)
+        }
+    }
 
     // MARK: Files
 

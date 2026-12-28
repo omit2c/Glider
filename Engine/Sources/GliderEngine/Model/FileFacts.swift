@@ -44,8 +44,13 @@ extension FileFacts {
     /// Downloading or releasing a file always changes its status change time, so between an offloaded
     /// and a local look that time proves nothing.
     func isUnchanged(since earlier: FileFacts) -> Bool {
+        isUnchangedExceptStatus(since: earlier)
+            && (statusChangedNanoseconds == earlier.statusChangedNanoseconds || isOffloaded != earlier.isOffloaded)
+    }
+
+    /// Without the time of the last status change, which macOS also moves for its own notes.
+    func isUnchangedExceptStatus(since earlier: FileFacts) -> Bool {
         kind == earlier.kind && size == earlier.size && inode == earlier.inode && mode == earlier.mode
             && Self.isSameSourceTime(modifiedNanoseconds, earlier.modifiedNanoseconds)
-            && (statusChangedNanoseconds == earlier.statusChangedNanoseconds || isOffloaded != earlier.isOffloaded)
     }
 }

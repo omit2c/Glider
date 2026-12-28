@@ -31,6 +31,11 @@ struct CopyRelease: Sendable {
     /// As the catalog has recorded it.
     let version: Catalog.Version
     let patience: Duration
+    /// Set for a package, which macOS only releases as a whole: its folder when the contents were compared.
+    /// `path` and `version` are those of the folder then.
+    var folder: FileFacts?
+
+    private var kind: FileKind { folder == nil ? .file : .folder }
 
     // MARK: At the destination
 
@@ -55,13 +60,20 @@ struct CopyRelease: Sendable {
         guard session.mode == .saveSpace, let download = session.download(path) else { return .kept(.wasLocal) }
         guard let url = source.url(of: path) else { return .kept(.sourceChanged) }
         do {
-            guard let checked = try factsIfUnchanged(since: download.facts, job, watch) else { return .kept(.sourceChanged) }
+            let checked: FileFacts
+            if let folder { checked = folder } else {
+                guard let facts = try factsIfUnchanged(since: download.facts, job, watch) else { return .kept(.sourceChanged) }
+                checked = facts
+            }
             try hook(.releasing(path))
             // The last look comes as late as possible. What changes after it is not in iCloud yet, and then
             // macOS refuses.
-            let before = try watch.waiting { try SourceFile.facts(of: path, in: source) }
-            guard before.isUnchanged(since: checked) else { return .kept(.sourceChanged) }
-            // macOS may have offloaded it by itself. There is nothing left to do.
+            let before = try watch.waiting { try SourceFile.facts(of: path, in: source, kind: kind) }
+            // macOS may have offloaded a package by itself, which leaves another folder.
+            if folder != nil, before.isOffloaded { return .released(before) }
+            guard folder == nil ? before.isUnchanged(since: checked) : before.isUnchangedExceptStatus(since: checked)
+            else { return .kept(.sourceChanged) }
+            // The same for a file. There is nothing left to do.
             if before.isOffloaded { return .released(before) }
             let state = try watch.waiting { try session.access.state(of: url) }
             // Stays true for about half a second after the contents have arrived.
@@ -88,6 +100,11 @@ struct CopyRelease: Sendable {
         if facts.inode == version.sourceInode, facts.statusChangedNanoseconds == version.sourceStatusChangedNanoseconds {
             return facts
         }
+        return try contentsIfUnchanged(job, watch)
+    }
+
+    /// Reads the whole file.
+    func contentsIfUnchanged(_ job: IOJob, _ watch: SourceWatch) throws -> FileFacts? {
         let file = try SourceFile(path, in: source, watch: watch)
         guard file.attributesChecksum() == version.attributesSHA256,
               try file.checksum(checkpoint: job.checkpoint) == version.sha256
@@ -98,7 +115,7 @@ struct CopyRelease: Sendable {
     private func waitUntilOffloaded(_ watch: SourceWatch) throws -> FileFacts? {
         var waited = Duration.zero
         while true {
-            let facts = try watch.waiting { try SourceFile.facts(of: path, in: source) }
+            let facts = try watch.waiting { try SourceFile.facts(of: path, in: source, kind: kind) }
             if facts.isOffloaded { return facts }
             if waited > patience { return nil }
             usleep(50_000)

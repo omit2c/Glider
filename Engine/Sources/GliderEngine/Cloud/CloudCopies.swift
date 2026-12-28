@@ -23,6 +23,11 @@ struct CloudLane: Sendable {
     /// brings 500 KB per second.
     fileprivate func timeLimit(for size: Int64) -> Double { patience / .seconds(1) + Double(size) / 500_000 }
 
+    /// Nobody knows how large a new package is, so it gets ten times as long as a small file.
+    fileprivate func timeLimit(forPackage known: Int64) -> Double {
+        known > 0 ? timeLimit(for: known) : 10 * (patience / .seconds(1))
+    }
+
     /// So many files in a row, and iCloud does not answer at all.
     fileprivate var maximumFailures: Int { 3 * max(4, downloads.threads) }
 
@@ -188,9 +193,11 @@ extension CopyPhase {
         }
     }
 
+    private func freeSpace(for job: CloudJob) async throws -> Int64 { try await freeSpace(at: job.folder) }
+
     /// If nobody knows how much is free, nothing is.
-    private func freeSpace(for job: CloudJob) async throws -> Int64 {
-        let access = cloud.session.access, folder = job.folder
+    private func freeSpace(at folder: URL) async throws -> Int64 {
+        let access = cloud.session.access
         do {
             return try await cloud.releases.run(stallLimit: stallLimit) { _ in (try? access.freeSpace(at: folder)) ?? 0 }
         } catch let error as IOThreadPoolError {
@@ -241,7 +248,7 @@ extension CopyPhase {
             return await ledger.omit([.init(item: work.reportItem, reason: reason)])
         }
         await ledger.note(copy.losses, of: work.reportItem)
-        try await publishAndRelease([[Step(copy, for: work.item, of: work.source.scan.name, strategy)]], [work], share)
+        try await publishAndRelease([[Step(copy, for: work.item, of: work.source.scan.name, strategy)]], [work], nil, share)
     }
 
     /// A file that was on this Mac during the scan. It comes last, so that it holds up nobody.
@@ -262,64 +269,198 @@ extension CopyPhase {
 
     // MARK: Downloads
 
-    /// Returns once the contents are on this Mac. Whatever hangs here is iCloud and not the destination.
     func fetch(_ work: Work, _ share: DownloadShare) async throws {
+        try await fetch(work.reportItem, .file, in: work.source.scan, share)
+    }
+
+    /// Returns once the contents are on this Mac. Whatever hangs here is iCloud and not the destination.
+    /// A folder has to be a package, which macOS fetches as a whole.
+    /// `size` is what the catalog knows of a package, or nothing.
+    func fetch(
+        _ item: RunReport.Item, _ kind: FileKind, size: Int64 = 0, in source: ScanSource, _ share: DownloadShare
+    ) async throws {
         try await gate.wait()
         do {
-            try await cloud.downloads.run(stallLimit: stallLimit) { try download(work, share, $0) }
+            try await cloud.downloads.run(stallLimit: stallLimit) { try download(item, kind, size, in: source, share, $0) }
         } catch is IOThreadPoolError where !Task.isCancelled {
-            cloud.session.failed(work.reportItem)
+            cloud.session.failed(item)
             throw CloudError.stalled
         } catch let error as CloudError {
-            cloud.session.failed(work.reportItem)
+            cloud.session.failed(item)
             throw error
         }
     }
 
-    private func download(_ work: Work, _ share: DownloadShare, _ job: IOJob) throws {
-        let session = cloud.session, source = work.source.scan
+    private func download(
+        _ item: RunReport.Item, _ kind: FileKind, _ known: Int64, in source: ScanSource, _ share: DownloadShare, _ job: IOJob
+    ) throws {
+        let session = cloud.session, path = item.fullPath
         try gate.checkpoint(job)
-        let facts = try SourceFile.facts(of: work.path, in: source)
+        let facts = try SourceFile.facts(of: path, in: source, kind: kind)
         guard facts.isOffloaded else { return share.arrived(facts.size) }
         guard session.failuresInARow < cloud.maximumFailures else { throw CloudError.unavailable }
-        guard let url = source.url(of: work.path) else { throw CloudError.failed("name") }
+        guard let url = source.url(of: path) else { throw CloudError.failed("name") }
         meter.change { $0.downloadsRunning += 1 }
         defer { meter.change { $0.downloadsRunning -= 1 } }
         do {
             let isWanted = try session.access.state(of: url).isDownloading
             try session.access.requestDownload(of: url)
             // If someone else wants the file on this Mac, it is not up to Glider to release it.
-            if !isWanted { session.requested(work.reportItem, facts) }
+            if !isWanted { session.requested(item, facts) }
         } catch {
             throw CloudError.failed(CloudError.describe(error))
         }
 
         // Counts only its own naps. So neither a pause nor a sleeping Mac uses up the time.
-        let limit = cloud.timeLimit(for: facts.size)
+        let limit = kind == .folder ? cloud.timeLimit(forPackage: known) : cloud.timeLimit(for: facts.size)
         var waited = 0.0, nap = 0.02
-        while try SourceFile.facts(of: work.path, in: source).isOffloaded {
+        while try SourceFile.facts(of: path, in: source, kind: kind).isOffloaded {
             guard waited < limit else { throw CloudError.stalled }
             usleep(useconds_t(nap * 1_000_000))
             waited += nap
             nap = min(nap * 1.5, 0.25)
-            try hook(.downloading(work.path))
+            try hook(.downloading(path))
             try gate.checkpoint(job)
         }
-        share.arrived(facts.size)
-        session.arrived(work.path, size: facts.size)
+        let size = kind == .folder ? Self.size(of: url) : facts.size
+        if kind == .folder { share.arrived(inFull: size) } else { share.arrived(size) }
+        session.arrived(path, size: size)
         meter.change {
             $0.downloadsDone += 1
-            $0.downloadedBytes += facts.size
+            $0.downloadedBytes += size
         }
+    }
+
+    /// Of all files in a package.
+    private static func size(of package: URL) -> Int64 {
+        let names = (try? FileManager.default.subpathsOfDirectory(atPath: package.path)) ?? []
+        return names.reduce(0) { total, name in
+            var info = stat()
+            guard lstat(package.path + "/" + name, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return total }
+            return total + info.st_size
+        }
+    }
+
+    // MARK: Packages that exist only in iCloud
+
+    /// What the catalog knows tells about how large the package is. Otherwise it may take half of the space
+    /// that is left, so that it is neither turned down nor fetched next to many others.
+    func offloadedPackage(_ entry: ScannedEntry, in source: Source, mayDelete: Bool) async throws -> Package {
+        var package = knownPackage(at: source.scan.name.appending(entry.path), in: source, mayDelete: mayDelete)
+        package.downloads = 1
+        package.downloadBytes = package.bytes
+        if package.files == 0 {
+            let free = try await freeSpace(at: source.scan.url)
+            package.downloadBytes = max(1, min(cloud.budget, (free - cloud.reserve) / 2))
+        }
+        return package
+    }
+
+    /// Works from the catalog alone.
+    private func knownPackage(at path: RelativePath, in source: Source, mayDelete: Bool) -> Package {
+        let root = SearchText.fold(path.bytes), below = root + [RelativePath.slash], name = source.scan.name
+        func isPart(_ entry: Catalog.Entry) -> Bool {
+            let place = SearchText.fold(name.appending(entry.path).bytes)
+            return place == root || place.starts(with: below)
+        }
+        var known = source.known
+        known.open = known.open.filter(isPart)
+        known.retained = known.retained.filter(isPart)
+        known.mayBeEmpty = true
+        let files = known.open.filter { $0.version.kind == .file }
+        return Package(
+            source: source, path: path, files: files.count, bytes: files.reduce(0) { $0 + $1.version.size }, downloads: 0,
+            downloadBytes: 0, affected: 0, known: known, mayDelete: mayDelete)
+    }
+
+    func isOffloaded(_ package: Package) async throws -> Bool {
+        // The source itself is never treated as a package here.
+        guard package.path != package.source.scan.name else { return false }
+        do {
+            return try await smallFiles.run(stallLimit: stallLimit) { _ in
+                (try? SourceFile.facts(of: package.path, in: package.source.scan, kind: .folder))?.isOffloaded == true
+            }
+        } catch IOThreadPoolError.stalled where !Task.isCancelled {
+            // The source hangs, not the destination. The next look will find out.
+            return false
+        }
+    }
+
+    /// A package as it was when it was published, with every item in it.
+    struct WholePackage: Sendable {
+        let package: Package
+        let facts: [RelativePath: FileFacts]
+        /// False if something in it could not be backed up.
+        let isComplete: Bool
+    }
+
+    /// Every file in it needs a confirmed copy, also those that this run did not have to copy.
+    private func release(_ whole: WholePackage, _ recorded: [RelativePath: Catalog.Version]) async throws {
+        let package = whole.package, source = package.source.scan, session = cloud.session
+        func copyRelease(_ path: RelativePath, _ version: Catalog.Version, folder: FileFacts? = nil) -> CopyRelease {
+            CopyRelease(
+                session: session, store: store, proof: cloud.proof, source: source, path: path, version: version,
+                patience: cloud.releaseTime, folder: folder)
+        }
+        var versions: [RelativePath: Catalog.Version] = [:]
+        for entry in package.known.open { versions[source.name.appending(entry.path)] = entry.version }
+        versions.merge(recorded) { $1 }
+        var copies: [RelativePath: CopyRelease] = [:]
+        for (path, facts) in whole.facts {
+            guard whole.isComplete, let version = versions[path], version.kind == facts.kind,
+                  facts.kind != .file || facts.hasSizeAndTime(of: version)
+            else { return session.keep(package.path, .copyNotConfirmed) }
+            if facts.kind == .file { copies[path] = copyRelease(path, version) }
+        }
+        guard let folder = whole.facts[package.path], let version = versions[package.path] else {
+            return session.keep(package.path, .copyNotConfirmed)
+        }
+        let confirmed = try await concurrently(Array(copies.values)) { copy in
+            try await gate.wait()
+            return try await cloud.releases.run(stallLimit: stallLimit) { try copy.isConfirmed($0) }
+        }
+        guard confirmed.allSatisfy(\.self) else { return session.keep(package.path, .copyNotConfirmed) }
+        _ = try await release(copyRelease(package.path, version, folder: folder)) { [copies] in
+            // Then macOS was faster, and looking into it would fetch it again.
+            if try await isOffloaded(package) { return true }
+            return try await isUnchanged(whole, copies)
+        }
+    }
+
+    /// Reads the files whose status alone has changed.
+    private func isUnchanged(_ whole: WholePackage, _ copies: [RelativePath: CopyRelease]) async throws -> Bool {
+        let now = await look(at: whole.package).facts
+        try Task.checkCancellation()
+        guard now.count == whole.facts.count else { return false }
+        var unclear: [CopyRelease] = []
+        for (path, facts) in now {
+            guard let before = whole.facts[path], facts.isUnchangedExceptStatus(since: before) else { return false }
+            if let copy = copies[path], !facts.isUnchanged(since: before) { unclear.append(copy) }
+        }
+        return try await concurrently(unclear) { copy in
+            let watch = SourceWatch()
+            do {
+                return try await cloud.releases.run(stallLimit: stallLimit) { try copy.contentsIfUnchanged($0, watch) != nil }
+            } catch is SourceError { return false } catch IOThreadPoolError.stalled where watch.isWaiting && !Task.isCancelled {
+                return false
+            }
+        }.allSatisfy(\.self)
     }
 
     // MARK: Releases
 
     /// Publishes copies with the next batch and then releases what Glider may release. Any error concerns
     /// the whole run.
-    func publishAndRelease(_ sequence: StepSequence, _ copies: [Work], _ share: DownloadShare) async throws {
+    func publishAndRelease(
+        _ sequence: StepSequence, _ copies: [Work], _ package: WholePackage? = nil, _ share: DownloadShare
+    ) async throws {
         let copies = copies.filter { cloud.session.download($0.path) != nil }
-        guard !copies.isEmpty else {
+        let package = package.flatMap { cloud.session.download($0.package.path) == nil ? nil : $0 }
+        if let package, sequence.allSatisfy(\.isEmpty) {
+            if share.rest() { try await ledger.commitAll() }
+            return try await release(package, [:])
+        }
+        guard !copies.isEmpty || package != nil else {
             await ledger.add(sequence)
             return try await ledger.commitIfDue()
         }
@@ -331,12 +472,18 @@ extension CopyPhase {
             return try await ledger.commitIfDue()   // throws what went wrong
         }
         var recorded: [RelativePath: Catalog.Version] = [:]
+        var isComplete = true
         for (step, outcome) in batch {
+            if !outcome.problems.isEmpty { isComplete = false }
             if let version = outcome.published { recorded[step.source.appending(step.path)] = version }
         }
         _ = try await concurrently(copies) { [recorded] work in
             // Otherwise it was not published, and the report says why.
             if let version = recorded[work.path] { try await release(work.reportItem, version, in: work.source.scan) }
+        }
+        if let package {
+            let isComplete = package.isComplete && isComplete
+            try await release(.init(package: package.package, facts: package.facts, isComplete: isComplete), recorded)
         }
     }
 
@@ -349,6 +496,15 @@ extension CopyPhase {
         guard try await cloud.releases.run(stallLimit: stallLimit, { try release.isConfirmed($0) }) else {
             return session.keep(path, .copyNotConfirmed)
         }
+        if let facts = try await self.release(release) { await ledger.noteRelease(of: item, facts) }
+    }
+
+    /// Once the copy is confirmed. Returns what the source says afterwards, or nothing if the contents stay.
+    /// `isUnchanged` comes before each attempt.
+    private func release(
+        _ release: CopyRelease, isUnchanged: () async throws -> Bool = { true }
+    ) async throws -> FileFacts? {
+        let session = cloud.session, path = release.path
         // Released right after its arrival, macOS fetches a file once more, by the same request.
         if let arrived = session.download(path)?.arrived {
             try await Task.sleep(until: arrived + cloud.settling, clock: .continuous)
@@ -357,21 +513,27 @@ extension CopyPhase {
         for delay in [nil] + retryDelays {
             if let delay { try await Task.sleep(for: delay) }
             try await gate.wait()
+            guard try await isUnchanged() else {
+                reason = .sourceChanged
+                break
+            }
             let watch = SourceWatch()
             do {
                 let outcome = try await cloud.releases.run(stallLimit: stallLimit) { try release.attempt($0, watch, hook) }
                 switch outcome {
                 case .released(let facts):
                     session.released(path)
-                    return await ledger.noteRelease(of: item, facts)
+                    return facts
                 case .kept(let why): reason = why
                 }
             } catch IOThreadPoolError.stalled where watch.isWaiting && !Task.isCancelled {
-                return session.keep(path, .refused("no answer"))
+                session.keep(path, .refused("no answer"))
+                return nil
             }
             guard reason.mayPass else { break }
         }
         session.keep(path, reason)
+        return nil
     }
 
     /// Files that were backed up before the destination was lost. This plan has no other work for them.
@@ -387,7 +549,16 @@ extension CopyPhase {
         guard !left.isEmpty else { return [] }
         return sources.flatMap { source in
             source.known.open.compactMap { entry in
-                left[source.scan.name.appending(entry.path)].map { CloudJob(work: .release($0, source.scan, entry.version)) }
+                let path = source.scan.name.appending(entry.path)
+                guard let download = left[path] else { return nil }
+                if entry.version.kind == .folder {
+                    // Everything in it was counted before.
+                    let known = knownPackage(at: path, in: source, mayDelete: false).known
+                    return CloudJob(work: .package(Package(
+                        source: source, path: path, files: 0, bytes: 0, downloads: 0, downloadBytes: download.size, affected: 0,
+                        known: known, mayDelete: false)))
+                }
+                return CloudJob(work: .release(download, source.scan, entry.version))
             }
         }
     }

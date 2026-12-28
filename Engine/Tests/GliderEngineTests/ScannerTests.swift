@@ -330,6 +330,7 @@ import Testing
 private struct Inventory: Sendable {
     var entries: [String: FileFacts] = [:]
     var exactPaths: Set<RelativePath> = []
+    var offloadedPackages: Set<String> = []
     var unreadable: [String: Int32] = [:]
     var skipped: [String: SkipReason] = [:]
     var suggestions: [String: FolderSuggestion] = [:]
@@ -348,6 +349,7 @@ private struct Inventory: Sendable {
         case .entry(let entry):
             entries[entry.path.description] = entry.facts
             exactPaths.insert(entry.path)
+        case .offloadedPackage(let entry): offloadedPackages.insert(entry.path.description)
         case .unreadable(let path, let code): unreadable[path.description] = code
         case .skipped(let path, let reason): skipped[path.description] = reason
         case .suggestion(let suggestion): suggestions[suggestion.path.description] = suggestion

@@ -385,6 +385,199 @@ import Testing
         #expect(backup.cloud.released.isEmpty)
         #expect(report.keptDownloads.count == 2 && report.keptDownloads.allSatisfy { $0.value == .wasLocal })
     }
+
+    // MARK: Packages that exist only in iCloud as a whole
+
+    private func writePackage(_ name: String = "Note.rtfd", in backup: BackupFixture, size: Int = 10) throws {
+        for file in ["\(name)/1", "\(name)/sub/2"] { try backup.write(text(file, size), to: file) }
+    }
+
+    @Test(arguments: [Strategy.mirror, .incremental, .versioned])
+    func anUnchangedOffloadedPackageIsLeftAlone(_ strategy: Strategy) async throws {
+        let backup = try BackupFixture(strategy)
+        try writePackage(in: backup)
+        try backup.write("here", to: "local")
+        #expect(await backup.run().status == .complete)
+        let before = try backup.current()
+        for mode in [CloudMode.saveSpace, .keepLocal, .localOnly] {
+            backup.saved.cloudMode = mode
+            try backup.offload("Note.rtfd")
+            let report = await backup.run()
+            #expect(report.status == .complete, "\(report.omissions)")
+            #expect(report.catalogUpdates == 0 && report.copied.count == 0 && report.planned.removed.count == 0)
+        }
+        #expect(try backup.current() == before && backup.isOffloaded("Note.rtfd"))
+        #expect(backup.cloud.requested.isEmpty)
+        try await backup.requireConsistency()
+    }
+
+    @Test func aNewOffloadedPackageIsFetchedAndReleasedAsAWhole() async throws {
+        let backup = try BackupFixture(.versioned)
+        backup.cloud.change { $0.timeShift = 70 }
+        try writePackage("docs/Note.rtfd", in: backup)
+        try backup.offload("docs/Note.rtfd")
+        let published = Mutex<[Int: Int]>([:]), batch = Mutex(0)
+        let report = await backup.coordinator(batchSize: 1, hook: { point in
+            if case .journaled(let number) = point { batch.withLock { $0 = number } }
+            if case .published(let path) = point, "\(path)".contains("Note.rtfd/") {
+                let number = batch.withLock { $0 }
+                published.withLock { $0[number, default: 0] += 1 }
+            }
+        }).run()
+        #expect(report.status == .complete, "\(report.omissions)")
+        #expect(published.withLock { $0.count } == 1)
+        #expect(try backup.current()["docs/Note.rtfd/sub/2"] == "file \(text("docs/Note.rtfd/sub/2"))")
+        #expect(backup.cloud.requested == ["Note.rtfd"] && backup.cloud.released == ["Note.rtfd"])
+        #expect(report.downloaded == .init(files: 1, bytes: 20) && report.released == report.downloaded)
+        #expect(try report.keptDownloads.isEmpty && backup.isOffloaded("docs/Note.rtfd"))
+        try await backup.requireConsistency()
+
+        let second = await backup.run()
+        #expect(second.status == .complete && second.catalogUpdates == 0)
+        #expect(backup.cloud.requested.count == 1)
+    }
+
+    @Test func aChangedOffloadedPackageBecomesANewVersion() async throws {
+        let backup = try BackupFixture(.versioned)
+        try writePackage(in: backup)
+        #expect(await backup.run().status == .complete)
+        try backup.remove("Note.rtfd/sub")
+        try backup.write("new, longer", to: "Note.rtfd/3")
+        try backup.offload("Note.rtfd")
+        let report = await backup.run()
+        #expect(report.status == .complete, "\(report.omissions)")
+        #expect(try backup.current() == [
+            "Note.rtfd": "folder", "Note.rtfd/1": "file \(text("Note.rtfd/1"))", "Note.rtfd/3": "file new, longer",
+        ])
+        #expect(try backup.isOffloaded("Note.rtfd") && report.keptDownloads.isEmpty)
+        try await backup.requireConsistency()
+        #expect(await backup.run().catalogUpdates == 0)
+    }
+
+    @Test func aRenamedOffloadedPackageKeepsItsCopies() async throws {
+        let backup = try BackupFixture(.versioned)
+        try writePackage(in: backup)
+        #expect(await backup.run().status == .complete)
+        try backup.rename("Note.rtfd", to: "note.rtfd")
+        try backup.offload("note.rtfd")
+        let report = await backup.run()
+        #expect(report.status == .complete, "\(report.omissions)")
+        #expect(try backup.current().keys.sorted() == ["note.rtfd", "note.rtfd/1", "note.rtfd/sub", "note.rtfd/sub/2"])
+        try await backup.requireConsistency()
+    }
+
+    @Test func otherModesFetchOrReportAnOffloadedPackage() async throws {
+        let backup = try BackupFixture(.mirror)
+        backup.saved.cloudMode = .localOnly
+        try backup.write("here", to: "local")
+        try writePackage(in: backup)
+        try backup.offload("Note.rtfd")
+        let report = await backup.run()
+        #expect(reasons(report) == ["S/Note.rtfd": .onlineOnly])
+        #expect(try backup.cloud.requested.isEmpty && backup.isOffloaded("Note.rtfd") && backup.current().count == 1)
+
+        backup.saved.cloudMode = .keepLocal
+        #expect(await backup.run().status == .complete)
+        #expect(try backup.current().count == 5 && !backup.isOffloaded("Note.rtfd"))
+        #expect(backup.cloud.released.isEmpty)
+    }
+
+    @Test func offloadedPackagesShareTheBudget() async throws {
+        let backup = try BackupFixture(.mirror)
+        backup.saved.downloadBudget = 5_000
+        let names = ["A.rtfd", "B.rtfd", "C.rtfd", "D.rtfd"]
+        for name in names {
+            try writePackage(name, in: backup, size: 1_000)
+            try backup.offload(name)
+        }
+        #expect(await backup.run().status == .complete)
+        #expect(backup.cloud.mostOccupied <= 5_000)
+        #expect(try backup.current().count == 16 && names.allSatisfy(backup.isOffloaded))
+
+        // By now, its size is known.
+        backup.saved.downloadBudget = 1_500
+        try backup.cloud.deliver(backup.source.appending(path: "A.rtfd"))
+        try backup.write("new", to: "A.rtfd/3")
+        try backup.offload("A.rtfd")
+        #expect(reasons(await backup.run()) == ["S/A.rtfd": .exceedsDownloadBudget(needed: 2_000)])
+        #expect(backup.cloud.requested.count == 4)
+    }
+
+    @Test(arguments: ["stalled", "failing"]) func anOffloadedPackageThatDoesNotArriveKeepsItsCopies(_ problem: String) async throws {
+        let backup = try BackupFixture(.versioned)
+        try writePackage(in: backup)
+        #expect(await backup.run().status == .complete)
+        let before = try backup.current()
+        try backup.write("new", to: "Note.rtfd/3")
+        try backup.offload("Note.rtfd")
+        backup.cloud.change { if problem == "stalled" { $0.stalled = ["Note.rtfd"] } else { $0.failing = ["Note.rtfd"] } }
+        let report = await backup.coordinator(downloadTime: .milliseconds(200)).run()
+        #expect(report.omissions.map(\.item.fullPath) == [path("S/Note.rtfd")])
+        #expect(backup.cloud.requested.count == (problem == "stalled" ? 1 : 4))
+        #expect(try backup.current() == before)
+        try await backup.requireConsistency()
+
+        backup.cloud.change { $0 = .init() }
+        #expect(await backup.run().status == .complete)
+        #expect(try backup.current().count == 5)
+    }
+
+    @Test(arguments: ["edited", "added", "damaged", "not uploaded"])
+    func aPackageInDoubtIsNotReleased(_ doubt: String) async throws {
+        let backup = try BackupFixture(.versioned)
+        try writePackage(in: backup)
+        try backup.offload("Note.rtfd")
+        if doubt == "not uploaded" { backup.cloud.change { $0.notUploaded = ["Note.rtfd"] } }
+        let isDone = Mutex(false)
+        let report = await backup.run { point in
+            guard case .recorded = point, !isDone.withLock({ let old = $0; $0 = true; return old }) else { return }
+            switch doubt {
+            case "edited": try backup.write("other text", to: "Note.rtfd/sub/2")
+            case "added": try backup.write("more", to: "Note.rtfd/sub/3")
+            case "damaged": try Data("x".utf8).write(to: backup.set.appending(path: "Current/S/Note.rtfd/1"))
+            default: break
+            }
+        }
+        #expect(backup.cloud.released.isEmpty)
+        #expect(try !backup.isOffloaded("Note.rtfd"))
+        let reason: RunReport.KeptReason = switch doubt {
+        case "damaged": .copyNotConfirmed
+        case "not uploaded": .notUploaded
+        default: .sourceChanged
+        }
+        #expect(report.keptDownloads.map(\.value) == [reason])
+    }
+
+    @Test func onlyANewStatusDoesNotKeepAPackage() async throws {
+        let backup = try BackupFixture(.versioned)
+        try writePackage(in: backup)
+        try backup.offload("Note.rtfd")
+        let report = await backup.run { point in
+            guard case .recorded = point else { return }
+            for name in ["Note.rtfd", "Note.rtfd/1"] {
+                let path = backup.source.appending(path: name).path
+                chmod(path, 0o700)
+                chmod(path, name == "Note.rtfd" ? 0o755 : 0o644)
+            }
+        }
+        #expect(report.keptDownloads.isEmpty, "\(report.keptDownloads)")
+        #expect(try backup.isOffloaded("Note.rtfd"))
+    }
+
+    @Test func aPackageOffloadedAsAWholeDuringTheRunWaitsForTheEnd() async throws {
+        let backup = try BackupFixture(.mirror)
+        try writePackage(in: backup)
+        let isDone = Mutex(false)
+        let report = await backup.run { point in
+            guard case .staged = point, !isDone.withLock({ let old = $0; $0 = true; return old }) else { return }
+            try backup.offload("Note.rtfd")
+        }
+        #expect(report.status == .complete, "\(report.omissions)")
+        #expect(try backup.current().count == 4)
+        #expect(backup.cloud.released.isEmpty)
+        #expect(report.keptDownloads.map(\.value) == [.wasLocal])
+        try await backup.requireConsistency()
+    }
 }
 
 extension BackupFixture {

@@ -28,8 +28,8 @@ struct CopyPhase: Sendable {
         let files: Int
         let bytes: Int64
         /// The part that has to come from iCloud, as far as the scan saw.
-        let downloads: Int
-        let downloadBytes: Int64
+        var downloads: Int
+        var downloadBytes: Int64
         /// How many copies the plan of the whole run wants to replace or remove here.
         let affected: Int
         /// Reduced to what the catalog has of this package.
@@ -112,6 +112,12 @@ struct CopyPhase: Sendable {
             for package in found {
                 let isOnline = package.downloads > 0 || unreleased.contains { $0.isInside(package.path) }
                 if isOnline { online.append(CloudJob(work: .package(package))) } else { packages.append(package) }
+            }
+            for entry in part.offloadedPackages {
+                let package = try await offloadedPackage(entry, in: source, mayDelete: part.deletionBlock == nil)
+                online.append(CloudJob(work: .package(package)))
+                filesTotal += package.files
+                bytesTotal += package.bytes
             }
             let files = list.files + list.downloads
             filesTotal += files.count + found.reduce(0) { $0 + $1.files }
@@ -386,6 +392,27 @@ struct CopyPhase: Sendable {
                 reason = .insideOmittedFolder
                 break
             }
+            // macOS only fetches it as a whole. Just looking into it would do that, too.
+            if try await isOffloaded(package) {
+                if cloudMode == .localOnly {
+                    reason = .onlineOnly
+                    break
+                }
+                if package.source.protection.isHeld, !package.known.open.isEmpty {
+                    reason = .awaitingConfirmation
+                    break
+                }
+                guard let share else {
+                    try await discard(Array(staged.values))
+                    return cloud.late.add(.package(package))
+                }
+                do { try await fetch(item, .folder, size: package.bytes, in: package.source.scan, share) } catch {
+                    guard let failed = RunReport.Reason(error) else { throw error }
+                    reason = failed
+                    if Self.mayPass(error) { continue }
+                    break
+                }
+            }
             let before = await look(at: package)
             try Task.checkCancellation()
             let list = Worklist(before.plan)
@@ -393,7 +420,8 @@ struct CopyPhase: Sendable {
                 reason = .inTheWay
                 break
             }
-            if list.lacksContents {
+            // A package inside this one could be offloaded on its own, but nothing says that macOS does that.
+            if list.lacksContents || !before.plan.offloadedPackages.isEmpty {
                 reason = .onlineOnly
                 break
             }
@@ -464,13 +492,13 @@ struct CopyPhase: Sendable {
                 reason = .awaitingConfirmation
                 break
             }
-            return try await publish(list, results, of: package, share)
+            return try await publish(list, results, of: package, after.facts, share)
         }
         try await discard(Array(staged.values))
         await ledger.omit([.init(item: item, reason: reason)])
     }
 
-    private func look(at package: Package) async -> (plan: ChangePlan.Source, facts: [RelativePath: FileFacts]) {
+    func look(at package: Package) async -> (plan: ChangePlan.Source, facts: [RelativePath: FileFacts]) {
         let source = package.source.scan
         let folder = package.path.belowSource.map { source.url.appending(path: $0.description) } ?? source.url
         var planner = ChangePlanner(sources: [package.known], matcher: matcher, cloudMode: cloudMode)
@@ -508,9 +536,11 @@ struct CopyPhase: Sendable {
 
     /// Puts everything into one batch, so that a crash cannot leave half of it.
     private func publish(
-        _ list: Worklist, _ results: [PackageResult], of package: Package, _ share: DownloadShare?
+        _ list: Worklist, _ results: [PackageResult], of package: Package, _ facts: [RelativePath: FileFacts],
+        _ share: DownloadShare?
     ) async throws {
         let source = package.source.scan.name
+        var isComplete = list.omissions.isEmpty
         await ledger.omit(list.omissions)
         var files: [Step] = [], copies: [Work] = []
         for result in results {
@@ -520,14 +550,19 @@ struct CopyPhase: Sendable {
                 copies.append(work)
                 await ledger.note(copy.losses, of: work.reportItem)
             case .touched(let work, let facts): files.append(touched(work, facts))
-            case .omitted(let work, let reason): await ledger.omit([.init(item: work.reportItem, reason: reason)])
+            case .omitted(let work, let reason):
+                isComplete = false
+                await ledger.omit([.init(item: work.reportItem, reason: reason)])
             case .awaitingConfirmation, .changedMeanwhile: break
             }
         }
         files += list.folderUpdates.map { $0.folderUpdate(in: source) }
         let folders = (list.clearingFolders + list.newFolders).map { Step(folder: $0, of: source, strategy) }
         let sequence = Self.levels(folders).map(\.steps) + [files] + removals(of: list.deletions, source)
-        if let share { return try await publishAndRelease(sequence, copies, share) }
+        if let share {
+            let whole = WholePackage(package: package, facts: facts, isComplete: isComplete)
+            return try await publishAndRelease(sequence, copies, whole, share)
+        }
         await ledger.add(sequence)
         try await ledger.commitIfDue()
     }

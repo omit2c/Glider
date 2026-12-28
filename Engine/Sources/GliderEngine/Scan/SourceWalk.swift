@@ -16,6 +16,7 @@ struct SourceWalk {
     private let channel: ScanChannel
     private var suggestions: SuggestionFinder
     private var folders: [Folder] = []
+    private var packages = PackageNames()
 
     init(source: ScanSource, matcher: RuleMatcher, thresholds: SuggestionThresholds, channel: ScanChannel) {
         self.source = source
@@ -115,6 +116,9 @@ struct SourceWalk {
         }
         switch kind {
         case FTS_D where info.st_dev != volume: try send(.skipped(path, .otherVolume))
+        case FTS_D where info.st_flags & FileFacts.offloadedFlags != 0 && !isSource && decision == .include
+            && packages.isPackage(path.name):
+            try send(.offloadedPackage(ScannedEntry(path: path, facts: FileFacts(info, kind: .folder))))
         case FTS_D:
             try send(.entry(ScannedEntry(path: path, facts: FileFacts(info, kind: .folder))))
             node.pointee.fts_number = Self.entered

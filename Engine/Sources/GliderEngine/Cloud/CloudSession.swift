@@ -7,11 +7,13 @@ import Synchronization
 /// It lives only in memory. After a crash, nobody knows any more which files Glider has downloaded. They
 /// count as local from then on and are never released, which costs space but no contents.
 final class CloudSession: Sendable {
-    /// A file that Glider has fetched and not released yet.
+    /// A file that Glider has fetched and not released yet, or a whole package.
     struct Download: Sendable {
         let item: RunReport.Item
         /// From before the download.
         let facts: FileFacts
+        /// For a package, unknown until it has arrived.
+        var size: Int64
         /// When the contents were here.
         var arrived: ContinuousClock.Instant?
     }
@@ -43,6 +45,7 @@ final class CloudSession: Sendable {
             guard state.offloadedBefore == nil else { return }
             state.offloadedBefore = Set(plan.sources.flatMap { source in
                 source.items.lazy.filter(\.needsDownload).map { source.name.appending($0.path) }
+                    + source.offloadedPackages.map { source.name.appending($0.path) }
             })
         }
     }
@@ -54,7 +57,7 @@ final class CloudSession: Sendable {
         guard mode == .saveSpace else { return }
         state.withLock { state in
             if state.offloadedBefore?.contains(item.fullPath) == true {
-                state.downloads[item.fullPath] = Download(item: item, facts: facts)
+                state.downloads[item.fullPath] = Download(item: item, facts: facts, size: facts.size)
             } else {
                 state.kept[item] = .wasLocal
             }
@@ -64,6 +67,7 @@ final class CloudSession: Sendable {
     func arrived(_ path: RelativePath, size: Int64) {
         state.withLock {
             $0.downloads[path]?.arrived = .now
+            $0.downloads[path]?.size = size
             $0.downloaded.add(.file, size: size)
             $0.failures = 0
         }
@@ -90,7 +94,7 @@ final class CloudSession: Sendable {
     func released(_ path: RelativePath) {
         state.withLock { state in
             guard let download = state.downloads.removeValue(forKey: path) else { return }
-            state.released.add(.file, size: download.facts.size)
+            state.released.add(.file, size: download.size)
         }
     }
 

@@ -1,6 +1,6 @@
 # 0004 When Glider releases a downloaded file
 
-December 28, 2026. Builds on the measurements in [0001](0001-icloud.md) and [0002](0002-smb.md). The rules below are covered by tests with a fake iCloud in a temporary folder. A first check with real iCloud files on the same day confirmed downloads, backups, releases, all three modes and an edit right before the release. It also led to the section on timing below. Packages are still open.
+December 28, 2026. Builds on the measurements in [0001](0001-icloud.md) and [0002](0002-smb.md). The rules below are covered by tests with a fake iCloud in a temporary folder. A first check with real iCloud files on the same day confirmed downloads, backups, releases, all three modes and an edit right before the release. It also led to the sections on timing and packages below.
 
 ## Question
 
@@ -38,6 +38,27 @@ macOS is not done with a file the moment its contents are here. In the check, se
 
 So Glider releases a file only 3 seconds after its arrival, and only once macOS no longer reports it as downloading. No contents were at risk, but the space was not given back.
 
+### Packages
+
+A file package such as `.rtfd` or `.band` is a folder that Finder shows as one file. iCloud treats it as one item too. Measured with a real package on December 28, 2026:
+
+- Only the folder ever counts as uploaded, the files in it never do. macOS refuses to release a single file in it and accepts the folder.
+- An offloaded package is an empty shell. Its folder can be looked at without a download and keeps its time. Any look inside fetches all of it.
+- After a download, the files are new ones to the file system, and their times are cut to whole seconds.
+
+So Glider does not enter an offloaded package during the scan. What happens depends on the time and permissions of its folder:
+
+| Package | "Save space" and "keep local" | "Local files only" |
+| --- | --- | --- |
+| Same as in the catalog | Left alone, nothing is downloaded | The same |
+| New or changed | Downloaded, backed up and published as a whole | Reported as only in iCloud |
+
+The release also covers the whole package. Every file in it needs a confirmed copy, including files that this run did not have to copy, and nothing in it may have changed since.
+
+Nobody knows the size of a package that is new. It gets half of the space that is left in the budget until it has arrived, and ten times the time limit of a small file. If it turns out larger than the budget, it is backed up anyway, because it is here by then.
+
+Because the times are cut, the first download of a package that was backed up before makes its files look changed. That costs one extra version of each file.
+
 ### After a crash
 
 Glider remembers only in memory which files it has downloaded. After a crash they look like files the user keeps on the Mac, so they are never released. The cost is disk space, at most about one download budget. A record on disk could be out of date by the next run, and releasing by mistake is worse than keeping.
@@ -53,4 +74,5 @@ macOS does not say how far a download has come. A download may take 180 seconds 
 - Whether the final rename on a server survives a power failure of the server. The contents were flushed while they were staged, and the original is still in iCloud.
 - Whether the copy on a server stays right after the check. That is the task of the integrity check.
 - Whether 500 KB per second is a good assumption for large or old files and for slow connections.
-- Packages. The system log shows that iCloud treats a package as one item: it is uploaded as a whole, and the files in it never count as uploaded. So files of a package are never released today. The scan may also make macOS fetch a whole offloaded package, past the budget and in every mode. The next check measures this.
+- Whether every change to a package moves the time of its folder. If another device changes a file deep inside an offloaded package and the folder keeps its time, Glider notices only once the package is on this Mac again. The same applies to a change made on this Mac if macOS offloads the package before the next backup.
+- Releasing a package with these rules has only been tested with the fake iCloud. The check in the experiment app covers it with real files, but that part has not run yet.

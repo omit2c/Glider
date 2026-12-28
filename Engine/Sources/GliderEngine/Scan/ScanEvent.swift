@@ -3,6 +3,9 @@ public enum ScanEvent: Sendable {
     /// Folders come before their contents, starting with the source itself. A folder that is entered
     /// only for the sake of an exception is an entry too.
     case entry(ScannedEntry)
+    /// A file package that exists only in iCloud. Looking into it would download all of it, so nothing is
+    /// known about its contents.
+    case offloadedPackage(ScannedEntry)
     /// The item or the listing of the folder could not be read, so the scan is incomplete. What the
     /// folder contains may be reported partly or not at all.
     case unreadable(RelativePath, errno: Int32)

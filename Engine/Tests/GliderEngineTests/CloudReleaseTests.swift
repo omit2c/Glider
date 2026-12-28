@@ -195,6 +195,21 @@ import Testing
         try await backup.requireConsistency("\(point)")
     }
 
+    @Test func aPackagePublishedBeforeTheConnectionWasLostIsReleasedAfterwards() async throws {
+        let backup = try BackupFixture(.versioned)
+        for name in ["Note.rtfd/1", "Note.rtfd/sub/2"] { try backup.write("text of \(name)", to: name) }
+        try backup.offload("Note.rtfd")
+        let isDone = Mutex(false)
+        let report = await backup.coordinator(reconnects: [.milliseconds(10)], hook: { point in
+            guard case .recorded = point, !isDone.withLock({ let old = $0; $0 = true; return old }) else { return }
+            throw DestinationError.connectionLost
+        }).run()
+        #expect(report.status == .complete, "\(report.omissions)")
+        #expect(backup.cloud.requested == ["Note.rtfd"] && backup.cloud.released == ["Note.rtfd"])
+        #expect(try backup.isOffloaded("Note.rtfd") && report.keptDownloads.isEmpty)
+        try await backup.requireConsistency()
+    }
+
     /// The same run still knows what it has downloaded.
     @Test(arguments: ["staged", "journaled", "moved", "recorded", "releasing"])
     func aLostDestinationDoesNotPreventTheRelease(_ name: String) async throws {

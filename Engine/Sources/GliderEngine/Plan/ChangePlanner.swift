@@ -30,6 +30,9 @@ public struct ChangePlanner: Sendable {
         case .entry(let entry):
             let (source, path) = locate(entry.path)
             sources[source].add(path, entry.facts)
+        case .offloadedPackage(let entry):
+            let (source, path) = locate(entry.path)
+            if let path { sources[source].addOffloadedPackage(path, entry.facts) }
         case .skipped(let path, let reason):
             let (source, path) = locate(path)
             sources[source].skip(path, reason)

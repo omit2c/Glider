@@ -20,6 +20,9 @@ struct SourceComparison: Sendable {
     private let positions: [RelativePath: Int]
     private var wasFound: [Bool]
     private var places: [RelativePath: ChangePlan.OutOfScope.Reason] = [:]
+    /// Packages that exist only in iCloud, in any spelling. What the catalog knows of their contents counts
+    /// as found.
+    private var offloadedPackages: Set<[UInt8]> = []
     private var sourceWasFound = false
     private var hasContents = false
 
@@ -61,6 +64,21 @@ struct SourceComparison: Sendable {
         }
     }
 
+    /// The time of the folder has to tell whether anything has changed.
+    mutating func addOffloadedPackage(_ path: RelativePath, _ facts: FileFacts) {
+        hasContents = true
+        offloadedPackages.insert(SearchText.fold(path.bytes))
+        let position = positions[path]
+        if let position { wasFound[position] = true }
+        if let position, entries[position].endRun == nil, Self.change(from: entries[position].version, to: facts) == nil {
+            plan.summary.unchanged.add(.folder, size: 0)
+            return
+        }
+        plan.summary.onlineOnly.add(.folder, size: 0)
+        let entry = ScannedEntry(path: path, facts: facts)
+        if skipsOnline { plan.skippedOnline.append(entry) } else { plan.offloadedPackages.append(entry) }
+    }
+
     mutating func skip(_ path: RelativePath?, _ reason: SkipReason) {
         guard let path else { return }
         plan.skipped.append(.init(path: path, reason: reason))
@@ -84,6 +102,14 @@ struct SourceComparison: Sendable {
 
     mutating func finish(isComplete: Bool, matcher: RuleMatcher) {
         plan.deletionBlock = deletionBlock(isComplete: isComplete)
+        if !offloadedPackages.isEmpty {
+            for index in entries.indices where !wasFound[index] {
+                guard entries[index].path.andParents.contains(where: { offloadedPackages.contains(SearchText.fold($0.bytes)) })
+                else { continue }
+                wasFound[index] = true
+                if entries[index].endRun == nil { plan.summary.unchanged.add(entries[index].version.kind, size: entries[index].version.size) }
+            }
+        }
         // Sorted by bytes, everything below a folder is in one piece and behind the folder.
         let missing = entries.indices.filter { !wasFound[$0] }.sorted { entries[$0].path < entries[$1].path }
         var fates = decideFates(of: missing, matcher: matcher)

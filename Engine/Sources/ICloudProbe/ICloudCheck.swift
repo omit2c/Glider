@@ -161,105 +161,72 @@ public enum ICloudCheck {
             try expectCopies(hashes, "the backup has the right contents at the end")
 
             store.withLock { $0.cloudMode = .saveSpace }
-            if cloud is ICloudAccess {
-                do { try await measurePackage() } catch { results.fail("package measurement", describe(error)) }
-            } else {
-                do { try await packageRun(store) } catch { results.fail("package", describe(error)) }
-            }
+            do { try await packageRuns(store) } catch { results.fail("package", describe(error)) }
         }
 
-        /// iCloud treats a package as one item. This only finds out what that means for Glider: what an offloaded
-        /// package looks like, and whether looking into it fetches all of it.
-        private func measurePackage() async throws {
-            let package = source.appending(path: "Measured.rtfd"), names = ["a.bin", "sub/b.bin"]
-            for name in names {
-                try FileManager.default.createDirectory(at: package.appending(path: name).deletingLastPathComponent(), withIntermediateDirectories: true)
-                _ = try TestFile.create(name, size: 2 << 20, in: package)
-            }
-            func look(_ step: String) {
-                for (label, url) in [("package", package)] + names.map({ ($0, package.appending(path: $0)) }) {
-                    let info: String
-                    do {
-                        let found = try MaterializePolicy.withThread(MaterializePolicy.off) { try lstatFile(url.path) }
-                        info = "offloaded=\(found.st_flags & UInt32(SF_DATALESS) != 0) size=\(found.st_size) blocks=\(found.st_blocks) inode=\(found.st_ino) mtime=\(found.st_mtimespec.tv_sec).\(found.st_mtimespec.tv_nsec) ctime=\(found.st_ctimespec.tv_sec).\(found.st_ctimespec.tv_nsec)"
-                    } catch { info = "lstat: \(describe(error))" }
-                    let state = (try? cloud.state(of: url)).map { "uploaded=\($0.isUploaded) downloading=\($0.isDownloading)" } ?? "no state"
-                    results.log("INFO package, \(step), \(label): \(info) \(state)")
+        /// iCloud treats a package as one item, which it fetches and releases as a whole.
+        private func packageRuns(_ store: borrowing Mutex<Preset>) async throws {
+            let package = source.appending(path: Self.package), isReal = cloud is ICloudAccess
+            func add(_ names: [String]) async throws -> [String: String] {
+                var hashes: [String: String] = [:]
+                for name in names.map({ "\(Self.package)/\($0)" }) {
+                    let folder = source.appending(path: name).deletingLastPathComponent()
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    hashes[name] = try TestFile.create(name, size: Self.smallSize, in: source).hash
                 }
-            }
-            func isOffloaded() throws -> Bool { try lstatFile(package.path).st_flags & UInt32(SF_DATALESS) != 0 }
-            func wait(_ what: String, _ limit: Double, _ isDone: () throws -> Bool) async throws {
-                let start = ContinuousClock.now
-                while try !isDone() {
-                    guard ContinuousClock.now - start < .seconds(limit) else { return results.log("INFO package, \(what): not within \(limit) s") }
-                    try await Task.sleep(for: .milliseconds(50))
-                }
-                results.log("INFO package, \(what): after \((ContinuousClock.now - start).text)")
-            }
-            func release(_ url: URL, _ what: String) async {
-                do {
-                    try await Blocking.run("release", timeout: .seconds(30)) { try cloud.release(url) }
-                    results.log("INFO package, release of \(what): accepted")
-                } catch { results.log("INFO package, release of \(what): \(describe(error))") }
-            }
-            func list(_ policy: Int32) async -> String {
-                do {
-                    return try await Blocking.run("listing", timeout: .seconds(60), threadPolicy: policy) {
-                        let entries = try FileManager.default.contentsOfDirectory(atPath: package.path).sorted()
-                        return "\(entries)"
-                    }
-                } catch { return describe(error) }
+                // Only the folder of a package ever counts as uploaded, and at first with its old contents.
+                if isReal { try await Task.sleep(for: .seconds(3)) }
+                try await waitForUpload(of: [Self.package])
+                try await offload([Self.package])
+                return hashes
             }
 
-            try await wait("upload", 60) { try cloud.state(of: package).isUploaded }
-            try await Task.sleep(for: .seconds(3))
-            look("uploaded")
-            await release(package.appending(path: names[0]), "one file in it")
-            try await Task.sleep(for: .seconds(2))
-            look("after releasing one file")
-            await release(package, "all of it")
-            try await wait("offloaded", 15, isOffloaded)
-            look("offloaded")
-            results.log("INFO package, listing without downloads: \(await list(MaterializePolicy.off))")
-            look("listed without downloads")
-            results.log("INFO package, listing with downloads: \(await list(MaterializePolicy.on))")
-            try await Task.sleep(for: .seconds(3))
-            look("listed with downloads")
-            if try !isOffloaded() {
-                await release(package, "all of it again")
-                try await wait("offloaded again", 15, isOffloaded)
-            }
-            do {
-                try cloud.requestDownload(of: package)
-                try await wait("requested download", 60) { try !isOffloaded() }
-            } catch { results.log("INFO package, request: \(describe(error))") }
-            look("downloaded")
-            try await Task.sleep(for: .seconds(3))
-            await release(package, "all of it at the end")
-            try await Task.sleep(for: .seconds(6))
-            look("at the end")
-        }
-
-        /// Files of a package that are offloaded one by one, which only the fake does.
-        private func packageRun(_ store: borrowing Mutex<Preset>) async throws {
-            let online = ["online-a.bin", "online-b.bin"].map { "\(Self.package)/\($0)" }, local = "\(Self.package)/local.bin"
-            let hashes = try await create(online + [local]) { _ in Self.smallSize }
-            do { try await offload(online, within: .seconds(20)) } catch {
-                results.log("INFO single files of the package stay local, offloading all of it: \(describe(error))")
-                let url = source.appending(path: Self.package)
-                try await Blocking.run("release", timeout: .seconds(30)) { try cloud.release(url) }
-                try await Task.sleep(for: .seconds(5))
-                results.log("INFO package folder offloaded: \(try state(Self.package).isOffloaded)")
-            }
-            let isLocal = try !state(local).isOffloaded
-            let offloaded = try online.filter { try state($0).isOffloaded }
-            results.expect(!offloaded.isEmpty, "the package has files only in iCloud")
-            let sixth = await run(store)
-            report("package run", sixth)
-            results.expect(sixth.downloaded.files >= offloaded.count, "the files of the package were downloaded")
+            var hashes = try await add(["a.bin", "sub/b.bin"])
+            if isReal { await logSize(of: package) }
+            let first = await run(store)
+            report("package run", first)
+            results.expect(first.downloaded.files == 1 && first.released.files == 1, "the package was downloaded and released as a whole")
+            if isReal { try await Task.sleep(for: .seconds(6)) }
+            try expectOffloaded([Self.package], true, "the package is only in iCloud again")
             try expectCopies(hashes, "the package was backed up whole")
-            try expectOffloaded(offloaded, true, "downloaded files of the package are only in iCloud again")
-            if isLocal { try expectOffloaded([local], false, "the local file of the package stays") }
+
+            let second = await run(store)
+            report("second package run", second)
+            results.expect(second.copied.count == 0 && second.downloaded.files == 0, "an unchanged package is not downloaded again")
+            try expectOffloaded([Self.package], true, "the unchanged package is still only in iCloud")
+
+            // A change, made while the package is on this Mac
+            try cloud.requestDownload(of: package)
+            let start = ContinuousClock.now
+            while try state(Self.package).isOffloaded {
+                guard ContinuousClock.now - start < .seconds(60) else { throw ProbeError.timedOut("download of the package") }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            if isReal { try await Task.sleep(for: .seconds(3)) }
+            hashes.merge(try await add(["c.bin"])) { $1 }
+            store.withLock { $0.cloudMode = .localOnly }
+            let third = await run(store)
+            results.expect(third.downloaded.files == 0 && third.omissions.map(\.reason) == [.onlineOnly], "local files only: the package is left out")
+            try expectOffloaded([Self.package], true, "local files only: the package was not downloaded")
+            store.withLock { $0.cloudMode = .saveSpace }
+            let fourth = await run(store)
+            report("run with a changed package", fourth)
+            if isReal { try await Task.sleep(for: .seconds(6)) }
+            try expectOffloaded([Self.package], true, "the changed package is only in iCloud again")
+            try expectCopies(hashes, "the changed package was backed up whole")
+        }
+
+        /// Only to find out whether macOS knows the size of a package without its contents.
+        private func logSize(of package: URL) async {
+            let text: String
+            do {
+                text = try await Blocking.run("size", timeout: .seconds(30), threadPolicy: MaterializePolicy.off) {
+                    let values = try package.resourceValues(forKeys: [.fileSizeKey, .totalFileSizeKey])
+                    return "size=\(values.fileSize.map(String.init) ?? "none") total=\(values.totalFileSize.map(String.init) ?? "none")"
+                }
+            } catch { text = describe(error) }
+            let isOffloaded = (try? state(Self.package).isOffloaded).map(String.init) ?? "unknown"
+            results.log("INFO offloaded package with \(2 * Self.smallSize) bytes: \(text), still offloaded: \(isOffloaded)")
         }
 
         // MARK: Steps
@@ -300,6 +267,11 @@ public enum ICloudCheck {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 hashes[name] = try TestFile.create(name, size: size(name), in: source).hash
             }
+            try await waitForUpload(of: names)
+            return hashes
+        }
+
+        private func waitForUpload(of names: [String]) async throws {
             let start = ContinuousClock.now
             for name in names {
                 let url = source.appending(path: name)
@@ -308,8 +280,7 @@ public enum ICloudCheck {
                     try await Task.sleep(for: .milliseconds(500))
                 }
             }
-            results.log("INFO \(names.count) files uploaded after \((ContinuousClock.now - start).text)")
-            return hashes
+            results.log("INFO \(names.count) items uploaded after \((ContinuousClock.now - start).text)")
         }
 
         /// Refused requests are repeated, because iCloud may need a moment after the upload.
