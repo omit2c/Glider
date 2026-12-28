@@ -75,12 +75,12 @@ final class BackupFixture: Sendable {
 
     /// Runs the command line tool in small batches and lets it kill itself when it gets to a point for the
     /// given time, such as `published:2`.
-    func runUntilKilled(at point: String) async throws {
+    func runUntilKilled(at point: String, _ command: String = "run", _ options: String...) async throws {
         try PresetStore.write(saved, to: presetFile)
         let process = Process(), output = Pipe()
         let products = Bundle(for: BackupFixture.self).bundleURL.deletingLastPathComponent()
         process.executableURL = products.appending(path: "glider-dev")
-        process.arguments = ["run", "--preset", presetFile.path, "--catalogs", catalogs.path]
+        process.arguments = [command, "--preset", presetFile.path, "--catalogs", catalogs.path] + options
         process.environment = ["GLIDER_STOP": point, "GLIDER_BATCH": "4", "GLIDER_NO_FLUSH": "1", "HOME": root.path]
         process.standardOutput = output
         process.standardError = output
@@ -94,6 +94,56 @@ final class BackupFixture: Sendable {
         try #require(isKilled, "\(point) was never reached: \(last)")
         saved = try PresetStore.read(presetFile)
     }
+
+    // MARK: Without the catalog
+
+    let writer = Writer(macID: "mac", macName: "Mac")
+    func location() throws -> BackupSetLocation { try BackupSetLocation(saved, catalogFolder: catalogs) }
+
+    func loseCatalog() throws {
+        for name in try FileManager.default.contentsOfDirectory(atPath: catalogs.path) where name != "mac-id" {
+            try FileManager.default.removeItem(at: catalogs.appending(path: name))
+        }
+    }
+
+    @discardableResult
+    func importCatalog(replacing: Bool = false) async throws -> ImportReport {
+        try await CatalogImport(location(), writer: writer, replacingCatalog: replacing).run()
+    }
+
+    // MARK: Cleanup
+
+    /// Makes every run so far look older.
+    func age(byDays days: Int) throws {
+        let id = try #require(saved.backupSetID).uuidString
+        let database = try SQLiteConnection(at: catalogs.appending(path: "\(id).sqlite"))
+        let time = Int64(days) * 86_400_000
+        try database.run("UPDATE run SET started_at = started_at - ?, finished_at = finished_at - ?", [time, time])
+    }
+
+    func cleanup(hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }) throws -> CleanupService {
+        try CleanupService(location(), writer: writer, hook: hook)
+    }
+
+    /// Does what the user would do: look at the plan and confirm it.
+    @discardableResult
+    func cleanUp(_ action: CleanupAction, hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }) async throws -> CleanupReport {
+        let service = try cleanup(hook: hook)
+        return try await service.run(service.plan(action))
+    }
+
+    /// No offered state and no search result may lead to a file that is not there.
+    func requireNothingOfferedIsGone(_ comment: Comment? = nil) async throws {
+        let catalog = try catalog(), found = try contents(of: set)
+        let runs = try await Dictionary(uniqueKeysWithValues: catalog.runsByFolder().values.map { ($0.id, $0) })
+        for entry in try await catalog.copies() { #expect(found[place(of: entry, in: runs)!] != nil, comment) }
+        for run in try await catalog.offeredRuns() where run.strategy == .versioned {
+            #expect(try await !state(of: run.id).values.contains("lost"), comment)
+        }
+    }
+
+    var exports: URL { self.set.appending(path: ".glider/catalog") }
+    func exportNames() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: exports.path).sorted() }
 
     // MARK: Checks
 
@@ -154,10 +204,10 @@ final class BackupFixture: Sendable {
         var expected: Set<String> = []
         var paths: Set<RelativePath> = []
         for entry in try await catalog.openEntries(of: source) + catalog.retainedEntries(of: source) { paths.insert(entry.path) }
-        for area in ["Versions", "Deleted"] {
-            for name in try archived(area).keys { paths.insert(path(name)) }
-        }
         let found = try contents(of: set)
+        for (name, value) in found where value != "folder" && (name.hasPrefix("Versions/") || name.hasPrefix("Deleted/")) {
+            paths.insert(path(name.split(separator: "/").dropFirst(3).joined(separator: "/")))
+        }
         for path in paths {
             for entry in try await catalog.history(of: path, source: source) where entry.version.kind != .folder {
                 guard let place = place(of: entry, in: runs) else { continue }

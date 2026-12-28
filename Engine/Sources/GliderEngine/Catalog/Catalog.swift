@@ -94,7 +94,7 @@ public actor Catalog {
         return Dictionary(uniqueKeysWithValues: runs.map { ($0.folderName, $0) })
     }
 
-    private static func folderName(date: Date, uuid: UUID, timeZone: TimeZone) -> String {
+    static func folderName(date: Date, uuid: UUID, timeZone: TimeZone) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
@@ -201,18 +201,21 @@ public actor Catalog {
         }
     }
 
-    private func insert(_ version: Version, source: Source.ID, run: Run.ID) throws {
+    func insert(
+        _ version: Version, source: Source.ID, run: Run.ID, endRun: Run.ID? = nil, location: Location = .current
+    ) throws {
         let (parent, name) = Self.split(version.path)
         try database.run("""
             INSERT INTO entry (
               source_id, parent, name, kind, size, mtime_ns, mode, sha256, link_target,
-              source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, attributes_sha256, area
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+              source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, attributes_sha256, end_run, area, area_run
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, [
                 source, parent, name, Int64(version.kind.rawValue), version.size, version.modifiedNanoseconds,
                 Int64(version.mode), version.sha256, version.linkTarget, Int64(bitPattern: version.sourceInode),
                 version.sourceStatusChangedNanoseconds, version.destination?.size,
-                version.destination?.modifiedNanoseconds, run, version.attributesSHA256,
+                version.destination?.modifiedNanoseconds, run, version.attributesSHA256, endRun, location.area,
+                location.run,
             ])
         // A retry that succeeded settles the earlier omission.
         try database.run(

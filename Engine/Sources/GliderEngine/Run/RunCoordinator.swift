@@ -196,21 +196,48 @@ public final class RunCoordinator: Sendable {
             return report
         }
         // In a task of its own, because the end must not be cut short by a cancellation.
-        return await Task { [failure, store] in
-            var report = await ledger.finish(after: failure)
-            report.losesPermissions = store?.losesPermissions ?? false
-            if let store, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
-                // Nothing depends on this. The next run of this Mac takes over what is left.
-                try? await onControl {
-                    try Journal.remove(ledger.run.folderName, in: store)
-                    try store.clearStaging(of: ledger.run.folderName)
-                    try store.releaseClaim()
-                }
+        var report = await Task { [failure] in await ledger.finish(after: failure) }.value
+        report.losesPermissions = store?.losesPermissions ?? false
+        if store != nil, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
+            do { try await exportPatiently(ledger, &store) } catch { report.catalogExportFailure = error }
+        }
+        activeLedger.withLock { $0 = nil }
+        unlockSet()
+        return report
+    }
+
+    /// The backup itself is complete by now. So a lost destination is waited for, but stopping ends that at
+    /// once, and the next run catches up.
+    private func exportPatiently(_ ledger: RunLedger, _ store: inout DestinationStore?) async throws {
+        var delays = patience.reconnects[...], isBack = false
+        while true {
+            do {
+                try await Task { [store, isBack] in try await export(ledger, to: store!, isBack: isBack) }.value
+                return
+            } catch where Self.mayComeBack(error) && !Task.isCancelled {
+                store = nil
+                do { store = try await reconnect(after: error, &delays).store } catch is CancellationError { throw error }
+                isBack = true
+                meter.change { $0.phase = .finishing }
             }
-            activeLedger.withLock { $0 = nil }
-            unlockSet()
-            return report
-        }.value
+        }
+    }
+
+    private func export(_ ledger: RunLedger, to store: DestinationStore, isBack: Bool) async throws {
+        if isBack {
+            try await onControl { [writer] in _ = try store.claim(as: writer) }
+            // A server that was gone may have lost moves of this run, and the journal still knows them.
+            if isServer(store) { try await recovery(store, ledger.catalog).recover(ledger.run) }
+        }
+        let result: Result<Void, any Error>
+        do { result = .success(try await catalogExport(ledger.catalog, to: store).publish()) } catch { result = .failure(error) }
+        if case .failure(let error) = result, Self.mayComeBack(error) { throw error }
+        // Nothing depends on this. The next run of this Mac takes over what is left.
+        try? await onControl {
+            try store.clearStaging(of: ledger.run.folderName)
+            try store.releaseClaim()
+        }
+        try result.get()
     }
 
     private func lockSet(_ id: UUID) throws {
@@ -260,7 +287,9 @@ public final class RunCoordinator: Sendable {
                 try await finish(run, in: store!, catalog)
                 return
             } catch where Self.mayComeBack(error) {
-                try await reconnect(after: error, &delays, &places, &store)
+                store = nil
+                let found = try await reconnect(after: error, &delays)
+                (places, store) = (found.places, found.store)
             }
         }
     }
@@ -283,6 +312,12 @@ public final class RunCoordinator: Sendable {
             checksCompleted: isServer(store), lock: lock.withLock { $0 }, hook: hook)
     }
 
+    private func catalogExport(_ catalog: Catalog, to store: DestinationStore) -> CatalogExport {
+        CatalogExport(
+            catalog: catalog, store: store, file: catalogFile(store.backupSet.id).appendingPathExtension("export"),
+            control: control, stallLimit: stallLimit, hook: hook)
+    }
+
     private func isServer(_ store: DestinationStore) -> Bool { checksCompleted ?? store.root.isNetwork }
 
     /// Copies, and starts over whenever the destination was gone and has come back. Source, destination and
@@ -301,18 +336,21 @@ public final class RunCoordinator: Sendable {
                 if await ledger.recordedBatch > lastBatch { delays = patience.reconnects[...] }
                 lastBatch = await ledger.recordedBatch
                 isFirst = false
-                try await reconnect(after: error, &delays, &places, &store)
+                store = nil
+                let found = try await reconnect(after: error, &delays)
+                (places, store) = (found.places, found.store)
             }
         }
     }
 
     /// Waits until the destination is there again and certainly the same: the volume with its share, and the
     /// identifier of the backup set. Whatever else appears at its path is left alone.
+    ///
+    /// The caller lets go of the old store first. Its open folder would keep macOS from unmounting a dead
+    /// share, and from mounting it again.
     private func reconnect(
-        after error: any Error, _ delays: inout ArraySlice<Duration>, _ places: inout RunPlaces, _ store: inout DestinationStore?
-    ) async throws {
-        // An open folder would keep macOS from unmounting a dead share, and from mounting it again.
-        store = nil
+        after error: any Error, _ delays: inout ArraySlice<Duration>
+    ) async throws -> (places: RunPlaces, store: DestinationStore) {
         meter.change { $0.phase = .waitingForDestination }
         var lastError = error
         while true {
@@ -321,9 +359,8 @@ public final class RunCoordinator: Sendable {
             do {
                 // A move that takes effect after the recovery would undo it or overwrite a version.
                 if hasHungCalls { throw IOThreadPoolError.stalled }
-                places = try await locate()
-                store = try await openStore(places)
-                return
+                let places = try await locate()
+                return try await (places, openStore(places))
             } catch where Self.isAnotherSet(error) {
                 lastError = error
             } catch where Self.mayComeBack(error) {

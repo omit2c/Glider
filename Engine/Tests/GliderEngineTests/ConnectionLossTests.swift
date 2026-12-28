@@ -163,6 +163,37 @@ import Testing
         try await backup.requireConsistency()
     }
 
+    /// The run is complete by then, and only the copy of its catalog is missing.
+    @Test(arguments: ["uploadingCatalog:1", "catalogUploaded:1", "catalogSwitched:1"])
+    func theCatalogIsUploadedAfterALoss(at point: String) async throws {
+        let setup = try await start()
+        let coordinator = setup.backup.coordinator(reconnects: Self.patiently, hook: at(point) { try setup.image.detach() })
+        let waited = whenWaiting(coordinator) { try setup.image.attach() }
+        let report = await coordinator.run()
+        #expect(report.status == .complete, "\(point): \(String(describing: report.failure))")
+        #expect(report.catalogExportFailure == nil, "\(point)")
+        #expect(try await waited.value == 1, "\(point)")
+        try setup.backup.loseCatalog()
+        _ = try await setup.backup.importCatalog()
+        #expect(try await setup.backup.state(of: 1) == setup.before, "\(point)")
+        #expect(try await setup.backup.state(of: #require(report.run)) == setup.backup.contents(of: setup.backup.source), "\(point)")
+        try await requireEverything(setup, "\(point)")
+    }
+
+    @Test func stoppingEndsTheWaitForTheCatalogButNotTheBackup() async throws {
+        let setup = try await start()
+        let coordinator = setup.backup.coordinator(
+            reconnects: Self.patiently, hook: at("catalogUploaded:1") { try setup.image.detach() })
+        let run = Task { await coordinator.run() }
+        for await progress in coordinator.progress where progress.phase == .waitingForDestination { run.cancel() }
+        let report = await run.value
+        #expect(report.status == .complete)
+        #expect(report.catalogExportFailure as? DestinationError == .connectionLost)
+        try setup.image.attach()
+        #expect(await setup.backup.run().catalogExportFailure == nil)
+        try await requireEverything(setup)
+    }
+
     @Test func aLossAfterTheEndLeavesOnlyLittleToTidyUp() async throws {
         let setup = try await start()
         let report = await setup.backup.run(hook: at("finished:1") { try setup.image.detach() })

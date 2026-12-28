@@ -17,7 +17,9 @@ extension Catalog {
           status TEXT NOT NULL CHECK (status IN ('running', 'complete', 'omissions', 'failed', 'canceled')),
           folder_name TEXT NOT NULL UNIQUE,
           strategy TEXT NOT NULL,
-          journal_batch INTEGER NOT NULL DEFAULT 0 -- the last batch of the journal that is recorded here
+          journal_batch INTEGER NOT NULL DEFAULT 0, -- the last batch of the journal that is recorded here
+          is_backup INTEGER NOT NULL DEFAULT 1,   -- 0 for changes without a backup, such as a cleanup
+          is_dropped INTEGER NOT NULL DEFAULT 0   -- 1 once retention does not offer its state any more
         ) STRICT;
         -- States are only well defined if runs never overlap.
         CREATE UNIQUE INDEX run_open ON run(status) WHERE status = 'running';
@@ -61,6 +63,19 @@ extension Catalog {
           accepted INTEGER NOT NULL,
           fallback_entry INTEGER REFERENCES entry(id),
           PRIMARY KEY (run_id, source_id, path)
+        ) STRICT, WITHOUT ROWID;
+
+        -- Copies that no version needs any more, but that may still be at the destination.
+        CREATE TABLE removal (
+          entry_id INTEGER PRIMARY KEY REFERENCES entry(id),
+          from_area INTEGER NOT NULL CHECK (from_area IN (0, 1, 2)),
+          from_run INTEGER REFERENCES run(id),
+          CHECK ((from_area IN (1, 2)) = (from_run IS NOT NULL))
+        ) STRICT;
+
+        -- Every copy of this catalog that was meant for the destination. A copy knows itself, too.
+        CREATE TABLE export (
+          uuid TEXT PRIMARY KEY
         ) STRICT, WITHOUT ROWID;
         """
     ]

@@ -25,6 +25,17 @@ package enum RunPoint: Hashable, Sendable {
     case recorded(Int)
     /// The catalog has finished the run, and its journal is still there.
     case finished
+    /// Before each block of the catalog that goes to the destination.
+    case uploadingCatalog
+    /// A new copy of the catalog is complete, but the pointer still names the earlier one.
+    case catalogUploaded
+    /// The pointer names the new copy, and older copies and journals are still there.
+    case catalogSwitched
+    /// The catalog does not offer the versions of a cleanup any more, and all of their copies are still there.
+    case removalPlanned
+    case removed(RelativePath)
+    /// Every copy of a cleanup is gone, but the catalog does not know yet.
+    case removalDone
     /// Before an interrupted step is looked at.
     case recovering(RelativePath)
     /// A batch of an interrupted run is sorted out, but the catalog does not know yet.

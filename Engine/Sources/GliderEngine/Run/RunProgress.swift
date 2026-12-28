@@ -10,6 +10,10 @@ public struct RunProgress: Hashable, Sendable {
         /// The destination is gone. Glider looks for it again and again.
         case waitingForDestination
         case finishing
+        /// A cleanup deletes copies.
+        case removing
+        /// An integrity check reads copies.
+        case checking
     }
 
     public internal(set) var phase = Phase.preparing

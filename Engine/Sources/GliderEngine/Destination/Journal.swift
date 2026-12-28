@@ -19,6 +19,8 @@ final class Journal: Sendable {
     private struct Line: Codable {
         var format: Int?
         var run: UUID?
+        /// For a Mac whose catalog does not know the run.
+        var mark: RunMark?
         var batch: Batch?
         var done: Int?
     }
@@ -40,7 +42,7 @@ final class Journal: Sendable {
         do { file = try root.createFile(path) } catch is POSIXError {
             throw DestinationError.damaged(path.description)
         }
-        try append(Line(format: Self.format, run: run.uuid))
+        try append(Line(format: Self.format, run: run.uuid, mark: RunMark(run)))
     }
 
     deinit { close(file) }
@@ -110,6 +112,13 @@ final class Journal: Sendable {
             if let batch = line.batch { batches.append(batch) }
         }
         return batches
+    }
+
+    /// Reads the journal of a run that the catalog does not know, as far as it is readable.
+    static func contents(of run: String, in store: DestinationStore) throws -> (mark: RunMark?, batches: [Batch]) {
+        let lines = try (store.root.readAll(path(run)) ?? Data()).split(separator: UInt8(ascii: "\n")).compactMap(decode)
+        if let format = lines.first?.format, format > Self.format { throw DestinationError.newerFormat(format) }
+        return (lines.first?.mark, lines.compactMap(\.batch))
     }
 
     private static func decode(_ text: Data) -> Line? {

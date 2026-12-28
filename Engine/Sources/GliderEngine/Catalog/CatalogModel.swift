@@ -7,6 +7,8 @@ public enum CatalogError: Error, Equatable {
     case runStillOpen(Catalog.Run.ID)
     case runNotOpen(Catalog.Run.ID)
     case runNotFinished(Catalog.Run.ID)
+    /// There was no run yet.
+    case nothingToExport
     case nothingInCurrent(RelativePath)
     case unknownEntry(Catalog.Entry.ID)
     case wrongFallback(Catalog.Entry.ID)
@@ -33,6 +35,8 @@ extension Catalog {
         public let strategy: Strategy
         /// The number of the last batch in the journal whose results are recorded here.
         public let journalBatch: Int
+        /// False for changes without a backup, such as a cleanup. They are never a state of their own.
+        public let isBackup: Bool
     }
 
     /// Where the contents of a version are. The run names the subfolder.
@@ -104,6 +108,17 @@ extension Catalog {
         public var path: RelativePath { version.path }
     }
 
+    /// A version of a path with its dates, for a list of versions.
+    public struct PathVersion: Identifiable, Hashable, Sendable {
+        public let entry: Entry
+        /// When the run started that has backed up these contents.
+        public let backedUpAt: Date
+        /// When the run started that has replaced or removed them. Empty while they are current.
+        public let endedAt: Date?
+
+        public var id: Entry.ID { entry.id }
+    }
+
     public enum Change: Hashable, Sendable, Codable {
         /// The path has no copy in `Current` yet.
         case added(Version)
@@ -152,7 +167,7 @@ extension Catalog.Source {
 }
 
 extension Catalog.Run {
-    static let columns = "id, uuid, started_at, finished_at, status, folder_name, strategy, journal_batch"
+    static let columns = "id, uuid, started_at, finished_at, status, folder_name, strategy, journal_batch, is_backup"
 
     init(_ row: SQLiteRow) throws {
         guard let uuid = UUID(uuidString: row.text(1)), let status = Status(rawValue: row.text(4)),
@@ -162,7 +177,7 @@ extension Catalog.Run {
         self.init(
             id: row.int(0), uuid: uuid, startedAt: Date(milliseconds: row.int(2)),
             finishedAt: row.optionalInt(3).map(Date.init(milliseconds:)), status: status, folderName: row.text(5),
-            strategy: strategy, journalBatch: Int(row.int(7)))
+            strategy: strategy, journalBatch: Int(row.int(7)), isBackup: row.int(8) != 0)
     }
 }
 
@@ -180,8 +195,12 @@ extension Catalog.Entry {
         let facts = FileFacts(
             kind: kind, size: row.int(5), modifiedNanoseconds: row.int(6), statusChangedNanoseconds: row.int(11),
             inode: UInt64(bitPattern: row.int(10)), mode: UInt16(truncatingIfNeeded: row.int(7)), isOffloaded: false)
-        var version = try Catalog.Version(
-            path: RelativePath(validating: Catalog.join(row.blob(2), row.blob(3))), facts: facts,
+        // Never leads out of the backup, whoever wrote this catalog.
+        guard let path = try? RelativePath(validating: Catalog.join(row.blob(2), row.blob(3))) else {
+            throw CatalogError.damaged("entry \(row.int(0))")
+        }
+        var version = Catalog.Version(
+            path: path, facts: facts,
             sha256: row.optionalBlob(8), linkTarget: row.optionalBlob(9), attributesSHA256: row.optionalBlob(18))
         if let size = row.optionalInt(12), let modified = row.optionalInt(13) {
             version.destination = .init(size: size, modifiedNanoseconds: modified)

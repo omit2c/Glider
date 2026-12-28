@@ -7,7 +7,7 @@ actor RunLedger {
     private static let batchTime = Duration.seconds(10)
 
     nonisolated let run: Catalog.Run
-    private let catalog: Catalog
+    nonisolated let catalog: Catalog
     private let meter: ProgressMeter
     private let batchSize: Int
     private let accepted: Set<RelativePath>

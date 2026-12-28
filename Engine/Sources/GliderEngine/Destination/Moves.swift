@@ -110,9 +110,13 @@ extension DestinationStore {
     /// in which Finder keeps its view settings does not count, or folders that someone has looked at
     /// would stay forever.
     public func removeFolder(_ path: RelativePath) throws -> Bool {
-        try requireClaim()
         let place = DestinationPlace.current(path)
-        let full = try self.path(place)
+        return try removeFolder(self.path(place), for: place)
+    }
+
+    /// Any folder of the set, by its full path.
+    func removeFolder(_ full: RelativePath, for place: DestinationPlace) throws -> Bool {
+        try requireClaim()
         _ = state.withLock { $0.folders.remove(full) }
         if try removeEmpty(full, place) { return true }
         do {
