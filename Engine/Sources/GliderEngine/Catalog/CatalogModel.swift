@@ -108,6 +108,17 @@ extension Catalog {
         public var path: RelativePath { version.path }
     }
 
+    /// A version of a path with its dates, for a list of versions.
+    public struct PathVersion: Identifiable, Hashable, Sendable {
+        public let entry: Entry
+        /// When the run started that has backed up these contents.
+        public let backedUpAt: Date
+        /// When the run started that has replaced or removed them. Empty while they are current.
+        public let endedAt: Date?
+
+        public var id: Entry.ID { entry.id }
+    }
+
     public enum Change: Hashable, Sendable, Codable {
         /// The path has no copy in `Current` yet.
         case added(Version)

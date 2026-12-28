@@ -100,16 +100,36 @@ extension Catalog {
         try history(of: path, source: source).first { $0.location != .removed && $0.version.kind != .folder }
     }
 
-    /// The newest version of every path that contains the text, including deleted ones. Items whose own
-    /// name matches come first.
-    public func search(_ text: String, limit: Int = 500) throws -> [Entry] {
+    /// The versions of a path that can still be restored, newest first.
+    public func versions(of path: RelativePath, source: Source.ID) throws -> [PathVersion] {
+        let runs = try Dictionary(uniqueKeysWithValues: runsByFolder().values.map { ($0.id, $0.startedAt) })
+        return try history(of: path, source: source).filter { $0.location != .removed }.map { entry in
+            PathVersion(entry: entry, backedUpAt: runs[entry.firstRun]!, endedAt: entry.endRun.map { runs[$0]! })
+        }
+    }
+
+    /// The newest version that can still be restored, of every path that contains the text. Includes deleted
+    /// ones, which have an `endRun`. Items whose own name matches come first.
+    ///
+    /// A deleted folder is found as long as something in it is kept.
+    public func search(_ text: String, source: Source.ID? = nil, limit: Int = 500) throws -> [Entry] {
         guard !text.isEmpty else { return [] }
+        let path = "CASE length(entry.parent) WHEN 0 THEN entry.name ELSE entry.parent || X'2F' || entry.name END"
         return try entries("""
             WHERE id IN (
-              SELECT max(id) FROM entry GROUP BY source_id, parent, name HAVING search_rank(parent, name, ?1) > 0
+              SELECT max(id) FROM entry WHERE (area <> 3 OR kind = 1) AND source_id = ifnull(?3, source_id)
+              GROUP BY source_id, parent, name HAVING search_rank(parent, name, ?1) > 0
+            ) AND (
+              kind <> 1 OR end_run IS NULL OR EXISTS (
+                SELECT 1 FROM entry inside
+                WHERE inside.source_id = entry.source_id AND inside.area <> 3 AND inside.kind <> 1 AND (
+                  inside.parent = CAST(\(path) AS BLOB)
+                  OR inside.parent > CAST(\(path) || X'2F' AS BLOB) AND inside.parent < CAST(\(path) || X'30' AS BLOB)
+                )
+              )
             )
             ORDER BY search_rank(parent, name, ?1) DESC, parent, name LIMIT ?2
-            """, [SearchText.fold(Array(text.utf8)), Int64(limit)])
+            """, [SearchText.fold(Array(text.utf8)), Int64(limit), source])
     }
 
     // MARK: Retention

@@ -4,11 +4,14 @@ import GliderEngine
 /// Commands for a backup set that already exists. Exit codes: 0 if all is well, 1 for a failure, 2 if
 /// something was left out or found damaged.
 enum SetCommands {
-    static let names: Set = ["import", "restore"]
+    static let names: Set = ["import", "restore", "states", "search", "versions"]
     static let usage = """
                glider-dev import --preset <file> [--catalogs <folder>] [--take-over] [--replace]
                glider-dev restore --preset <file> [--catalogs <folder>] (--run <number> [--path <source/path>] | --version <number>)
                      (--to <new folder> | --original) [--conflicts skip|keep-both|replace] [--dry-run]
+               glider-dev states --preset <file> [--catalogs <folder>]
+               glider-dev search --preset <file> [--catalogs <folder>] <text>
+               glider-dev versions --preset <file> [--catalogs <folder>] <source/path>
         """
 
     /// Options in the order in which they were given. Everything else is a plain argument.
@@ -42,6 +45,7 @@ enum SetCommands {
         switch command {
         case "import": try await importCatalog(arguments)
         case "restore": try await restore(arguments)
+        case "states", "search", "versions": try await look(command, arguments)
         default: GliderDev.fail(GliderDev.usage)
         }
     }
@@ -100,6 +104,30 @@ enum SetCommands {
         print("found elsewhere: \(report.relocated), recovered from journals: \(report.recovered), lost: \(report.lost.count)")
         for entry in report.lost { print("lost: \(entry.path)") }
         return report.damagedCopies.isEmpty && report.lost.isEmpty ? 0 : 2
+    }
+
+    // MARK: History
+
+    private static func look(_ command: String, _ arguments: [String]) async throws -> Int32 {
+        guard let options = Options(arguments, flags: [], values: ["--preset", "--catalogs"]), let file = options.presetFile,
+              options.plain.count == (command == "states" ? 0 : 1) else { GliderDev.fail(GliderDev.usage) }
+        let catalog = try BackupSetLocation(PresetStore.read(file), catalogFolder: options.catalogs).openCatalog()
+        switch command {
+        case "states":
+            for run in try await catalog.finishedRuns() { print("\(run.id): \(run.startedAt.formatted()), \(run.status.rawValue)") }
+        case "search":
+            let sources = try await Dictionary(uniqueKeysWithValues: catalog.sources().map { ($0.id, $0.folderName) })
+            for entry in try await catalog.search(options.plain[0]) {
+                print("\(sources[entry.sourceID]!)/\(entry.path): version \(entry.id)\(entry.endRun == nil ? "" : ", deleted")")
+            }
+        default:
+            let (source, path) = try await item(options.plain[0], in: catalog)
+            for version in try await catalog.versions(of: path, source: source.id) {
+                let end = version.endedAt.map { " until \($0.formatted())" } ?? ""
+                print("version \(version.id): \(text(version.entry.version.size)), backed up \(version.backedUpAt.formatted())\(end)")
+            }
+        }
+        return 0
     }
 
     // MARK: Restore

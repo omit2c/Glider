@@ -251,6 +251,34 @@ import Testing
         #expect(try await catalog.search("r\u{E9}sum\u{E9}", limit: 1).count == 1)
     }
 
+    @Test func searchOffersOnlyWhatCanStillBeRestored() async throws {
+        let first = try await run { _ in
+            try [.added(directory("find")), .added(directory("find/find sub")), .added(file("find/find sub/x", 1)), .added(file("find me", 1)), .added(file("find too", 1))]
+        }
+        let second = try await run { run in
+            try [.replaced(file("find me", 2), previous: .versions(run)), .deleted(path("find too"), to: .deleted(run)),
+                 .deleted(path("find/find sub/x"), to: .deleted(run)), .deleted(path("find/find sub"), to: .removed), .deleted(path("find"), to: .removed)]
+        }
+        #expect(try await catalog.search("find").map(\.path.description) == ["find", "find me", "find too", "find/find sub", "find/find sub/x"])
+
+        // Nothing leads to contents that are gone, and an older version takes the place of a newer one.
+        let third = try await run { run in try [.replaced(file("find me", 3), previous: .versions(run))] }
+        for name in ["find too", "find/find sub/x"] {
+            try await catalog.move(catalog.history(of: path(name), source: source).map(\.id), to: .removed)
+        }
+        #expect(try await catalog.search("find").map(\.path.description) == ["find me"])
+        try await run { run in try [.deleted(path("find me"), to: .removed)] }
+        let found = try #require(try await catalog.search("find", source: source).first)
+        #expect(found.version.size == 2 && found.endRun == third)
+        #expect(try await catalog.search("find", source: source + 1).isEmpty)
+
+        let versions = try await catalog.versions(of: path("find me"), source: source)
+        #expect(versions.map(\.entry.version.size) == [2, 1])
+        let dates = try await [first, second, third].asyncMap { try await catalog.run($0)!.startedAt }
+        #expect(versions.map(\.backedUpAt) == [dates[1], dates[0]])
+        #expect(versions.map(\.endedAt) == [dates[2], dates[1]])
+    }
+
     // MARK: Omissions and retention
 
     @Test func omissionShowsTheOlderVersion() async throws {
@@ -370,5 +398,13 @@ import Testing
         #expect(try await reopened.sources().map(\.folderName) == ["Documents"])
         #expect(try await reopened.state(of: run, source: source).map(\.path) == [try path("A")])
         #expect(try await reopened.beginRun().id == run + 1)
+    }
+}
+
+extension Array {
+    fileprivate func asyncMap<Result>(_ body: (Element) async throws -> Result) async rethrows -> [Result] {
+        var results: [Result] = []
+        for element in self { try await results.append(body(element)) }
+        return results
     }
 }
