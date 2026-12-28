@@ -1,0 +1,6 @@
+// Shared build settings. Personal signing settings go into Local.xcconfig:
+//   DEVELOPMENT_TEAM = <your team ID>
+//   CODE_SIGN_IDENTITY = Apple Development
+MACOSX_DEPLOYMENT_TARGET = 15.0
+SWIFT_VERSION = 6.0
+#include? "Local.xcconfig"
