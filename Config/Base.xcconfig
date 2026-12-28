@@ -5,8 +5,8 @@ MACOSX_DEPLOYMENT_TARGET = 15.0
 SWIFT_VERSION = 6.0
 MARKETING_VERSION = 0.1
 CURRENT_PROJECT_VERSION = 1
-// A placeholder until the project has a home. macOS ties folder permissions to it.
-GLIDER_BUNDLE_ID = org.example.glider
+// macOS ties folder permissions to it, so do not change it.
+GLIDER_BUNDLE_ID = io.github.omit2c.Glider
 // Builds without any certificate. macOS then asks for folder access again after each build.
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
