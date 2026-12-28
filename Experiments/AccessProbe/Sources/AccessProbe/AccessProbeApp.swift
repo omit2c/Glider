@@ -87,6 +87,7 @@ struct ProbeView: View {
                 check("iCloud Drive") { Checks.iCloudDriveRoot(log: $0) }
                 check("iCloud app folders") { await Checks.iCloudAppFolders(log: $0) }
                 check("iCloud probe") { await Checks.iCloudProbe(log: $0) }
+                check("iCloud backup check") { await Checks.iCloudBackup(log: $0) }
             }
             row("Folders") {
                 check("Desktop") { Checks.homeFolder("Desktop", log: $0) }

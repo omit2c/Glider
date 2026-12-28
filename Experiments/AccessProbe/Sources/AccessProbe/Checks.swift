@@ -161,19 +161,34 @@ enum Checks {
     // MARK: iCloud probe
 
     static func iCloudProbe(log: @escaping Log) async {
+        guard let folder = testFolder(log: log) else { return }
+        do {
+            try await ICloudProbe.run(in: TestFolder(folder), log: log)
+        } catch {
+            log("iCloud probe stopped with an error, \(code(of: error)): \(error)")
+        }
+    }
+
+    static func iCloudBackup(log: @escaping Log) async {
+        guard let folder = testFolder(log: log) else { return }
+        do {
+            _ = try await ICloudCheck.run(in: TestFolder(folder), log: log)
+        } catch {
+            log("iCloud backup check did not start, \(code(of: error))")
+        }
+    }
+
+    private static func testFolder(log: Log) -> URL? {
         let folder = iCloudDrive.appending(path: TestFolder.requiredName, directoryHint: .isDirectory)
         if mkdir(folder.path, 0o755) == 0 {
             log("Created \"\(TestFolder.requiredName)\" in iCloud Drive")
         } else if errno == EEXIST {
             log("\"\(TestFolder.requiredName)\" already exists in iCloud Drive")
         } else {
-            return log("Creating \"\(TestFolder.requiredName)\" failed, \(describe(errno: errno))")
+            log("Creating \"\(TestFolder.requiredName)\" failed, \(describe(errno: errno))")
+            return nil
         }
-        do {
-            try await ICloudProbe.run(in: TestFolder(folder), log: log)
-        } catch {
-            log("iCloud probe stopped with an error, \(code(of: error)): \(error)")
-        }
+        return folder
     }
 
     // MARK: Helpers
