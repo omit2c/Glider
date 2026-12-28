@@ -8,6 +8,8 @@ import Foundation
 public final class RestoreService: Sendable {
     /// `scanning` while the target is looked at, `copying` while files are restored.
     public var progress: AsyncStream<RunProgress> { meter.stream }
+    /// What has happened since the last call, step by step.
+    public func takeActivity() -> [Activity] { meter.takeActivity() }
 
     private let location: BackupSetLocation
     private let meter = ProgressMeter()

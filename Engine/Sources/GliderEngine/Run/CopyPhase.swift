@@ -233,12 +233,12 @@ struct CopyPhase: Sendable {
         do {
             if failedFolders.contain(work.path) {
                 await ledger.omit([.init(item: work.reportItem, reason: .insideOmittedFolder)])
-            } else if work.item.change == .verifyAtSource, let facts = try await retrying({ try await verify(work, portion) }) {
+            } else if work.item.change == .verifyAtSource, let facts = try await retrying(work.path, { try await verify(work, portion) }) {
                 await ledger.add([[touched(work, facts)]])
             } else if work.item.change == .verifyAtSource, !work.source.protection.allows(more: 1) {
                 await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
             } else {
-                let copy = try await retrying { try await stage(work, portion) }
+                let copy = try await retrying(work.path) { try await stage(work, portion) }
                 await add(copy, work)
             }
         } catch SourceError.offloaded {
@@ -262,9 +262,11 @@ struct CopyPhase: Sendable {
     private func pool(for work: Work) -> IOThreadPool { work.isLarge ? largeFiles : smallFiles }
 
     /// Tries again after a while if the file changed meanwhile, or if the error may pass by itself.
-    func retrying<Value: Sendable>(_ attempt: () async throws -> Value) async throws -> Value {
+    func retrying<Value: Sendable>(_ path: RelativePath, _ attempt: () async throws -> Value) async throws -> Value {
         for delay in retryDelays {
-            do { return try await attempt() } catch where Self.mayPass(error) {}
+            do { return try await attempt() } catch where Self.mayPass(error) {
+                if let reason = RunReport.Reason(error) { meter.log(.tryingAgain(reason), path) }
+            }
             try await Task.sleep(for: delay)
             try await gate.wait()
         }
@@ -301,6 +303,8 @@ struct CopyPhase: Sendable {
             let run = ledger.run.folderName, step = steps.next()
             let worker = "\(work.isLarge ? "large" : "small")-\(job.worker)"
             let counter = work.isLarge ? tuner.large : tuner.small
+            let size = work.item.contentSize, start = ContinuousClock.now
+            meter.log(.copying(size), work.path)
             let copy: StagedCopy
             if work.item.facts.kind == .link {
                 copy = try store.stageLink(work.path, in: work.source.scan, run: run, worker: worker, step: step)
@@ -314,6 +318,7 @@ struct CopyPhase: Sendable {
                 }
             }
             counter.finishedFile()
+            meter.log(.copied(size, .now - start), work.path)
             try hook(.staged(work.path))
             return copy
         }
@@ -326,7 +331,8 @@ struct CopyPhase: Sendable {
         let old = work.item.previous!.version
         // Reads only the source, which can be a hundred times as fast as copying.
         let counter = work.isLarge ? tuner.large : tuner.small
-        return try await reading(work) { job, watch in
+        meter.log(.comparing(work.item.contentSize), work.path)
+        let facts: FileFacts? = try await reading(work) { job, watch in
             counter.didSomethingElse()
             if old.kind == .link {
                 let link = try SourceFile.link(work.path, in: work.source.scan)
@@ -345,6 +351,8 @@ struct CopyPhase: Sendable {
                 }
             } catch is Differs { return nil }
         }
+        if facts != nil { meter.log(.unchanged, work.path) }
+        return facts
     }
 
     /// Takes the progress back if the attempt fails.
@@ -395,7 +403,10 @@ struct CopyPhase: Sendable {
         var allowed = package.affected
 
         for delay in [nil] + retryDelays {
-            if let delay { try await Task.sleep(for: delay) }
+            if let delay {
+                meter.log(.tryingAgain(reason), package.path)
+                try await Task.sleep(for: delay)
+            }
             try await gate.wait()
             if failedFolders.contain(package.path) {
                 reason = .insideOmittedFolder

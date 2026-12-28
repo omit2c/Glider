@@ -88,6 +88,7 @@ struct OverviewTab: View {
             // First how the backup is doing, then what is wrong with it, and only then how it is set up.
             Section {
                 if let job = model.job { JobView(job: job) { app.stop(model) } } else { StatusHeader(model: model) }
+                if let log = model.log { ActivitySection(log: log) }
                 if !model.isBusy, model.preset.automation?.hasTrigger == true { NextBackup(model: model) }
             }
             FailureSection(model: model)
@@ -206,7 +207,7 @@ struct JobView: View {
                 if !details.isEmpty { Text(details.joined(separator: " · ")) }
                 Spacer()
                 if let remaining = job.estimate.remaining, job.bottleneck == nil {
-                    Text("About \(Texts.duration(remaining)) left").layoutPriority(1)
+                    Text(Texts.timeLeft(remaining)).layoutPriority(1)
                 }
             }
             .monospacedDigit()

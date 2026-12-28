@@ -11,6 +11,7 @@ struct StepPublisher: Sendable {
     let moves: IOThreadPool
     let control: IOThreadPool
     let stallLimit: Duration
+    let meter: ProgressMeter
     let hook: @Sendable (RunPoint) throws -> Void
 
     /// Once this has returned, the results may go into the catalog. If it throws, some steps may have been
@@ -23,11 +24,14 @@ struct StepPublisher: Sendable {
             try journal.begin(batch)
             try hook(.journaled(number))
         }
+        if !batch.steps.isEmpty { meter.log(.placing(batch.steps.count)) }
         let results = try await concurrently(sequences) { sequence in
             var results: [(step: Step, outcome: StepOutcome)] = []
             for group in sequence {
                 results += try await concurrently(group) { step in
-                    (step, try await moves.run(stallLimit: stallLimit) { try runner.carryOut(step, checkpoint: $0.checkpoint) })
+                    let outcome = try await moves.run(stallLimit: stallLimit) { try runner.carryOut(step, checkpoint: $0.checkpoint) }
+                    log(step, outcome)
+                    return (step, outcome)
                 }
             }
             return results
@@ -38,6 +42,21 @@ struct StepPublisher: Sendable {
             try hook(.settled(number))
         }
         return results.flatMap(\.self)
+    }
+
+    private func log(_ step: Step, _ outcome: StepOutcome) {
+        let isNewFolder = if case .folder = step.content { true } else { false }
+        for change in outcome.changes {
+            switch change {
+            case .added(let version): meter.log(isNewFolder ? .folderCreated : .placed(previous: nil), step.source.appending(version.path))
+            case .replaced(let version, let previous):
+                // Only the time or the permissions of a folder have changed.
+                if version.kind == .folder { break }
+                meter.log(.placed(previous: previous), step.source.appending(version.path))
+            case .deleted(let path, let location): meter.log(.deleted(location), step.source.appending(path))
+            case .moved, .sourceTouched: break
+            }
+        }
     }
 }
 

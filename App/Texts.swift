@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import GliderEngine
 import GliderState
 
@@ -26,6 +26,21 @@ enum Texts {
 
     static func duration(_ duration: Duration) -> String {
         duration.formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2, fractionalPart: .hide(rounded: .up)))
+    }
+
+    /// Coarser the longer it takes, because nobody can predict hours to the minute.
+    static func timeLeft(_ duration: Duration) -> String {
+        let minutes = duration / .seconds(60)
+        let step: Double = switch minutes {
+        case ..<1: 0
+        case ..<20: 1
+        case ..<60: 5
+        case ..<600: 15
+        case ..<2880: 60
+        default: 1440
+        }
+        if step == 0 { return String(localized: "Less than a minute left") }
+        return String(localized: "About \(Self.duration(.seconds((minutes / step).rounded(.up) * step * 60))) left")
     }
 
     static func name(_ path: RelativePath) -> String { "\(path)".split(separator: "/").last.map(String.init) ?? "\(path)" }
@@ -160,6 +175,75 @@ enum Texts {
         case (.finishing, _): return String(localized: "Finishing")
         case (.removing, _): return String(localized: "Removing old copies")
         case (.checking, _): return String(localized: "Checking the backup")
+        }
+    }
+
+    // MARK: Activity
+
+    /// A short word for the kind of step, what happens, and a color for the word.
+    static func activity(_ entry: Activity) -> (tag: String, message: String, color: NSColor) {
+        let path = entry.path?.description ?? ""
+        func size(_ count: Int64) -> String { count > 0 ? " (\(bytes(count)))" : "" }
+        func result(_ count: Int64, _ time: Duration) -> String {
+            let seconds = time / .seconds(1)
+            let shown = seconds < 1 ? "\(Int((seconds * 1_000).rounded(.up))) ms" : "\(seconds.formatted(.number.precision(.fractionLength(seconds < 10 ? 1 : 0)))) s"
+            // A tiny file says nothing about the speed.
+            return count >= 1_000_000 && seconds > 0 ? "\(bytes(count)), \(shown), \(bytes(Int64(Double(count) / seconds)))/s" : shown
+        }
+        switch entry.step {
+        case .phase(let phase): return (String(localized: "GLIDER"), activityPhase(phase), .systemBlue)
+        case .paused: return (String(localized: "GLIDER"), String(localized: "Paused"), .systemBlue)
+        case .resumed: return (String(localized: "GLIDER"), String(localized: "Going on"), .systemBlue)
+        case .planned(let plan):
+            let parts = [
+                String(localized: "\(plan.new.files) new files"), String(localized: "\(plan.changed.files) changed"),
+                String(localized: "\(plan.toVerify.files) to compare"), String(localized: "\(plan.removed.files) deleted"),
+                String(localized: "\(plan.unchanged.files) unchanged"),
+            ]
+            return (String(localized: "SCAN"), parts.joined(separator: ", "), .systemBlue)
+        case .downloading(let count): return (String(localized: "DOWNLOAD"), String(localized: "Fetching \(path) from iCloud") + size(count), .systemCyan)
+        case .downloaded(let count, let time): return (String(localized: "DOWNLOAD"), String(localized: "Fetched \(path): \(result(count, time))"), .systemCyan)
+        case .comparing(let count): return (String(localized: "COMPARE"), String(localized: "Comparing \(path) with the backup") + size(count), .systemPurple)
+        case .unchanged: return (String(localized: "COMPARE"), String(localized: "Unchanged: \(path)"), .systemPurple)
+        case .copying(let count): return (String(localized: "COPY"), String(localized: "Copying \(path)") + size(count), .systemGreen)
+        case .copied(let count, let time): return (String(localized: "COPY"), String(localized: "Copied \(path): \(result(count, time))"), .systemGreen)
+        case .placing(let count): return (String(localized: "SAVE"), String(localized: "Putting \(count) items in their place"), .systemYellow)
+        case .folderCreated: return (String(localized: "SAVE"), String(localized: "New folder \(path)"), .systemYellow)
+        case .placed(let previous):
+            let isKept = if case .versions? = previous { true } else { false }
+            let text = isKept ? String(localized: "\(path) is in place, the previous version is in Versions") : String(localized: "\(path) is in place")
+            return (String(localized: "SAVE"), text, .systemYellow)
+        case .deleted(let location):
+            let text = switch location {
+            case .deleted: String(localized: "Moved \(path) to Deleted")
+            case .versions: String(localized: "Moved \(path) to Versions")
+            case .current, .removed: String(localized: "Removed \(path)")
+            }
+            return (String(localized: "DELETE"), text, .systemOrange)
+        case .recorded(let number): return (String(localized: "SAVE"), String(localized: "Batch \(number) is in the catalog"), .systemYellow)
+        case .readingBack(let count): return (String(localized: "VERIFY"), String(localized: "Reading the copy of \(path) back") + size(count), .systemTeal)
+        case .released: return (String(localized: "RELEASE"), String(localized: "\(path) is only in iCloud again"), .systemTeal)
+        case .kept(let reason): return (String(localized: "RELEASE"), String(localized: "\(path) stays on this Mac: \(kept(reason))"), .systemOrange)
+        case .tryingAgain(let reason): return (String(localized: "RETRY"), String(localized: "Trying \(path) again: \(omission(reason.code))"), .systemOrange)
+        case .omitted(let reason): return (String(localized: "SKIP"), "\(path): \(omission(reason.code))", .systemRed)
+        case .restored(let count): return (String(localized: "RESTORE"), String(localized: "Restored \(path)") + size(count), .systemGreen)
+        case .notRestored(let problem): return (String(localized: "SKIP"), "\(path): \(restoreProblem(problem))", .systemRed)
+        case .checked(let count): return (String(localized: "CHECK"), String(localized: "\(path) is intact") + size(count), .systemGreen)
+        case .damaged(let problem): return (String(localized: "CHECK"), "\(path): \(restoreProblem(problem))", .systemRed)
+        case .removed: return (String(localized: "DELETE"), String(localized: "Removed \(path)"), .systemOrange)
+        }
+    }
+
+    private static func activityPhase(_ phase: RunProgress.Phase) -> String {
+        switch phase {
+        case .preparing: String(localized: "Preparing")
+        case .recovering: String(localized: "Finishing what was interrupted")
+        case .scanning: String(localized: "Looking for changes")
+        case .copying: String(localized: "Copying")
+        case .waitingForDestination: String(localized: "Waiting for the destination")
+        case .finishing: String(localized: "Finishing")
+        case .removing: String(localized: "Removing old copies")
+        case .checking: String(localized: "Checking the backup")
         }
     }
 

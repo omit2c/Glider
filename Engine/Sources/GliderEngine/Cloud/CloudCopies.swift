@@ -236,7 +236,7 @@ extension CopyPhase {
             if work.item.change == .verifyAtSource, !work.source.protection.allows(more: 1) {
                 return await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
             }
-            copy = try await retrying {
+            copy = try await retrying(work.path) {
                 try await fetch(work, share)
                 do { return try await stage(work, portion) } catch SourceError.offloaded {
                     // macOS has taken it back at once. Worth another try.
@@ -300,6 +300,8 @@ extension CopyPhase {
         guard facts.isOffloaded else { return share.arrived(facts.size) }
         guard session.failuresInARow < cloud.maximumFailures else { throw CloudError.unavailable }
         guard let url = source.url(of: path) else { throw CloudError.failed("name") }
+        meter.log(.downloading(kind == .folder ? known : facts.size), path)
+        let start = ContinuousClock.now
         meter.change { $0.downloadsRunning += 1 }
         defer { meter.change { $0.downloadsRunning -= 1 } }
         do {
@@ -325,6 +327,7 @@ extension CopyPhase {
         let size = kind == .folder ? Self.size(of: url) : facts.size
         if kind == .folder { share.arrived(inFull: size) } else { share.arrived(size) }
         session.arrived(path, size: size)
+        meter.log(.downloaded(size, .now - start), path)
         meter.change {
             $0.downloadsDone += 1
             $0.downloadedBytes += size
@@ -396,10 +399,10 @@ extension CopyPhase {
 
     /// Every file in it needs a confirmed copy, also those that this run did not have to copy.
     private func release(_ whole: WholePackage, _ recorded: [RelativePath: Catalog.Version]) async throws {
-        let package = whole.package, source = package.source.scan, session = cloud.session
+        let package = whole.package, source = package.source.scan
         func copyRelease(_ path: RelativePath, _ version: Catalog.Version, folder: FileFacts? = nil) -> CopyRelease {
             CopyRelease(
-                session: session, store: store, proof: cloud.proof, source: source, path: path, version: version,
+                session: cloud.session, store: store, proof: cloud.proof, source: source, path: path, version: version,
                 patience: cloud.releaseTime, folder: folder)
         }
         var versions: [RelativePath: Catalog.Version] = [:]
@@ -409,17 +412,18 @@ extension CopyPhase {
         for (path, facts) in whole.facts {
             guard whole.isComplete, let version = versions[path], version.kind == facts.kind,
                   facts.kind != .file || facts.hasSizeAndTime(of: version)
-            else { return session.keep(package.path, .copyNotConfirmed) }
+            else { return keep(package.path, .copyNotConfirmed) }
             if facts.kind == .file { copies[path] = copyRelease(path, version) }
         }
         guard let folder = whole.facts[package.path], let version = versions[package.path] else {
-            return session.keep(package.path, .copyNotConfirmed)
+            return keep(package.path, .copyNotConfirmed)
         }
         let confirmed = try await concurrently(Array(copies.values)) { copy in
             try await gate.wait()
+            if cloud.proof == .readBack { meter.log(.readingBack(copy.version.size), copy.path) }
             return try await cloud.releases.run(stallLimit: stallLimit) { try copy.isConfirmed($0) }
         }
-        guard confirmed.allSatisfy(\.self) else { return session.keep(package.path, .copyNotConfirmed) }
+        guard confirmed.allSatisfy(\.self) else { return keep(package.path, .copyNotConfirmed) }
         _ = try await release(copyRelease(package.path, version, folder: folder)) { [copies] in
             // Then macOS was faster, and looking into it would fetch it again.
             if try await isOffloaded(package) { return true }
@@ -448,6 +452,11 @@ extension CopyPhase {
     }
 
     // MARK: Releases
+
+    private func keep(_ path: RelativePath, _ reason: RunReport.KeptReason) {
+        cloud.session.keep(path, reason)
+        meter.log(.kept(reason), path)
+    }
 
     /// Publishes copies with the next batch and then releases what Glider may release. Any error concerns
     /// the whole run.
@@ -488,13 +497,14 @@ extension CopyPhase {
     }
 
     private func release(_ item: RunReport.Item, _ version: Catalog.Version, in source: ScanSource) async throws {
-        let session = cloud.session, path = item.fullPath
+        let path = item.fullPath
         let release = CopyRelease(
-            session: session, store: store, proof: cloud.proof, source: source, path: path, version: version,
+            session: cloud.session, store: store, proof: cloud.proof, source: source, path: path, version: version,
             patience: cloud.releaseTime)
         try await gate.wait()
+        if cloud.proof == .readBack { meter.log(.readingBack(version.size), path) }
         guard try await cloud.releases.run(stallLimit: stallLimit, { try release.isConfirmed($0) }) else {
-            return session.keep(path, .copyNotConfirmed)
+            return keep(path, .copyNotConfirmed)
         }
         if let facts = try await self.release(release) { await ledger.noteRelease(of: item, facts) }
     }
@@ -523,16 +533,17 @@ extension CopyPhase {
                 switch outcome {
                 case .released(let facts):
                     session.released(path)
+                    meter.log(.released, path)
                     return facts
                 case .kept(let why): reason = why
                 }
             } catch IOThreadPoolError.stalled where watch.isWaiting && !Task.isCancelled {
-                session.keep(path, .refused("no answer"))
+                keep(path, .refused("no answer"))
                 return nil
             }
             guard reason.mayPass else { break }
         }
-        session.keep(path, reason)
+        keep(path, reason)
         return nil
     }
 

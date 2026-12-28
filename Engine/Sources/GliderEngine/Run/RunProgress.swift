@@ -23,6 +23,8 @@ public struct RunProgress: Hashable, Sendable {
     /// Files and links that were copied, compared or omitted.
     public internal(set) var filesDone = 0
     public internal(set) var bytesDone: Int64 = 0
+    /// Contents that were really read. Unlike `bytesDone`, this never jumps when an item is omitted or starts over.
+    public internal(set) var bytesRead: Int64 = 0
     /// Unknown until the scan has finished.
     public internal(set) var filesTotal: Int?
     public internal(set) var bytesTotal: Int64?
@@ -49,6 +51,7 @@ public struct RunProgress: Hashable, Sendable {
         self.phase = phase
         self.filesDone = filesDone
         self.bytesDone = bytesDone
+        bytesRead = bytesDone
         self.filesTotal = filesTotal
         self.bytesTotal = bytesTotal
         self.bytesPerSecond = bytesPerSecond
@@ -61,11 +64,10 @@ final class ProgressMeter: Sendable {
     let stream: AsyncStream<RunProgress>
     private let continuation: AsyncStream<RunProgress>.Continuation
     private let state = Mutex(State())
+    private let activity = ActivityBuffer()
 
     private struct State {
         var progress = RunProgress()
-        /// Unlike `bytesDone`, this never jumps when an item is omitted or starts over.
-        var bytesRead: Int64 = 0
         var samples: [(time: ContinuousClock.Instant, bytesRead: Int64)] = []
         var ticker: Task<Void, Never>?
         var times: [RunProgress.Phase: Duration] = [:]
@@ -92,6 +94,7 @@ final class ProgressMeter: Sendable {
             $0.ticker = ticker
             $0.enter($0.progress.phase)
         }
+        log(.phase(state.withLock { $0.progress.phase }))
     }
 
     func stop() {
@@ -105,20 +108,31 @@ final class ProgressMeter: Sendable {
     }
 
     func change(_ body: (inout RunProgress) -> Void) {
-        state.withLock { state in
-            var new = state.progress
+        let steps = state.withLock { state -> [Activity.Step] in
+            var new = state.progress, steps: [Activity.Step] = []
             body(&new)
-            if new.phase != state.progress.phase { state.enter(new.phase) }
+            if new.phase != state.progress.phase {
+                state.enter(new.phase)
+                steps.append(.phase(new.phase))
+            }
+            if new.isPaused != state.progress.isPaused { steps.append(new.isPaused ? .paused : .resumed) }
             state.progress = new
+            return steps
         }
+        for step in steps { log(step) }
     }
+
+    func log(_ step: Activity.Step, _ path: RelativePath? = nil) { activity.add(Activity(step, path)) }
+
+    /// What has happened since the last call.
+    func takeActivity() -> [Activity] { activity.take() }
 
     /// How long each phase has taken, once the run is over.
     var times: [RunProgress.Phase: Duration] { state.withLock { $0.times } }
 
     func read(_ count: Int) {
         state.withLock {
-            $0.bytesRead += Int64(count)
+            $0.progress.bytesRead += Int64(count)
             $0.progress.bytesDone += Int64(count)
         }
     }
@@ -126,10 +140,10 @@ final class ProgressMeter: Sendable {
     private func publish() {
         let now = ContinuousClock.now
         continuation.yield(state.withLock { state in
-            state.samples.append((now, state.bytesRead))
+            state.samples.append((now, state.progress.bytesRead))
             state.samples.removeAll { now - $0.time > .seconds(5) }
             let first = state.samples[0], seconds = (now - first.time) / .seconds(1)
-            state.progress.bytesPerSecond = seconds > 0 ? Double(state.bytesRead - first.bytesRead) / seconds : 0
+            state.progress.bytesPerSecond = seconds > 0 ? Double(state.progress.bytesRead - first.bytesRead) / seconds : 0
             return state.progress
         })
     }

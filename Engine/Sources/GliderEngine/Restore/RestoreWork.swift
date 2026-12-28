@@ -66,6 +66,7 @@ final class RestoreWork: Sendable {
     private func add(_ reason: RestoreProblem, _ path: RelativePath) {
         result.withLock { $0.problems.append(.init(path: path, reason: reason)) }
         meter.change { $0.errors += 1 }
+        meter.log(.notRestored(reason), path)
     }
 
     /// Notes a problem and goes on. Anything else ends the restore.
@@ -218,6 +219,7 @@ final class RestoreWork: Sendable {
             result.restored += staged.total
             result.attributeLosses += staged.attributeLosses
         }
+        for entry in unit.entries where entry.version.kind != .folder && !entry.isGone { meter.log(.restored(entry.version.size), fullPath(entry)) }
         return path
     }
 

@@ -278,7 +278,7 @@ import Observation
             job.phaseChanged = { [weak self] in self?.startNext() }
             model.job = job
             (model.failure, model.cleanupReport) = (nil, nil)
-            let report = await job.run(coordinator.progress) { await coordinator.run() }
+            let report = await job.run(coordinator.progress, coordinator.takeActivity) { await coordinator.run() }
             await finish(model, report, startedAt: job.startedAt)
             if [.complete, .omissions].contains(report.status), !job.isStopping { await applyRetention(model, job) }
         } catch {
@@ -370,7 +370,7 @@ import Observation
             let service = try await cleanupService(model)
             let plan = try await service.plan(.retention(model.preset.retention))
             guard !plan.isEmpty || plan.leftOver > 0 else { return }
-            model.cleanupReport = await job.run(service.progress) { await service.run(plan) }
+            model.cleanupReport = await job.run(service.progress, service.takeActivity) { await service.run(plan) }
         } catch {
             model.cleanupReport = CleanupReport(failure: error)
         }
@@ -438,7 +438,7 @@ import Observation
     public func startCleanup(_ plan: CleanupPlan, of model: PresetModel) {
         start(.cleanup, for: model) { [self] in
             let service = try await cleanupService(model), job = model.job!
-            let report = await job.run(service.progress) { await service.run(plan) }
+            let report = await job.run(service.progress, service.takeActivity) { await service.run(plan) }
             model.cleanupReport = report
         }
     }
@@ -449,7 +449,7 @@ import Observation
             let job = Job(.check) { if $0 { check.pause() } else { check.resume() } }
             if model.job?.isStopping == true { job.stop() }
             model.job = job
-            model.integrityReport = await job.run(check.progress) { await check.run() }
+            model.integrityReport = await job.run(check.progress, check.takeActivity) { await check.run() }
         }
     }
 

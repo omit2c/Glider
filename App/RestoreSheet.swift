@@ -49,7 +49,12 @@ struct RestoreSheet: View {
                 Text("Looking at the destination…").foregroundStyle(.secondary)
             }
         case .confirming(let plan): RestorePlanView(restore: restore, plan: plan)
-        case .restoring(let job): JobView(job: job) { job.stop() }.padding(24)
+        case .restoring(let job):
+            VStack(spacing: 16) {
+                JobView(job: job) { job.stop() }
+                ActivitySection(log: job.log)
+            }
+            .padding(24)
         case .done(let report): RestoreResult(report: report)
         case .failed(let error):
             ContentUnavailableView("Not Possible Now", systemImage: "exclamationmark.triangle", description: Text(Texts.error(error)))

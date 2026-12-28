@@ -5,6 +5,8 @@ import Synchronization
 public final class RunCoordinator: Sendable {
     /// Ends together with the run. Always holds only the newest value, so reading slowly is fine.
     public var progress: AsyncStream<RunProgress> { meter.stream }
+    /// What has happened since the last call, step by step.
+    public func takeActivity() -> [Activity] { meter.takeActivity() }
 
     /// How a run deals with trouble. Tests use shorter times.
     public struct Patience: Sendable {
@@ -430,7 +432,7 @@ public final class RunCoordinator: Sendable {
         let journal = try await onControl { try Journal(for: ledger.run, in: store) }
         try await ledger.connect(StepPublisher(
             store: store, journal: journal, runner: StepRunner(store: store, run: ledger.run, lock: lock.withLock { $0 }, hook: hook),
-            moves: pools.moves, control: control, stallLimit: stallLimit, hook: hook))
+            moves: pools.moves, control: control, stallLimit: stallLimit, meter: meter, hook: hook))
 
         var known: [KnownSource] = []
         for source in places.sources {

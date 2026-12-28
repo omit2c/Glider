@@ -12,6 +12,8 @@ import Observation
     public private(set) var progress = RunProgress()
     /// Files per second and the time that is left. Empty until there is enough to go by.
     public private(set) var estimate = Estimate()
+    /// Every step since the beginning.
+    public let log = ActivityLog()
     public private(set) var isStopping = false
     public private(set) var isPaused = false
     public var canPause: Bool { pauseWork != nil && !isStopping }
@@ -42,16 +44,22 @@ import Observation
 
     /// Runs the work in a task that `stop` can cancel, and shows its progress meanwhile.
     func run<Value: Sendable>(
-        _ progress: AsyncStream<RunProgress>, _ work: @escaping @Sendable () async -> Value
+        _ progress: AsyncStream<RunProgress>, _ activity: @escaping @Sendable () -> [Activity], _ work: @escaping @Sendable () async -> Value
     ) async -> Value {
         let task = Task { await work() }
         stopWork = { task.cancel() }
         if isStopping { task.cancel() }
         isWorking = true
         stayAwake()
-        let watcher = Task { for await value in progress { update(value) } }
+        let watcher = Task {
+            for await value in progress {
+                update(value)
+                log.add(activity())
+            }
+        }
         let value = await task.value
         watcher.cancel()
+        log.add(activity())
         stopWork = nil
         isWorking = false
         stayAwake()
@@ -93,47 +101,5 @@ import Observation
         if progress.phase == .waitingForDestination { return .destination }
         let isIdle = progress.bytesPerSecond < 1 && estimate.filesPerSecond.map { $0 < 0.1 } ?? true
         return progress.phase == .copying && progress.downloadsRunning > 0 && isIdle ? .iCloud : nil
-    }
-}
-
-/// Predicts how long copying will take. Says nothing rather than something that jumps around.
-public struct Estimate: Hashable, Sendable {
-    private struct Sample: Hashable, Sendable {
-        var time: ContinuousClock.Instant
-        var files: Int
-        var bytes: Int64
-    }
-
-    static let window = Duration.seconds(60)
-    static let minimum = Duration.seconds(30)
-
-    private var samples: [Sample] = []
-    public private(set) var filesPerSecond: Double?
-    public private(set) var remaining: Duration?
-
-    mutating func add(_ progress: RunProgress, at now: ContinuousClock.Instant) {
-        guard [.copying, .checking].contains(progress.phase), !progress.isPaused else {
-            self = Estimate()
-            return
-        }
-        // Files that start over count backwards.
-        if let last = samples.last, progress.filesDone < last.files { samples = [] }
-        if samples.last.map({ now - $0.time >= .seconds(1) }) ?? true {
-            samples.append(Sample(time: now, files: progress.filesDone, bytes: progress.bytesDone))
-        }
-        samples.removeAll { now - $0.time > Self.window }
-        guard let first = samples.first else { return }
-        let seconds = (now - first.time) / .seconds(1)
-        guard seconds >= 3 else { return }
-        let files = Double(progress.filesDone - first.files) / seconds
-        filesPerSecond = files
-        remaining = nil
-        guard now - first.time >= Self.minimum, let filesTotal = progress.filesTotal, let bytesTotal = progress.bytesTotal else { return }
-        // Small files cost time each, large ones by their size. Whatever takes longer decides.
-        let bytes = Double(progress.bytesDone - first.bytes) / seconds
-        let left = (files: Double(filesTotal - progress.filesDone), bytes: Double(bytesTotal - progress.bytesDone))
-        guard left.files <= 0 || files > 0, left.bytes <= 0 || bytes > 0 else { return }
-        let time = max(left.files > 0 ? left.files / files : 0, left.bytes > 0 ? left.bytes / bytes : 0)
-        remaining = .seconds(time)
     }
 }

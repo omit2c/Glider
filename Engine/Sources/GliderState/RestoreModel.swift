@@ -83,7 +83,7 @@ import Observation
         let job = Job(.restore) { if $0 { service.pause() } else { service.resume() } }
         step = .restoring(job)
         planning = Task { [choices] in
-            let report = await job.run(service.progress) { await service.restore(plan, choices: choices) }
+            let report = await job.run(service.progress, service.takeActivity) { await service.restore(plan, choices: choices) }
             step = .done(report)
         }
     }

@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// The system's folder picker. Choosing a folder there also gives Glider access to it.
 @MainActor enum Panels {
@@ -14,6 +15,15 @@ import AppKit
         let answer: NSApplication.ModalResponse
         if let window = NSApp.keyWindow { answer = await panel.beginSheetModal(for: window) } else { answer = await panel.begin() }
         return answer == .OK ? panel.urls : []
+    }
+
+    static func newFile(named name: String, type: UTType) async -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.allowedContentTypes = [type]
+        let answer: NSApplication.ModalResponse
+        if let window = NSApp.keyWindow { answer = await panel.beginSheetModal(for: window) } else { answer = await panel.begin() }
+        return answer == .OK ? panel.url : nil
     }
 
     static func folder(_ prompt: String, message: String, from folder: URL? = nil) async -> URL? {

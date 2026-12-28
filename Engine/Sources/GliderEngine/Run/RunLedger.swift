@@ -101,6 +101,7 @@ actor RunLedger {
     func note(_ plan: ChangePlan, held: [RelativePath: ChangePlan.Extent]) {
         isScanComplete = plan.isComplete
         report.planned = plan.summary
+        meter.log(.planned(plan.summary))
         report.suggestions = plan.suggestions
         report.held = held
         for source in plan.sources {
@@ -115,7 +116,9 @@ actor RunLedger {
     }
 
     func omit(_ omissions: [RunReport.Omission]) {
-        for omission in omissions { self.omissions[omission.item] = omission.reason }
+        for omission in omissions where self.omissions.updateValue(omission.reason, forKey: omission.item) != omission.reason {
+            meter.log(.omitted(omission.reason), omission.item.fullPath)
+        }
         let count = self.omissions.count
         meter.change { $0.errors = count }
     }
@@ -196,6 +199,7 @@ actor RunLedger {
             recordedBatch = number
             isUnresolved = false
             for (step, outcome) in results { count(step, outcome) }
+            if !results.isEmpty { meter.log(.recorded(number)) }
             try hook(.recorded(number))
             for watcher in watchers { watcher.yield(results) }
         } catch {

@@ -250,7 +250,7 @@ private final class FakeServer: DestinationAccess {
         let job = Job(.backup) { _ in }
         #expect(!job.keepsAwake)
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
-        let running = Task { await job.run(AsyncStream { _ in }) { for await _ in stream { break } } }
+        let running = Task { await job.run(AsyncStream { _ in }, { [] }) { for await _ in stream { break } } }
         while !job.keepsAwake { await Task.yield() }
         job.pause()
         #expect(!job.keepsAwake)

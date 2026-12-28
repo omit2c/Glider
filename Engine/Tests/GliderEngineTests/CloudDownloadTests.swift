@@ -51,6 +51,35 @@ import Testing
         #expect(backup.cloud.requested.count == 2)
     }
 
+    @Test func everyStepOfAFileIsReported() async throws {
+        let backup = try BackupFixture(.versioned)
+        try backup.write("here", to: "local")
+        try offload(["online"], in: backup)
+        let first = backup.coordinator()
+        #expect(await first.run().status == .complete)
+        func steps(_ name: String, _ activity: [Activity]) throws -> [String] {
+            try activity.filter { try $0.path == RelativePath("S/" + name) }.map { String("\($0.step)".prefix { $0 != "(" }) }
+        }
+        let activity = first.takeActivity()
+        #expect(try steps("local", activity) == ["copying", "copied", "placed"])
+        #expect(try steps("online", activity) == ["downloading", "downloaded", "copying", "copied", "placed", "released"])
+        let phases = activity.compactMap { if case .phase(let phase) = $0.step { phase } else { nil } }
+        #expect(phases == [.preparing, .scanning, .copying, .finishing])
+        #expect(activity.contains { $0.step == .recorded(1) })
+        #expect(first.takeActivity().isEmpty)
+
+        try backup.write("here, changed", to: "local")
+        let second = backup.coordinator()
+        #expect(await second.run().status == .complete)
+        let run = try #require(try await backup.catalog().latestRun())
+        #expect(second.takeActivity().contains { $0.step == .placed(previous: .versions(run.id)) })
+
+        try backup.remove("local")
+        let third = backup.coordinator()
+        _ = await third.run()
+        #expect(try steps("local", third.takeActivity()) == ["deleted"])
+    }
+
     @Test(arguments: [false, true]) func keepingLocalFetchesAndReleasesNothing(_ replacesFiles: Bool) async throws {
         let backup = try BackupFixture(.mirror)
         backup.saved.cloudMode = .keepLocal

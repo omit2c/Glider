@@ -80,35 +80,3 @@ import Testing
         #expect(preset.rules.map(\.kind) == [.path(path("S/a"))])
     }
 }
-
-@Suite struct EstimateTests {
-    private func progress(_ files: Int, _ bytes: Int64, of filesTotal: Int?, _ bytesTotal: Int64?) -> RunProgress {
-        RunProgress(phase: .copying, filesDone: files, bytesDone: bytes, filesTotal: filesTotal, bytesTotal: bytesTotal)
-    }
-
-    @Test func nothingIsSaidTooEarly() {
-        var estimate = Estimate()
-        let start = ContinuousClock.now
-        for second in 0...20 { estimate.add(progress(second * 10, 0, of: 1_000, 0), at: start + .seconds(second)) }
-        #expect(estimate.filesPerSecond == 10 && estimate.remaining == nil)
-        for second in 21...40 { estimate.add(progress(second * 10, 0, of: 1_000, 0), at: start + .seconds(second)) }
-        #expect(estimate.remaining == .seconds(60))
-    }
-
-    @Test func theSlowerPartDecides() {
-        var estimate = Estimate()
-        let start = ContinuousClock.now
-        for second in 0...40 { estimate.add(progress(second * 10, Int64(second) * 1_000, of: 500, 1_040_000), at: start + .seconds(second)) }
-        #expect(estimate.remaining == .seconds(1_000))
-    }
-
-    @Test func aPauseStartsOver() {
-        var estimate = Estimate()
-        let start = ContinuousClock.now
-        for second in 0...40 { estimate.add(progress(second, 0, of: 100, 0), at: start + .seconds(second)) }
-        var paused = progress(40, 0, of: 100, 0)
-        paused.isPaused = true
-        estimate.add(paused, at: start + .seconds(41))
-        #expect(estimate.remaining == nil && estimate.filesPerSecond == nil)
-    }
-}

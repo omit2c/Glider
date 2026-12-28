@@ -11,6 +11,8 @@ import Foundation
 public final class CleanupService: Sendable {
     /// `finishing` while the catalog is prepared, `removing` while copies are deleted.
     public var progress: AsyncStream<RunProgress> { meter.stream }
+    /// What has happened since the last call, step by step.
+    public func takeActivity() -> [Activity] { meter.takeActivity() }
 
     private let location: BackupSetLocation
     private let writer: Writer
@@ -125,6 +127,7 @@ public final class CleanupService: Sendable {
                     }
                 }
                 meter.change { $0.filesDone += 1 }
+                if case .gone = result { meter.log(.removed, path) }
                 return (removal.entry, result)
             }
             for (entry, result) in results {

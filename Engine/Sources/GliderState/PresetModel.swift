@@ -6,7 +6,11 @@ import Observation
 @MainActor @Observable public final class PresetModel: Identifiable {
     public nonisolated let id: Preset.ID
     public internal(set) var preset: Preset
-    public internal(set) var job: Job?
+    public internal(set) var job: Job? {
+        didSet { if let job { log = job.log } }
+    }
+    /// Of the running job, or of the last one since the app was started.
+    public private(set) var log: ActivityLog?
     /// Another backup has to finish first.
     public internal(set) var isQueued = false
     /// Why a backup that is due by itself has not started.

@@ -28,6 +28,8 @@ public struct IntegrityReport: Sendable {
 public final class IntegrityCheck: Sendable {
     /// The phase is `checking`.
     public var progress: AsyncStream<RunProgress> { meter.stream }
+    /// What has happened since the last call, step by step.
+    public func takeActivity() -> [Activity] { meter.takeActivity() }
 
     private let location: BackupSetLocation
     private let stallLimit = RunCoordinator.stallLimit
@@ -150,7 +152,11 @@ public final class IntegrityCheck: Sendable {
                 guard isFile else { return try reader.readLink(entry, at: place) }
                 try reader.read(entry, at: place, checkpoint: { try gate.checkpoint(job) }, use: { portion?.read($0.count) })
             }
+            meter.log(.checked(isFile ? entry.version.size : 0), reader.places.fullPath(of: entry))
             return nil
-        } catch let problem as RestoreProblem { return problem }
+        } catch let problem as RestoreProblem {
+            meter.log(.damaged(problem), reader.places.fullPath(of: entry))
+            return problem
+        }
     }
 }
