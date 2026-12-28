@@ -4,9 +4,11 @@ import GliderEngine
 /// Commands for a backup set that already exists. Exit codes: 0 if all is well, 1 for a failure, 2 if
 /// something was left out or found damaged.
 enum SetCommands {
-    static let names: Set = ["import"]
+    static let names: Set = ["import", "restore"]
     static let usage = """
                glider-dev import --preset <file> [--catalogs <folder>] [--take-over] [--replace]
+               glider-dev restore --preset <file> [--catalogs <folder>] (--run <number> [--path <source/path>] | --version <number>)
+                     (--to <new folder> | --original) [--conflicts skip|keep-both|replace] [--dry-run]
         """
 
     /// Options in the order in which they were given. Everything else is a plain argument.
@@ -39,9 +41,20 @@ enum SetCommands {
     static func run(_ command: String, _ arguments: [String]) async throws -> Int32 {
         switch command {
         case "import": try await importCatalog(arguments)
+        case "restore": try await restore(arguments)
         default: GliderDev.fail(GliderDev.usage)
         }
     }
+
+    /// Splits `Source/folder/file` into the source and the rest.
+    private static func item(_ text: String, in catalog: Catalog) async throws -> (source: Catalog.Source, path: RelativePath) {
+        let full = try RelativePath(text)
+        guard let source = try await catalog.sources().first(where: { $0.folderName.utf8.elementsEqual(full.components[0]) }),
+              full.components.count > 1 else { GliderDev.fail("Start the path with one of the sources, for example Documents/file.") }
+        return (source, try RelativePath(validating: Array(full.bytes.dropFirst(full.components[0].count + 1))))
+    }
+
+    private static func text(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 
     // MARK: Import
 
@@ -87,5 +100,52 @@ enum SetCommands {
         print("found elsewhere: \(report.relocated), recovered from journals: \(report.recovered), lost: \(report.lost.count)")
         for entry in report.lost { print("lost: \(entry.path)") }
         return report.damagedCopies.isEmpty && report.lost.isEmpty ? 0 : 2
+    }
+
+    // MARK: Restore
+
+    private static func restore(_ arguments: [String]) async throws -> Int32 {
+        guard let options = Options(
+            arguments, flags: ["--original", "--dry-run"],
+            values: ["--preset", "--catalogs", "--run", "--path", "--version", "--to", "--conflicts"]),
+              let file = options.presetFile, options.plain.isEmpty, options.has("--to") != options.has("--original")
+        else { GliderDev.fail(GliderDev.usage) }
+        let preset = try PresetStore.read(file)
+        let location = try BackupSetLocation(preset, catalogFolder: options.catalogs)
+        let catalog = try location.openCatalog()
+
+        let selection: RestoreSelection
+        if let version = options["--version"].flatMap(Int64.init) { selection = .version(version) } else {
+            guard let run = options["--run"].flatMap(Int64.init) else { GliderDev.fail(GliderDev.usage) }
+            if let text = options["--path"] {
+                let (source, path) = try await item(text, in: catalog)
+                selection = .item(path, source: source.id, run: run)
+            } else { selection = .state(run) }
+        }
+        let target: RestoreTarget = options["--to"].map { .folder(URL(filePath: $0, directoryHint: .isDirectory)) } ?? .original(of: preset)
+        let choices: [String: ConflictChoice] = ["skip": .skip, "keep-both": .keepBoth, "replace": .replace]
+        guard let choice = choices[options["--conflicts"] ?? "skip"] else { GliderDev.fail(GliderDev.usage) }
+
+        let service = RestoreService(location)
+        let plan = try await service.plan(selection, to: target)
+        print("to restore: \(plan.total.files) files, \(plan.total.folders) folders, \(text(plan.total.bytes))")
+        if plan.isCatalogOutdated { print("Another Mac has continued this backup set. Import its catalog to see everything.") }
+        for conflict in plan.conflicts {
+            print("exists already: \(conflict.url.path)\(conflict.looksIdentical ? ", looks the same" : "")\(conflict.canBeReplaced ? "" : ", cannot be replaced")")
+        }
+        for old in plan.substitutes { print("older version: \(old.version.path) from \(old.date.formatted()) (\(old.omission.reason))") }
+        for omission in plan.omitted { print("was not backed up: \(omission.path) (\(omission.reason))") }
+        for entry in plan.gone { print("not kept any more: \(entry.path)") }
+        if options.has("--dry-run") { return 0 }
+
+        let report = await service.restore(plan, choices: RestoreChoices(others: choice))
+        for url in report.skipped { print("skipped: \(url.path)") }
+        for item in report.renamed { print("restored as: \(item.url.path)") }
+        for url in report.keptPackages { print("the earlier package had other files and is now: \(url.path)") }
+        for path in report.attributeLosses { print("extended attributes are incomplete: \(path)") }
+        for problem in report.problems { print("not restored: \(problem.path) (\(problem.reason))") }
+        print("restored: \(report.restored.files) files, \(report.restored.folders) folders, \(text(report.restored.bytes)); identical: \(report.identical)")
+        if let failure = report.failure { print("reason: \(failure)") }
+        return report.failure != nil ? 1 : report.problems.isEmpty ? 0 : 2
     }
 }

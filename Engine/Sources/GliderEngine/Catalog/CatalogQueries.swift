@@ -34,6 +34,19 @@ extension Catalog {
         return try database.query(Self.stateQuery(oneLevel: false), [source, run], map: Entry.init)
     }
 
+    /// One item with everything below it, as it was at the end of any run. Only a finished run also shows
+    /// older versions in place of what it had to omit.
+    func item(_ path: RelativePath, at run: Run.ID, source: Source.ID) throws -> [Entry] {
+        let (parent, name) = Self.split(path)
+        // Everything below a folder starts with its path and a slash, and "0" is the byte after the slash.
+        let first = path.bytes + [RelativePath.slash], end = path.bytes + [RelativePath.slash + 1]
+        return try database.query(
+            Self.stateQuery(" AND (parent = ?3 AND name = ?4 OR parent = ?5 OR parent > ?6 AND parent < ?7)"),
+            [source, run, parent, name, path.bytes, first, end], map: Entry.init)
+    }
+
+    public func entry(_ id: Entry.ID) throws -> Entry? { try entries("WHERE id = ?", [id]).first }
+
     /// The direct contents of one folder in a finished run, or of the source itself.
     public func folder(_ folder: RelativePath?, of run: Run.ID, source: Source.ID) throws -> [Entry] {
         try requireFinished(run)
@@ -42,10 +55,12 @@ extension Catalog {
     }
 
     /// Parameters are the source, the run and, for one level, the parent folder.
-    static func stateQuery(oneLevel: Bool) -> String {
+    static func stateQuery(oneLevel: Bool) -> String { stateQuery(oneLevel ? " AND parent = ?3" : "") }
+
+    private static func stateQuery(_ part: String) -> String {
         """
         SELECT \(Entry.columns) FROM entry e
-        WHERE source_id = ?1 \(oneLevel ? "AND parent = ?3" : "") AND (
+        WHERE source_id = ?1\(part) AND (
           (first_run <= ?2 AND (end_run IS NULL OR end_run > ?2))
           OR (
             id IN (SELECT fallback_entry FROM omission WHERE run_id = ?2 AND source_id = ?1)
@@ -65,8 +80,9 @@ extension Catalog {
             SELECT source_id, path, reason, accepted, fallback_entry FROM omission
             WHERE run_id = ? ORDER BY source_id, path
             """, [run]) { row in
-                try Omission(
-                    sourceID: row.int(0), path: RelativePath(validating: row.blob(1)), reason: row.text(2),
+                guard let path = try? RelativePath(validating: row.blob(1)) else { throw CatalogError.damaged("run \(run)") }
+                return Omission(
+                    sourceID: row.int(0), path: path, reason: row.text(2),
                     isAccepted: row.int(3) != 0, fallback: row.optionalInt(4))
             }
     }

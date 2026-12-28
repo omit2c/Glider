@@ -340,7 +340,8 @@ private struct Reconciliation: Sendable {
                 return found
             }
         }
-        for (version, item, location) in found.flatMap(\.self) {
+        // Older versions first, because a higher number means a newer version.
+        for (version, item, location) in found.flatMap({ $0.reversed() }) {
             try await catalog.addFound(version.version, source: item.source, firstRun: version.run, at: location)
             report.recovered += 1
         }
@@ -373,6 +374,7 @@ extension Catalog {
             guard run.status != .running, let path = try? RelativePath(run.folderName), path.components.count == 1 else {
                 throw CatalogError.damaged("run \(run.id)")
             }
+            _ = try omissions(in: run.id)
         }
     }
 
