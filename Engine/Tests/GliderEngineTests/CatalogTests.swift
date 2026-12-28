@@ -362,6 +362,48 @@ import Testing
         #expect(try await catalog.registerSource(folderName: "Later", volumeID: "V", rootID: "other") == found)
     }
 
+    @Test func upgradesACatalogOfTheFirstFormat() async throws {
+        let url = folder.url.appending(path: "first.sqlite")
+        try SQLiteConnection(at: url).execute(Catalog.migrations[0] + """
+            PRAGMA user_version = 1;
+            INSERT INTO source VALUES (1, 'Documents', 'V', 'R');
+            INSERT INTO run (id, uuid, started_at, finished_at, status, folder_name, strategy)
+              VALUES (1, '\(UUID().uuidString)', 1, 2, 'complete', 'first', 'versioned');
+            INSERT INTO entry (id, source_id, parent, name, kind, size, mtime_ns, mode, sha256, source_inode, source_ctime_ns, dest_size,
+              dest_mtime_ns, first_run, area) VALUES (1, 1, x'', x'41', 0, 4, 5, 420, randomblob(32), 6, 7, 4, 5, 1, 0);
+            """)
+        let old = try Catalog(at: url)
+        let entry = try #require(try await old.entry(1))
+        #expect(entry.path == (try path("A")) && entry.version.createdNanoseconds == nil && entry.version.finderFlags == nil)
+        try await old.validate()
+        let run = try await old.beginRun()
+        try await old.record([.sourceTouched(
+            path("A"), inode: 6, statusChangedNanoseconds: 8, mode: 420, createdNanoseconds: 9, finderFlags: .locked)], source: 1, run: run.id)
+        let new = try #require(try await Catalog(at: url).entry(1))
+        #expect(new.version.createdNanoseconds == 9 && new.version.finderFlags == .locked)
+    }
+
+    /// A run of an older Glider may have been interrupted just before the update.
+    @Test func readsChangesThatAnOlderGliderHasWritten() throws {
+        var version = try file("A")
+        version.createdNanoseconds = 1
+        version.finderFlags = .hidden
+        let changes: [Catalog.Change] = [
+            .added(version),
+            .sourceTouched(try path("A"), inode: 1, statusChangedNanoseconds: 2, mode: 3, createdNanoseconds: 4, finderFlags: .locked),
+        ]
+        func withoutNewValues(_ value: Any) -> Any {
+            if let list = value as? [Any] { return list.map(withoutNewValues) }
+            guard let object = value as? [String: Any] else { return value }
+            return object.filter { !["createdNanoseconds", "finderFlags"].contains($0.key) }.mapValues(withoutNewValues)
+        }
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(changes))
+        let old = try JSONDecoder().decode([Catalog.Change].self, from: JSONSerialization.data(withJSONObject: withoutNewValues(json)))
+        version.createdNanoseconds = nil
+        version.finderFlags = nil
+        #expect(try old == [.added(version), .sourceTouched(path("A"), inode: 1, statusChangedNanoseconds: 2, mode: 3)])
+    }
+
     @Test func refusesNewerFormatsAndForeignDatabases() throws {
         let newer = folder.url.appending(path: "newer.sqlite")
         try SQLiteConnection(at: newer).execute("CREATE TABLE future (x); PRAGMA user_version = 99")

@@ -68,11 +68,15 @@ extension DestinationError {
     }
 }
 
-/// Metadata a copy does not have. The catalog still knows the time. Permissions are missing here, because
-/// a volume keeps them for all files or for none: see `DestinationStore.losesPermissions`.
+/// Metadata a copy does not have. The catalog still knows the dates. Permissions are missing here, because
+/// a volume keeps them for all files or for none: see `DestinationStore.losesPermissions`. Finder flags are
+/// missing, too, because they are only ever in the catalog.
 public enum MetadataLoss: Hashable, Sendable {
     case modificationTime
+    case creationTime
     case extendedAttribute(String)
     /// Not even their names could be read.
     case allExtendedAttributes
+    /// Names users of one Mac, and could keep Glider from moving the copy. So it is never copied.
+    case accessControlList
 }

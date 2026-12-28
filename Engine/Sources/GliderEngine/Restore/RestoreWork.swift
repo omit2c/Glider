@@ -21,7 +21,7 @@ final class RestoreWork: Sendable {
     private let result = Mutex(RestoreReport())
     private let counter = Mutex(0)
     private let places = Mutex<[RestorePlan.Conflict.ID: Place]>([:])
-    /// Get their time and permissions once nothing more goes into them.
+    /// Get their dates, permissions and flags once nothing more goes into them.
     private let created = Mutex<[(root: Int, path: RelativePath, facts: Catalog.Version)]>([])
 
     init(
@@ -132,7 +132,17 @@ final class RestoreWork: Sendable {
     }
 
     private func finishFolder(_ folder: OpenFolder, _ path: RelativePath, _ version: Catalog.Version) {
-        _ = folder.setAttributes(of: path, modifiedNanoseconds: version.modifiedNanoseconds, mode: version.restoredMode)
+        setAttributes(folder, path, version, mode: version.restoredMode)
+        setFinderFlags(folder, path, version)
+    }
+
+    private func setAttributes(_ folder: OpenFolder, _ path: RelativePath, _ version: Catalog.Version, mode: mode_t?) {
+        _ = folder.setAttributes(
+            of: path, modifiedNanoseconds: version.modifiedNanoseconds, createdNanoseconds: version.createdNanoseconds, mode: mode)
+    }
+
+    private func setFinderFlags(_ folder: OpenFolder, _ path: RelativePath, _ version: Catalog.Version) {
+        if let flags = version.finderFlags, !flags.isEmpty { _ = folder.setFinderFlags(of: path, flags) }
     }
 
     // MARK: Files, links and packages
@@ -195,7 +205,10 @@ final class RestoreWork: Sendable {
     ) async throws -> RelativePath {
         let path = try await onPool { [self] _ in
             let path = try move(staged.name)
-            // Only now, because a read-only folder could not be moved.
+            // Only now, because a locked file or a read-only folder could not be moved.
+            for entry in unit.entries where entry.version.kind != .folder {
+                setFinderFlags(folders[unit.id.root].folder, unit.pathInPackage(of: entry).map(path.appending) ?? path, entry.version)
+            }
             if unit.isPackage, let top = unit.entries.first(where: { packagePath(unit) == fullPath($0) }) {
                 finishFolder(folders[unit.id.root].folder, path, top.version)
             }
@@ -321,11 +334,11 @@ final class RestoreWork: Sendable {
         let version = entry.version
         if version.kind == .link {
             // The catalog has everything a link consists of.
-            try await onPool { [staged] _ in
+            try await onPool { [self, staged] _ in
                 guard symlinkat(version.linkTarget!.map(CChar.init(bitPattern:)) + [0], temporary.descriptor, staged.name.cString) == 0 else {
                     throw RestoreFolder.problem(errno)
                 }
-                _ = temporary.setAttributes(of: staged.name, modifiedNanoseconds: version.modifiedNanoseconds, mode: nil)
+                setAttributes(temporary, staged.name, version, mode: nil)
             }
             return staged
         }
@@ -366,7 +379,7 @@ final class RestoreWork: Sendable {
             guard fsync(file) == 0 else { throw RestoreFolder.problem(errno) }
             isOpen = false
             guard close(file) == 0 else { throw RestoreFolder.problem(errno) }
-            _ = temporary.setAttributes(of: name, modifiedNanoseconds: entry.version.modifiedNanoseconds, mode: entry.version.restoredMode)
+            setAttributes(temporary, name, entry.version, mode: entry.version.restoredMode)
             return hasAttributes
         } catch {
             if isOpen { close(file) }

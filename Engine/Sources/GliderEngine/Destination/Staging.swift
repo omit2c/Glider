@@ -52,9 +52,11 @@ extension DestinationStore {
             let attributes = source.attributesChecksum()
             try source.requireUnchanged(bytesRead: count)
 
-            guard let found = try finish(path, like: source.facts, for: place), found.kind == .file, found.copy.size == count
-            else { throw DestinationError.failed(place, errno: EIO) }
-            if !Self.hasTime(of: source.facts, found) { losses.insert(.modificationTime) }
+            guard let info = try finish(path, like: source.facts, for: place) else { throw DestinationError.failed(place, errno: EIO) }
+            let found = FoundItem(info)
+            guard found.kind == .file, found.copy.size == count else { throw DestinationError.failed(place, errno: EIO) }
+            losses.formUnion(Self.lostDates(of: source.facts, info))
+            if source.hasAccessControlList { losses.insert(.accessControlList) }
             return StagedCopy(
                 place: place, facts: source.facts, sha256: sha256, linkTarget: nil, attributesSHA256: attributes,
                 destination: found.copy, losses: losses)
@@ -70,7 +72,7 @@ extension DestinationStore {
         _ path: RelativePath, in source: ScanSource, run: String, worker: String, step: String
     ) throws -> StagedCopy {
         try requireClaim()
-        let (target, facts) = try SourceFile.link(path, in: source)
+        let (target, facts, losses) = try SourceFile.link(path, in: source)
         let place = DestinationPlace.staging(run: run, worker: worker, step: step)
         let staged = try self.path(place)
         try inFolder(of: staged, for: place) {
@@ -85,12 +87,12 @@ extension DestinationStore {
                 }
             }
         }
-        guard let found = try finish(staged, like: facts, for: place), found.kind == .link else {
+        guard let info = try finish(staged, like: facts, for: place), FoundItem(info).kind == .link else {
             throw DestinationError.linksNotSupported(place)
         }
         return StagedCopy(
-            place: place, facts: facts, sha256: nil, linkTarget: target, attributesSHA256: nil, destination: found.copy,
-            losses: Self.hasTime(of: facts, found) ? [] : [.modificationTime])
+            place: place, facts: facts, sha256: nil, linkTarget: target, attributesSHA256: nil, destination: FoundItem(info).copy,
+            losses: losses.union(Self.lostDates(of: facts, info)))
     }
 
     /// Removes a copy that is not needed. It may be gone already.
@@ -188,22 +190,29 @@ extension DestinationStore {
 
     // MARK: Metadata
 
-    /// Sets time and permissions, which has to come last, and returns what the destination made of them.
-    private func finish(_ path: RelativePath, like facts: FileFacts, for place: DestinationPlace) throws -> FoundItem? {
+    /// Sets dates and permissions, which has to come last, and returns what the destination made of them.
+    private func finish(_ path: RelativePath, like facts: FileFacts, for place: DestinationPlace) throws -> stat? {
         // The owner can always read the copy, or it could not be checked later. Set-user-ID and similar
         // bits stay out of a folder others may see. The catalog has the original permissions.
         let mode = facts.kind == .link || losesPermissions ? nil : facts.mode & 0o777 | S_IRUSR
         let time = FoundItem.inSteps(facts.modifiedNanoseconds)
-        if !root.setAttributes(of: path, modifiedNanoseconds: time, mode: mode), mode != nil {
-            _ = root.setAttributes(of: path, modifiedNanoseconds: time, mode: nil)
+        let created = facts.createdNanoseconds.map(FoundItem.inSteps)
+        if !root.setAttributes(of: path, modifiedNanoseconds: time, createdNanoseconds: created, mode: mode), mode != nil {
+            _ = root.setAttributes(of: path, modifiedNanoseconds: time, createdNanoseconds: created, mode: nil)
         }
         guard let info = try root.status(of: path, for: place) else { return nil }
         if let mode, info.st_mode & 0o777 != mode { state.withLock { $0.losesPermissions = true } }
-        return FoundItem(info)
+        return info
     }
 
-    private static func hasTime(of facts: FileFacts, _ found: FoundItem) -> Bool {
-        FoundItem.isSameTime(found.copy.modifiedNanoseconds, as: facts.modifiedNanoseconds)
+    private static func lostDates(of facts: FileFacts, _ info: stat) -> Set<MetadataLoss> {
+        let found = FileFacts(info, kind: facts.kind)
+        var losses: Set<MetadataLoss> = []
+        if !FoundItem.isSameTime(found.modifiedNanoseconds, as: facts.modifiedNanoseconds) { losses.insert(.modificationTime) }
+        if let created = facts.createdNanoseconds, !(found.createdNanoseconds.map { FoundItem.isSameTime($0, as: created) } ?? false) {
+            losses.insert(.creationTime)
+        }
+        return losses
     }
 
     /// Opens the copy again, but only if there is something to set. Most files have no attributes.

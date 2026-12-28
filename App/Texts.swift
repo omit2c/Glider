@@ -212,9 +212,11 @@ enum Texts {
 
     static func loss(_ loss: MetadataLoss) -> String {
         switch loss {
-        case .modificationTime: String(localized: "Modification date")
+        case .modificationTime: String(localized: "Modification date. Glider remembers it and restores it.")
+        case .creationTime: String(localized: "Creation date. Glider remembers it and restores it.")
         case .extendedAttribute(let name): String(localized: "Attribute “\(name)”")
         case .allExtendedAttributes: String(localized: "All extended attributes")
+        case .accessControlList: String(localized: "Access control list. Glider does not restore it.")
         }
     }
 

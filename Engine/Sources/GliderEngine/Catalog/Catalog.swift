@@ -191,12 +191,15 @@ public actor Catalog {
         case .moved(let entry, let location):
             try moveEntry(entry, to: location)
 
-        case .sourceTouched(let path, let inode, let statusChanged, let mode):
+        case .sourceTouched(let path, let inode, let statusChanged, let mode, let created, let flags):
             let (parent, name) = Self.split(path)
             let changed = try database.run("""
-                UPDATE entry SET source_inode = ?, source_ctime_ns = ?, mode = ?
+                UPDATE entry SET source_inode = ?, source_ctime_ns = ?, mode = ?,
+                  created_ns = ifnull(?, created_ns), finder_flags = ifnull(?, finder_flags)
                 WHERE source_id = ? AND parent = ? AND name = ? AND area = 0 AND end_run IS NULL
-                """, [Int64(bitPattern: inode), statusChanged, Int64(mode), source, parent, name])
+                """, [
+                    Int64(bitPattern: inode), statusChanged, Int64(mode), created, flags.map { Int64($0.rawValue) }, source, parent, name,
+                ])
             guard changed == 1 else { throw CatalogError.nothingInCurrent(path) }
         }
     }
@@ -208,14 +211,15 @@ public actor Catalog {
         try database.run("""
             INSERT INTO entry (
               source_id, parent, name, kind, size, mtime_ns, mode, sha256, link_target,
-              source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, attributes_sha256, end_run, area, area_run
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, attributes_sha256, end_run, area, area_run,
+              created_ns, finder_flags
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, [
                 source, parent, name, Int64(version.kind.rawValue), version.size, version.modifiedNanoseconds,
                 Int64(version.mode), version.sha256, version.linkTarget, Int64(bitPattern: version.sourceInode),
                 version.sourceStatusChangedNanoseconds, version.destination?.size,
                 version.destination?.modifiedNanoseconds, run, version.attributesSHA256, endRun, location.area,
-                location.run,
+                location.run, version.createdNanoseconds, version.finderFlags.map { Int64($0.rawValue) },
             ])
         // A retry that succeeded settles the earlier omission.
         try database.run(

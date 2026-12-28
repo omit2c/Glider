@@ -4,6 +4,15 @@ public enum FileKind: Int, Sendable, Codable {
     case link = 2
 }
 
+/// What Finder shows as "Locked", and whether it shows an item at all.
+public struct FinderFlags: OptionSet, Hashable, Sendable, Codable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+
+    public static let hidden = FinderFlags(rawValue: 1)
+    public static let locked = FinderFlags(rawValue: 2)
+}
+
 /// What `lstat` says about one item, without opening it.
 public struct FileFacts: Hashable, Sendable {
     public var kind: FileKind
@@ -14,10 +23,13 @@ public struct FileFacts: Hashable, Sendable {
     public var mode: UInt16
     /// The contents exist only in iCloud.
     public var isOffloaded: Bool
+    /// Empty if the volume does not tell.
+    public var createdNanoseconds: Int64?
+    public var finderFlags: FinderFlags
 
     public init(
         kind: FileKind, size: Int64, modifiedNanoseconds: Int64, statusChangedNanoseconds: Int64,
-        inode: UInt64, mode: UInt16, isOffloaded: Bool
+        inode: UInt64, mode: UInt16, isOffloaded: Bool, createdNanoseconds: Int64? = nil, finderFlags: FinderFlags = []
     ) {
         self.kind = kind
         self.size = size
@@ -26,6 +38,8 @@ public struct FileFacts: Hashable, Sendable {
         self.inode = inode
         self.mode = mode
         self.isOffloaded = isOffloaded
+        self.createdNanoseconds = createdNanoseconds
+        self.finderFlags = finderFlags
     }
 }
 

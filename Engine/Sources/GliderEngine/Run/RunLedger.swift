@@ -147,8 +147,7 @@ actor RunLedger {
     /// file for a touched one.
     func noteRelease(of item: RunReport.Item, _ facts: FileFacts) {
         guard let path = item.path, let source = sourceIDs[item.source] else { return }
-        released.append((source, .sourceTouched(
-            path, inode: facts.inode, statusChangedNanoseconds: facts.statusChangedNanoseconds, mode: facts.mode)))
+        released.append((source, .sourceTouched(path, facts)))
     }
 
     func note(_ losses: Set<MetadataLoss>, of item: RunReport.Item) {

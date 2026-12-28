@@ -418,10 +418,10 @@ private struct ReportSection: View {
             PathGroup("Still in the backup, but not part of it any more", report.outOfScope.map { ($0.fullPath, "") })
             PathGroup("Not found, but not deleted for certain", report.unconfirmed.map { ($0.fullPath, "") })
             if !report.metadataLosses.isEmpty || report.losesPermissions {
-                DisclosureGroup("What the destination does not store") {
+                DisclosureGroup("What the copies do not have") {
                     if report.losesPermissions { Text("Permissions. Glider remembers them and restores them.") }
                     ForEach(report.metadataLosses.sorted { $0.value.count > $1.value.count }, id: \.key) { loss, affected in
-                        LabeledContent(Texts.loss(loss), value: Texts.files(affected.count))
+                        LabeledContent(Texts.loss(loss), value: String(localized: "\(affected.count) items"))
                     }
                 }
             }

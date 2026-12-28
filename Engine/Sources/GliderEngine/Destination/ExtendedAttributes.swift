@@ -1,6 +1,18 @@
 import CryptoKit
 import Foundation
 
+enum AccessControlList {
+    /// Servers have lists of their own and answer for every file, so only local volumes count.
+    static func exists(on descriptor: Int32) -> Bool {
+        var volume = statfs()
+        guard fstatfs(descriptor, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0,
+              let list = acl_get_fd_np(descriptor, ACL_TYPE_EXTENDED) else { return false }
+        defer { acl_free(UnsafeMutableRawPointer(list)) }
+        var entry: acl_entry_t?
+        return acl_get_entry(list, ACL_FIRST_ENTRY.rawValue, &entry) == 0
+    }
+}
+
 /// The extended attributes of an open file.
 struct ExtendedAttributes {
     let descriptor: Int32

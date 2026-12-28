@@ -186,6 +186,7 @@ struct CopyPhase: Sendable {
     /// Makes room for folders. Whatever is inside them has to wait for this.
     private func clear(_ folders: [Work]) async throws {
         guard !folders.isEmpty else { return }
+        for folder in folders { try await noteLosses(ofFolder: folder.item, in: folder.source) }
         let steps = folders.map { Step(folder: $0.item, of: $0.source.scan.name, strategy) }
         await ledger.add(Self.levels(steps).map(\.steps))
         try await ledger.commitAll()
@@ -204,6 +205,7 @@ struct CopyPhase: Sendable {
             } else {
                 // Right away, because the files that go into it are published in any order.
                 try await smallFiles.run(stallLimit: stallLimit) { _ in try store.createFolder(work.path) }
+                try await noteLosses(ofFolder: work.item, in: work.source)
                 tuner.small.finishedFile()
                 await ledger.add([[Step(folder: work.item, of: work.source.scan.name, strategy)]])
             }
@@ -213,6 +215,13 @@ struct CopyPhase: Sendable {
             await ledger.omit([.init(item: work.reportItem, reason: reason)])
         }
         try await ledger.commitIfDue()
+    }
+
+    /// The catalog has everything about a folder except for its attributes and its access control list.
+    private func noteLosses(ofFolder item: ChangePlan.Item, in source: Source) async throws {
+        let path = source.scan.name.appending(item.path)
+        let losses = try await smallFiles.run(stallLimit: stallLimit) { _ in SourceFile.lossesOfFolder(path, in: source.scan) }
+        await ledger.note(losses, of: .init(source: source.scan.name, path: item.path))
     }
 
     // MARK: Single files
@@ -557,6 +566,7 @@ struct CopyPhase: Sendable {
             }
         }
         files += list.folderUpdates.map { $0.folderUpdate(in: source) }
+        for item in list.clearingFolders + list.newFolders { try await noteLosses(ofFolder: item, in: package.source) }
         let folders = (list.clearingFolders + list.newFolders).map { Step(folder: $0, of: source, strategy) }
         let sequence = Self.levels(folders).map(\.steps) + [files] + removals(of: list.deletions, source)
         if let share {
@@ -645,12 +655,6 @@ extension ChangePlan.Item {
             return Step(.sourceTouched(path, facts), at: path, of: source)
         }
         return Step(.replaced(.init(path: path, facts: facts), previous: .removed), at: path, of: source)
-    }
-}
-
-extension Catalog.Change {
-    fileprivate static func sourceTouched(_ path: RelativePath, _ facts: FileFacts) -> Self {
-        .sourceTouched(path, inode: facts.inode, statusChangedNanoseconds: facts.statusChangedNanoseconds, mode: facts.mode)
     }
 }
 

@@ -38,10 +38,10 @@ extension Catalog {
             ) FROM removal JOIN entry ON id = entry_id
             """) { row in
                 let entry = try Entry(row)
-                guard let location = Location(area: row.int(19), run: row.optionalInt(20)) else {
+                guard let location = Location(area: row.int(Entry.columnCount), run: row.optionalInt(Entry.columnCount + 1)) else {
                     throw CatalogError.damaged("removal \(entry.id)")
                 }
-                return Removal(entry: entry, location: location, isPlaceTaken: row.int(21) != 0)
+                return Removal(entry: entry, location: location, isPlaceTaken: row.int(Entry.columnCount + 2) != 0)
             }
     }
 

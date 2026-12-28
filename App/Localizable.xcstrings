@@ -213,6 +213,28 @@
         }
       }
     },
+    "%lld items" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld items exist already" : {
       "localizations" : {
         "en" : {
@@ -422,6 +444,7 @@
     "About %@ left" : {},
     "Accept" : {},
     "Accepted Omissions" : {},
+    "Access control list. Glider does not restore it." : {},
     "Add" : {},
     "Add Folder" : {},
     "Add Time" : {},
@@ -525,6 +548,7 @@
     "Copied" : {},
     "Copying" : {},
     "Create" : {},
+    "Creation date. Glider remembers it and restores it." : {},
     "Current" : {},
     "Damaged or missing" : {},
     "Days" : {},
@@ -653,7 +677,7 @@
     "Many files changed or are gone. Glider needs your decision before it changes the backup." : {},
     "Mirror" : {},
     "Missing copies that were made again" : {},
-    "Modification date" : {},
+    "Modification date. Glider remembers it and restores it." : {},
     "Modified" : {},
     "Modified %@" : {},
     "My Files" : {},
@@ -943,7 +967,7 @@
     },
     "Waiting for the destination" : {},
     "Waiting for your decision" : {},
-    "What the destination does not store" : {},
+    "What the copies do not have" : {},
     "When Glider is opened" : {},
     "When the destination is connected" : {},
     "Where is the backup?" : {},

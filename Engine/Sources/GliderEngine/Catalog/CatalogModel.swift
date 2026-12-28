@@ -76,6 +76,10 @@ extension Catalog {
         public var sourceInode: UInt64
         public var sourceStatusChangedNanoseconds: Int64
         public var destination: Destination?
+        /// Empty if the volume had none, or if an older Glider has backed this up.
+        public var createdNanoseconds: Int64?
+        /// Only here and never on the copy, because Glider could not move a locked one. Empty if unknown.
+        public var finderFlags: FinderFlags?
 
         public init(
             path: RelativePath, facts: FileFacts, sha256: [UInt8]? = nil, linkTarget: [UInt8]? = nil,
@@ -92,6 +96,8 @@ extension Catalog {
             sourceInode = facts.inode
             sourceStatusChangedNanoseconds = facts.statusChangedNanoseconds
             self.destination = destination
+            createdNanoseconds = facts.createdNanoseconds
+            finderFlags = facts.finderFlags
         }
     }
 
@@ -130,9 +136,11 @@ extension Catalog {
         case deleted(RelativePath, to: Location)
         /// The copy of an ended entry went somewhere else.
         case moved(Entry.ID, to: Location)
-        /// Inode, status change time or permissions are new, the contents are not. This makes no new
-        /// version, so earlier states show the new permissions, too.
-        case sourceTouched(RelativePath, inode: UInt64, statusChangedNanoseconds: Int64, mode: UInt16)
+        /// Inode, status change time, permissions, creation date or Finder flags are new, the contents are not.
+        /// This makes no new version, so earlier states show the new permissions, too.
+        case sourceTouched(
+            RelativePath, inode: UInt64, statusChangedNanoseconds: Int64, mode: UInt16, createdNanoseconds: Int64? = nil,
+            finderFlags: FinderFlags? = nil)
     }
 
     /// An item a run could not back up.
@@ -185,8 +193,10 @@ extension Catalog.Entry {
     static let columns = """
         id, source_id, parent, name, kind, size, mtime_ns, mode, sha256, link_target, \
         source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, end_run, area, area_run, \
-        attributes_sha256
+        attributes_sha256, created_ns, finder_flags
         """
+    /// Further columns of a query come after these.
+    static let columnCount: Int32 = 21
 
     init(_ row: SQLiteRow) throws {
         guard let kind = FileKind(rawValue: Int(row.int(4))),
@@ -205,9 +215,19 @@ extension Catalog.Entry {
         if let size = row.optionalInt(12), let modified = row.optionalInt(13) {
             version.destination = .init(size: size, modifiedNanoseconds: modified)
         }
+        version.createdNanoseconds = row.optionalInt(19)
+        version.finderFlags = row.optionalInt(20).map { FinderFlags(rawValue: Int($0)) }
         self.init(
             id: row.int(0), sourceID: row.int(1), version: version, firstRun: row.int(14),
             endRun: row.optionalInt(15), location: location)
+    }
+}
+
+extension Catalog.Change {
+    static func sourceTouched(_ path: RelativePath, _ facts: FileFacts) -> Self {
+        .sourceTouched(
+            path, inode: facts.inode, statusChangedNanoseconds: facts.statusChangedNanoseconds, mode: facts.mode,
+            createdNanoseconds: facts.createdNanoseconds, finderFlags: facts.finderFlags)
     }
 }
 

@@ -85,6 +85,44 @@ import Testing
         #expect(getxattr(folder.appending(path: "tool").path, "org.glider.test", &value, 10, 0, 0) == 5)
     }
 
+    /// They come from the catalog, so it does not matter what the destination made of them.
+    @Test func creationDatesAndFinderFlagsComeBack() async throws {
+        let backup = try BackupFixture(.versioned)
+        let created = Date(timeIntervalSince1970: 1_600_000_000), modified = Date(timeIntervalSince1970: 1_500_000_000)
+        for name in ["plain", "locked", "hidden", "folder/inside", "Text.rtfd/TXT.rtf"] { try backup.write(name, to: name) }
+        symlink("/nowhere", backup.source.appending(path: "link").path)
+        let flags = ["locked": UInt32(UF_IMMUTABLE), "hidden": UInt32(UF_HIDDEN), "folder": UInt32(UF_IMMUTABLE), "Text.rtfd/TXT.rtf": UInt32(UF_IMMUTABLE)]
+        func unlock(_ folder: URL) { for name in flags.keys { chflags(folder.appending(path: name).path, 0) } }
+        let source = try OpenFolder(descriptor: open(backup.source.path, O_RDONLY))
+        // The folder last, because its contents change its date.
+        for name in ["plain", "locked", "hidden", "folder/inside", "Text.rtfd/TXT.rtf", "link", "Text.rtfd", "folder"] {
+            #expect(source.setAttributes(
+                of: path(name), modifiedNanoseconds: 1_500_000_000_000_000_000, createdNanoseconds: 1_600_000_000_000_000_000, mode: nil))
+            if let flags = flags[name] { #expect(chflags(backup.source.appending(path: name).path, flags) == 0) }
+        }
+        let report = await backup.run()
+        #expect(report.status == .complete && report.metadataLosses.isEmpty, "\(report)")
+        let restored = new(backup).appending(path: "S")
+        defer {
+            unlock(backup.source)
+            unlock(restored)
+        }
+        let copy = copy(backup, "locked")
+        var info = stat()
+        #expect(lstat(copy.path, &info) == 0 && info.st_birthtimespec.tv_sec == 1_600_000_000 && info.st_flags & UInt32(UF_IMMUTABLE) == 0)
+        for name in ["plain", "locked"] {
+            try files.setAttributes([.creationDate: Date.now], ofItemAtPath: self.copy(backup, name).path)
+        }
+
+        requireSuccess(try await restore(backup, .state(#require(report.run)), to: .folder(new(backup))))
+        for name in ["plain", "locked", "hidden", "folder", "folder/inside", "Text.rtfd", "Text.rtfd/TXT.rtf", "link"] {
+            #expect(lstat(restored.appending(path: name).path, &info) == 0, "\(name)")
+            #expect(info.st_birthtimespec.tv_sec == Int(created.timeIntervalSince1970), "\(name)")
+            #expect(info.st_mtimespec.tv_sec == Int(modified.timeIntervalSince1970), "\(name)")
+            #expect(info.st_flags & UInt32(UF_IMMUTABLE | UF_HIDDEN) == flags[name] ?? 0, "\(name)")
+        }
+    }
+
     @Test func aDeletedFolderIsRestoredAsItWasBefore() async throws {
         for strategy in Strategy.allCases {
             let backup = try BackupFixture(strategy)

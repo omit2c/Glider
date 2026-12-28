@@ -205,15 +205,38 @@ final class OpenFolder: Sendable {
         guard send(.close, path, { Darwin.close(file) }) == 0 else { throw error(errno, place) }
     }
 
-    /// Sets the time, and the permissions if there are any, with a single request. Works on a link
+    /// Sets the dates, and the permissions if there are any, with a single request. Works on a link
     /// itself. Returns false if the volume refuses, but success proves nothing.
-    func setAttributes(of path: RelativePath, modifiedNanoseconds: Int64, mode: mode_t?) -> Bool {
-        var (seconds, rest) = modifiedNanoseconds.quotientAndRemainder(dividingBy: 1_000_000_000)
-        if rest < 0 { (seconds, rest) = (seconds - 1, rest + 1_000_000_000) }   // before 1970
+    func setAttributes(of path: RelativePath, modifiedNanoseconds: Int64, createdNanoseconds: Int64?, mode: mode_t?) -> Bool {
+        if set(path, modifiedNanoseconds, createdNanoseconds, mode) { return true }
+        // The other values matter more than the creation date, which some volumes do not have.
+        return createdNanoseconds != nil && set(path, modifiedNanoseconds, nil, mode)
+    }
+
+    /// Hides or locks an item in Finder. Nothing can be moved or changed once it is locked.
+    func setFinderFlags(of path: RelativePath, _ flags: FinderFlags) -> Bool {
+        var request = attrlist()
+        request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        request.commonattr = attrgroup_t(ATTR_CMN_FLAGS)
+        var value = flags.system
+        return setattrlistat(descriptor, cString(path), &request, &value, 4, UInt32(FSOPT_NOFOLLOW_ANY)) == 0
+    }
+
+    private func set(_ path: RelativePath, _ modified: Int64, _ created: Int64?, _ mode: mode_t?) -> Bool {
+        func bytes(_ nanoseconds: Int64) -> [UInt8] {
+            var (seconds, rest) = nanoseconds.quotientAndRemainder(dividingBy: 1_000_000_000)
+            if rest < 0 { (seconds, rest) = (seconds - 1, rest + 1_000_000_000) }   // before 1970
+            return withUnsafeBytes(of: timespec(tv_sec: Int(seconds), tv_nsec: Int(rest)), Array.init)
+        }
         var request = attrlist()
         request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         request.commonattr = attrgroup_t(ATTR_CMN_MODTIME)
-        var values = withUnsafeBytes(of: timespec(tv_sec: Int(seconds), tv_nsec: Int(rest)), Array.init)
+        // In the order of the constants.
+        var values = bytes(modified)
+        if let created {
+            request.commonattr |= attrgroup_t(ATTR_CMN_CRTIME)
+            values = bytes(created) + values
+        }
         if let mode {
             request.commonattr |= attrgroup_t(ATTR_CMN_ACCESSMASK)
             values += withUnsafeBytes(of: UInt32(mode), Array.init)

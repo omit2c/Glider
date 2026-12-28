@@ -604,6 +604,39 @@ import Testing
         #expect(await run().planned.unchanged.files == names.count)
     }
 
+    @Test func whatTheBackupDoesNotKeepIsReported() async throws {
+        for name in ["file", "folder/inside", "Text.rtfd/TXT.rtf"] { try place.write("text", to: name) }
+        symlink("/nowhere", place.source.appending(path: "link").path)
+        #expect(setxattr(place.source.appending(path: "folder").path, "org.glider.test", "v", 1, 0, 0) == 0)
+        #expect(setxattr(place.source.appending(path: "link").path, "org.glider.test", "v", 1, 0, XATTR_NOFOLLOW) == 0)
+        // What macOS puts on the folders of every new user.
+        let list = try #require(acl_from_text("!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:deny:delete\n"))
+        defer { acl_free(UnsafeMutableRawPointer(list)) }
+        for name in ["file", "folder", "Text.rtfd"] {
+            #expect(acl_set_file(place.source.appending(path: name).path, ACL_TYPE_EXTENDED, list) == 0)
+        }
+        let report = await run()
+        #expect(report.status == .complete)
+        #expect(Set(report.metadataLosses.keys) == [.accessControlList, .extendedAttribute("org.glider.test")])
+        func paths(_ loss: MetadataLoss) -> Set<String> { Set(report.metadataLosses[loss]?.examples.map { "\($0.fullPath)" } ?? []) }
+        #expect(paths(.accessControlList) == ["S/file", "S/folder", "S/Text.rtfd"])
+        #expect(paths(.extendedAttribute("org.glider.test")) == ["S/folder", "S/link"])
+        #expect(await run().metadataLosses.isEmpty)
+    }
+
+    /// Like new permissions, so earlier states show it, too.
+    @Test func aNewCreationDateMakesNoNewVersion() async throws {
+        try place.write("text", to: "file")
+        _ = await run()
+        let url = place.source.appending(path: "file")
+        try FileManager.default.setAttributes([.creationDate: Date(timeIntervalSince1970: 1_000_000_000)], ofItemAtPath: url.path)
+        #expect(chflags(url.path, UInt32(UF_HIDDEN)) == 0)
+        let report = await run()
+        #expect(report.catalogUpdates == 1 && report.copied.files == 0)
+        let entry = try #require(try await entries().first { $0.path == path("file") })
+        #expect(entry.version.createdNanoseconds == 1_000_000_000_000_000_000 && entry.version.finderFlags == .hidden)
+    }
+
     /// No local volume refuses these names, so only the step from the error to the report is checked here.
     @Test func namesTheDestinationCannotKeepAreOmissions() {
         let place = DestinationPlace.current(path("S/CON"))

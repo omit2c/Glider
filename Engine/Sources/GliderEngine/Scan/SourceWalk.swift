@@ -151,12 +151,25 @@ struct SourceWalk {
     }
 }
 
+extension FinderFlags {
+    init(system flags: UInt32) {
+        self = []
+        if flags & UInt32(UF_HIDDEN) != 0 { insert(.hidden) }
+        if flags & UInt32(UF_IMMUTABLE) != 0 { insert(.locked) }
+    }
+
+    var system: UInt32 { (contains(.hidden) ? UInt32(UF_HIDDEN) : 0) | (contains(.locked) ? UInt32(UF_IMMUTABLE) : 0) }
+}
+
 extension FileFacts {
     init(_ info: stat, kind: FileKind) {
         self.init(
             kind: kind, size: info.st_size, modifiedNanoseconds: Self.nanoseconds(info.st_mtimespec),
             statusChangedNanoseconds: Self.nanoseconds(info.st_ctimespec), inode: info.st_ino, mode: info.st_mode,
-            isOffloaded: info.st_flags & Self.offloadedFlags != 0
+            isOffloaded: info.st_flags & Self.offloadedFlags != 0,
+            // Volumes without creation dates report one of these.
+            createdNanoseconds: [0, -1].contains(info.st_birthtimespec.tv_sec) ? nil : Self.nanoseconds(info.st_birthtimespec),
+            finderFlags: FinderFlags(system: info.st_flags)
         )
     }
 

@@ -91,6 +91,24 @@ public final class SourceFile: Sendable {
     func attribute(_ name: String) -> [UInt8]? { attributes.value(of: name) }
     func attributesChecksum() -> [UInt8]? { attributes.checksum() }
 
+    var hasAccessControlList: Bool { AccessControlList.exists(on: descriptor) }
+
+    /// What a backup does not keep of a link or folder.
+    private static func losses(_ descriptor: Int32) -> Set<MetadataLoss> {
+        var losses = Set((ExtendedAttributes(descriptor: descriptor).names ?? []).map(MetadataLoss.extendedAttribute))
+        if AccessControlList.exists(on: descriptor) { losses.insert(.accessControlList) }
+        return losses
+    }
+
+    /// Says nothing about a folder that cannot be opened. Its contents will be reported.
+    static func lossesOfFolder(_ path: RelativePath, in source: ScanSource) -> Set<MetadataLoss> {
+        guard let folder = try? SourceFolder(source, for: path) else { return [] }
+        let descriptor = openat(folder.descriptor, folder.relative, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard descriptor >= 0 else { return [] }
+        defer { close(descriptor) }
+        return losses(descriptor)
+    }
+
     /// What the source says about a file or folder, without opening it.
     static func facts(of path: RelativePath, in source: ScanSource, kind: FileKind = .file) throws -> FileFacts {
         let folder = try SourceFolder(source, for: path)
@@ -109,7 +127,7 @@ public final class SourceFile: Sendable {
     }
 
     /// Reads where a link points without following it.
-    static func link(_ path: RelativePath, in source: ScanSource) throws -> (target: [UInt8], facts: FileFacts) {
+    static func link(_ path: RelativePath, in source: ScanSource) throws -> (target: [UInt8], facts: FileFacts, losses: Set<MetadataLoss>) {
         let folder = try SourceFolder(source, for: path)
         let descriptor = openat(folder.descriptor, folder.relative, O_RDONLY | O_SYMLINK | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else { throw SourceError(errno, path) }
@@ -119,7 +137,7 @@ public final class SourceFile: Sendable {
         var target = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         let count = freadlink(descriptor, &target, target.count)
         guard count >= 0 else { throw SourceError(errno, path) }
-        return (target.prefix(count).map(UInt8.init(bitPattern:)), FileFacts(info, kind: .link))
+        return (target.prefix(count).map(UInt8.init(bitPattern:)), FileFacts(info, kind: .link), losses(descriptor))
     }
 }
 

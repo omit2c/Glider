@@ -77,6 +77,11 @@ extension Catalog {
         CREATE TABLE export (
           uuid TEXT PRIMARY KEY
         ) STRICT, WITHOUT ROWID;
+        """,
+        // Both are empty for versions that were backed up before.
         """
+        ALTER TABLE entry ADD COLUMN created_ns INTEGER;
+        ALTER TABLE entry ADD COLUMN finder_flags INTEGER;
+        """,
     ]
 }
