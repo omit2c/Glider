@@ -10,6 +10,7 @@ struct SettingsView: View {
             Tab("Profiles", systemImage: "line.3.horizontal.decrease.circle") { ProfileSettings() }
         }
         .frame(width: 640, height: 460)
+        .glassButtons()
     }
 }
 
@@ -60,17 +61,15 @@ private struct ProfileSettings: View {
                 List(app.profiles, selection: $selection) { Text($0.name) }
                 Divider()
                 HStack {
-                    Button("Add", systemImage: "plus") {
+                    GlassIcon("Add", symbol: "plus") {
                         let new = RuleProfile(name: String(localized: "New Profile"), rules: [])
                         app.save(app.profiles + [new])
                         selection = new.id
                     }
-                    Button("Remove", systemImage: "minus") { app.save(app.profiles.filter { $0.id != selection }) }
+                    GlassIcon("Remove", symbol: "minus") { app.save(app.profiles.filter { $0.id != selection }) }
                         .disabled(selection.map(Self.isBuiltIn) ?? true)
                     Spacer()
                 }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
                 .padding(8)
             }
             .frame(minWidth: 170, idealWidth: 180, maxWidth: 240)

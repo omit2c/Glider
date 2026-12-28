@@ -17,8 +17,8 @@ struct PresetView: View {
             case .automation: AutomationTab(model: model)
             }
         }
+        .glassButtons()
         .navigationTitle(model.preset.name)
-        .navigationSubtitle(Texts.summary(of: model))
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("View", selection: $navigation.tab) {
@@ -27,11 +27,18 @@ struct PresetView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
-            ToolbarItemGroup(placement: .primaryAction) {
+            .staysVisible()
+            ToolbarItem(placement: .primaryAction) {
                 Button("Edit", systemImage: "slider.horizontal.3") { navigation.sheet = .edit(model) }
                     .help("Edit Preset").disabled(model.isBusy)
+            }
+            .leavesFirst()
+            ToolbarItem(placement: .primaryAction) {
                 Button("Preview", systemImage: "eye") { navigation.preview(model, in: app) }
                     .help("Show what a backup would do").disabled(model.isBusy || model.preset.sources.isEmpty)
+            }
+            .leavesFirst()
+            ToolbarItem(placement: .primaryAction) {
                 if model.isBusy {
                     Button("Stop", systemImage: "stop.fill") { app.stop(model) }
                         .help("Stop").disabled(model.job?.isStopping == true)
@@ -53,11 +60,15 @@ struct OverviewTab: View {
 
     var body: some View {
         Form {
-            Section { StatusSection(model: model) }
-            if let job = model.job { Section { JobView(job: job) { app.stop(model) } } }
+            // First how the backup is doing, then what is wrong with it, and only then how it is set up.
+            Section {
+                if let job = model.job { JobView(job: job) { app.stop(model) } } else { StatusHeader(model: model) }
+                if !model.isBusy, model.preset.automation?.hasTrigger == true { NextBackup(model: model) }
+            }
             FailureSection(model: model)
             if !model.isBusy { HoldsSection(model: model) }
             OmissionsSection(items: model.openOmissions, model: model)
+            Section { SetupSection(model: model) }
             if !model.suggestions.isEmpty {
                 Section("Recommended Exclusions") { SuggestionList(model: model) }
             }
@@ -69,7 +80,47 @@ struct OverviewTab: View {
     }
 }
 
-private struct StatusSection: View {
+/// Answers the question people open Glider for: is my backup fine?
+private struct StatusHeader: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Navigation.self) private var navigation
+    let model: PresetModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            StatusIcon(status: model.status).font(.system(size: 28)).frame(width: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Texts.summary(of: model)).font(.title3.weight(.semibold))
+                if let detail { Text(detail).foregroundStyle(.secondary) }
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 12)
+            if model.isQueued {
+                Button("Stop") { app.stop(model) }.controlSize(.large)
+            } else {
+                Button(model.hasBackup ? "Back Up Now" : "Back Up…") { navigation.backUp(model, in: app) }
+                    // Something else on this page comes first if Glider needs an answer.
+                    .prominent(model.holds.isEmpty && model.status != .failed)
+                    .controlSize(.large)
+                    .disabled(model.preset.sources.isEmpty)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var detail: String? {
+        switch model.status {
+        case .working, .queued, .complete: nil
+        case .neverRun: model.hasBackup ? nil : String(localized: "Glider shows a preview before it copies anything.")
+        case .needsAttention, .failed, .stopped:
+            model.lastComplete.map { String(localized: "Last complete backup: \(Texts.recent($0.startedAt, inSentence: true))") }
+                ?? String(localized: "There is no complete backup yet.")
+        }
+    }
+}
+
+private struct SetupSection: View {
+    @Environment(AppModel.self) private var app
     let model: PresetModel
 
     var body: some View {
@@ -77,15 +128,16 @@ private struct StatusSection: View {
         LabeledContent("To") {
             HStack(spacing: 6) {
                 Text(destination).multilineTextAlignment(.trailing)
-                Button("Show in Finder", systemImage: "arrow.right.circle") { NSWorkspace.shared.open(folder) }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Show in Finder")
+                GlassIcon("Show in Finder", symbol: "arrow.right") { show() }.help("Show in Finder")
             }
         }
         LabeledContent("Strategy", value: Texts.strategy(model.preset.strategy))
-        LabeledContent("Last complete backup") {
-            Text(model.lastComplete.map { Texts.recent($0.startedAt) } ?? String(localized: "None yet"))
-        }
-        if model.preset.automation?.hasTrigger == true { NextBackup(model: model) }
+    }
+
+    /// Before the first backup, its folder does not exist yet.
+    private func show() {
+        let destination = URL(filePath: model.preset.destination.lastKnownPath)
+        if !NSWorkspace.shared.open(folder), !NSWorkspace.shared.open(destination) { app.problem = DestinationError.missingDestination }
     }
 
     private var sources: String { model.preset.sources.map(\.folderName).formatted(.list(type: .and)) }
@@ -125,10 +177,15 @@ struct JobView: View {
             } else {
                 ProgressView().progressViewStyle(.linear)
             }
-            if !details.isEmpty { Text(details.joined(separator: " · ")).monospacedDigit().foregroundStyle(.secondary) }
-            if let remaining = job.estimate.remaining, job.bottleneck == nil {
-                Text("About \(Texts.duration(remaining)) left").foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                if !details.isEmpty { Text(details.joined(separator: " · ")) }
+                Spacer()
+                if let remaining = job.estimate.remaining, job.bottleneck == nil {
+                    Text("About \(Texts.duration(remaining)) left").layoutPriority(1)
+                }
             }
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
             if progress.phase == .waitingForDestination {
                 Text("Glider keeps looking for the destination and goes on by itself.").foregroundStyle(.secondary)
             }
@@ -173,7 +230,7 @@ private struct FailureSection: View {
     var body: some View {
         if !model.isBusy, let text = model.failure.map(Texts.error) ?? (model.status == .failed ? model.attempt?.message : nil) {
             Section {
-                Label(text, systemImage: "xmark.octagon.fill").symbolRenderingMode(.multicolor).textSelection(.enabled)
+                Notice(verbatim: text, .failure).textSelection(.enabled)
                 action
             }
         }
@@ -182,7 +239,7 @@ private struct FailureSection: View {
     @ViewBuilder private var action: some View {
         switch model.failure {
         case RunFailure.missingCatalog?, RunFailure.outdatedCatalog?:
-            Button("Read From Destination") { app.startImport(for: model) }
+            Button("Read From Destination") { app.startImport(for: model) }.prominent()
         case DestinationError.heldByAnotherMac(let record)?:
             Button("Take Over…") { isTakingOver = true }
                 .confirmationDialog("Use this backup on this Mac?", isPresented: $isTakingOver) {
@@ -216,10 +273,12 @@ private struct HoldsSection: View {
         if !model.holds.isEmpty {
             Section("Waiting for Your Decision") {
                 ForEach(model.holds) { hold in
-                    HStack {
+                    HStack(alignment: .top) {
+                        ItemIcon(symbol: "hand.raised.fill", color: .orange)
                         HoldText(hold: hold)
                         Spacer()
                         Button("Review…") { navigation.preview(model, in: app, approving: hold.needsSecondLook ? hold : nil) }
+                            .prominent(hold == model.holds.first)
                     }
                 }
             }
@@ -237,7 +296,7 @@ struct HoldText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(hold.source.description).bold()
+            Text(hold.source.description).font(.headline)
             switch hold.reason {
             case .manyChanges(let extent):
                 Text("\(extent.affected) of \(extent.previous.count) items would be replaced or removed in the backup. That is unusually many, so nothing was touched.")
@@ -263,10 +322,10 @@ struct OmissionsSection: View {
                     ForEach(items.prefix(Self.maximum)) { item in
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(item.path.description).lineLimit(1).truncationMode(.middle).help(item.path.description)
-                                Text(Texts.omission(item.code)).font(.caption).foregroundStyle(.secondary)
+                                PathText(path: item.path)
+                                Text(Texts.omission(item.code)).font(.subheadline).foregroundStyle(.secondary)
                                 if item.hasOlderVersion {
-                                    Text("The backup has an older version").font(.caption).foregroundStyle(.secondary)
+                                    Text("The backup has an older version").font(.subheadline).foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
@@ -278,8 +337,7 @@ struct OmissionsSection: View {
                     }
                     if items.count > Self.maximum { Text("And \(items.count - Self.maximum) more").foregroundStyle(.secondary) }
                 } label: {
-                    Label("\(items.count) files are missing in the last backup", systemImage: "exclamationmark.triangle.fill")
-                        .symbolRenderingMode(.multicolor)
+                    Notice("\(items.count) files are missing in the last backup", .warning)
                 }
             }
         }
@@ -294,9 +352,9 @@ struct SuggestionList: View {
         ForEach(model.suggestions, id: \.path) { suggestion in
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(suggestion.path.description).lineLimit(1).truncationMode(.middle).help(suggestion.path.description)
+                    PathText(path: suggestion.path)
                     Text("\(Texts.files(suggestion.fileCount)), \(Texts.bytes(suggestion.byteCount)). \(Texts.suggestion(suggestion.reasons)).")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Ignore") { app.ignore(suggestion, in: model) }.help("Keep backing up this folder")
@@ -324,11 +382,11 @@ private struct ReportSection: View {
             }
             ForEach(report.deletionBlocks.sorted { $0.key < $1.key }, id: \.key) { source, block in
                 if block == .sourceMissing || block == .incompleteScan {
-                    Label("\(source.description): \(Texts.block(block))", systemImage: "exclamationmark.triangle")
+                    Notice("\(source.description): \(Texts.block(block))", .warning)
                 }
             }
             if let failure = report.catalogExportFailure {
-                Label("Other Macs cannot see this backup yet. The next one tries again. \(Texts.error(failure))", systemImage: "info.circle")
+                Notice("Other Macs cannot see this backup yet. The next one tries again. \(Texts.error(failure))", .info)
             }
             PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value)) })
             PathGroup("Missing copies that were made again", report.missingCopies.map { ($0.fullPath, "") })
@@ -362,8 +420,8 @@ struct PathGroup: View {
             DisclosureGroup {
                 ForEach(rows.prefix(Self.maximum), id: \.path) { row in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(row.path.description).lineLimit(1).truncationMode(.middle).help(row.path.description)
-                        if !row.note.isEmpty { Text(row.note).font(.caption).foregroundStyle(.secondary) }
+                        PathText(path: row.path)
+                        if !row.note.isEmpty { Text(row.note).font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
                 if rows.count > Self.maximum { Text("And \(rows.count - Self.maximum) more").foregroundStyle(.secondary) }
@@ -381,12 +439,26 @@ private struct HistorySection: View {
         Section("History") {
             ForEach(runs.prefix(30)) { run in
                 LabeledContent {
-                    Text(text(run.status))
+                    HStack(spacing: 6) {
+                        Text(text(run.status))
+                        icon(run.status)
+                    }
                 } label: {
                     Text(Texts.recent(run.startedAt))
                 }
             }
         }
+    }
+
+    /// Lets a failure stand out in a long list.
+    private func icon(_ status: Catalog.Run.Status) -> some View {
+        let (symbol, color): (String, Color) = switch status {
+        case .complete: ("checkmark.circle.fill", .green)
+        case .omissions: ("exclamationmark.triangle.fill", .orange)
+        case .failed: ("xmark.octagon.fill", .red)
+        case .running, .canceled: ("stop.circle", .secondary)
+        }
+        return ItemIcon(symbol: symbol, color: color)
     }
 
     private func text(_ status: Catalog.Run.Status) -> LocalizedStringKey {

@@ -83,7 +83,11 @@ private struct BrowserView: View {
                     HStack(spacing: 4) {
                         ForEach(Array(browser.trail.enumerated()), id: \.offset) { index, step in
                             if index > 0 { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true) }
-                            Button(step.name) { Task { await browser.open(step.place) } }.buttonStyle(.plain)
+                            let isLast = index == browser.trail.count - 1
+                            Button(step.name) { Task { await browser.open(step.place) } }
+                                .buttonStyle(.plain)
+                                .fontWeight(isLast ? .semibold : .regular)
+                                .foregroundStyle(isLast ? .primary : .secondary)
                         }
                     }
                 }
@@ -92,9 +96,7 @@ private struct BrowserView: View {
                 Spacer()
             }
             if !browser.missing.isEmpty, browser.results == nil {
-                Button("\(browser.missing.count) files missing", systemImage: "exclamationmark.triangle.fill") { showsMissing = true }
-                    .symbolRenderingMode(.multicolor)
-                    .buttonStyle(.borderless)
+                Button { showsMissing = true } label: { Notice("\(browser.missing.count) files missing", .warning) }
                     .popover(isPresented: $showsMissing) { MissingFiles(items: browser.missing) }
             }
             if browser.states.count > 1 {
@@ -122,7 +124,11 @@ private struct BrowserView: View {
                 Button {
                     Task { await browser.open(.init(source: source, path: nil)) }
                 } label: {
-                    Label(source.folderName, systemImage: "folder").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                    HStack {
+                        ItemIcon(symbol: "folder.fill", color: .accentColor)
+                        Text(source.folderName)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 Button("Restore…") {
@@ -136,9 +142,9 @@ private struct BrowserView: View {
         Table(shown, selection: $selection) {
             TableColumn("Name") { item in
                 HStack {
-                    Image(systemName: item.symbol).foregroundStyle(item.isFolder ? Color.accentColor : .secondary).accessibilityHidden(true)
+                    ItemIcon(symbol: item.symbol, color: item.isFolder ? .accentColor : .secondary)
                     Text(browser.results == nil ? item.name : item.fullPath).lineLimit(1).truncationMode(.middle)
-                    if item.isSubstitute { Text("older version").font(.caption).foregroundStyle(.orange) }
+                    if item.isSubstitute { Text("older version").font(.caption).foregroundStyle(.secondary) }
                     if item.isGone { Text("removed").font(.caption).foregroundStyle(.secondary) }
                     if browser.results != nil, item.entry.endRun != nil { Text("deleted").font(.caption).foregroundStyle(.secondary) }
                 }
@@ -181,6 +187,7 @@ private struct BrowserView: View {
             Spacer()
             Button("Restore Selected…") { if let selected { restore(selected) } }
                 .keyboardShortcut(.defaultAction)
+                .prominent()
                 .disabled(selected?.isGone ?? true)
         }
         .padding(12)
@@ -242,7 +249,7 @@ private struct MissingFiles: View {
                 .fixedSize(horizontal: false, vertical: true)
             List(items.prefix(500)) { item in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.path.description).lineLimit(1).truncationMode(.middle).help(item.path.description)
+                    PathText(path: item.path)
                     Text(Texts.omission(item.code)).font(.caption).foregroundStyle(.secondary)
                 }
             }

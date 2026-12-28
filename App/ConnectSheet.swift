@@ -18,7 +18,7 @@ struct ConnectSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             Form {
                 if let connected { folders(connected.model, connected.report) } else { search }
-                if let failure { Label(failure, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor) }
+                if let failure { Notice(verbatim: failure, .warning) }
             }
             .formStyle(.grouped)
             Divider()
@@ -28,12 +28,12 @@ struct ConnectSheet: View {
                 if connected == nil {
                     Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).disabled(isWorking)
                 } else {
-                    Button("Done", action: finish).keyboardShortcut(.defaultAction)
+                    Button("Done", action: finish).keyboardShortcut(.defaultAction).prominent()
                 }
             }
             .padding(16)
         }
-        .frame(width: 540, height: 420)
+        .frame(width: 540, height: connected == nil && found == nil && failure == nil ? 210 : 420)
         .interactiveDismissDisabled(isWorking)
         .confirmationDialog("Use this backup on this Mac?", isPresented: isPresent($held), presenting: held) { held in
             Button("Take Over") { Task { await connect(held.backup, takingOver: held.record) } }
@@ -45,8 +45,11 @@ struct ConnectSheet: View {
     private var search: some View {
         Group {
             Section {
-                LabeledContent("Choose the folder with the backup, or the drive or server folder that contains “Glider Backups”.") {
-                    Button("Choose…") { Task { await choose() } }.disabled(isWorking)
+                LabeledContent {
+                    Button("Choose…") { Task { await choose() } }.keyboardShortcut(found == nil ? .defaultAction : nil).prominent(found == nil).disabled(isWorking)
+                } label: {
+                    Text("Folder with the backup")
+                    Text("You can also choose the drive or server folder that contains “Glider Backups”.")
                 }
             } header: { Text("Connect an Existing Backup") }
             if let found {

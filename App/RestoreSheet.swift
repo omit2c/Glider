@@ -16,10 +16,11 @@ struct RestoreSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 640, height: 480)
+        .frame(width: 640, height: isChoosing ? 250 : 480)
         .interactiveDismissDisabled(isRestoring)
     }
 
+    private var isChoosing: Bool { if case .choosing = restore.step { true } else { false } }
     private var isRestoring: Bool { if case .restoring = restore.step { true } else { false } }
 
     @ViewBuilder private var content: some View {
@@ -28,7 +29,7 @@ struct RestoreSheet: View {
             Form {
                 Section {
                     LabeledContent {
-                        Button("Choose…") { Task { await choose() } }
+                        Button("Choose…") { Task { await choose() } }.keyboardShortcut(.defaultAction).prominent()
                     } label: {
                         Text("Into a new folder")
                         Text("Recommended. Nothing on this Mac is touched.")
@@ -62,16 +63,16 @@ struct RestoreSheet: View {
         case .confirming(let plan):
             Button("Back") { restore.goBack() }
             Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button("Restore") { restore.restore() }.keyboardShortcut(.defaultAction).disabled(plan.total.count == 0)
+            Button("Restore") { restore.restore() }.keyboardShortcut(.defaultAction).prominent().disabled(plan.total.count == 0)
         case .restoring: EmptyView()
         case .done:
             if let folder = restore.newFolder {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
             }
-            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).prominent()
         case .failed:
             Button("Back") { restore.goBack() }
-            Button("Close") { dismiss() }.keyboardShortcut(.defaultAction)
+            Button("Close") { dismiss() }.keyboardShortcut(.defaultAction).prominent()
         }
     }
 
@@ -92,16 +93,16 @@ private struct RestorePlanView: View {
         Form {
             Section {
                 LabeledContent("Restore", value: Texts.total(plan.total))
-                if let folder = restore.newFolder { LabeledContent("To", value: folder.path) }
+                if let folder = restore.newFolder { LabeledContent("To") { Text(Texts.place(folder.path)).lineLimit(1).truncationMode(.middle).help(folder.path) } }
                 if plan.isCatalogOutdated {
-                    Label("Another Mac has continued this backup. Newer states are not shown here.", systemImage: "info.circle")
+                    Notice("Another Mac has continued this backup. Newer states are not shown here.", .info)
                 }
             }
             if !plan.conflicts.isEmpty {
                 Section {
                     Picker("Files that exist already", selection: $restore.choices.others) { ConflictOptions() }
                     if restore.choices.others == .replace || restore.choices.items.values.contains(.replace) {
-                        Label("The replaced files on this Mac are deleted.", systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                        Notice("The replaced files on this Mac are deleted.", .warning)
                     }
                     DisclosureGroup("Decide for each file") {
                         ForEach(plan.conflicts.prefix(Self.maximum)) { conflict in
@@ -163,13 +164,13 @@ private struct RestoreResult: View {
         Form {
             Section {
                 if let failure = report.failure {
-                    Label("The restore ended early. \(Texts.error(failure))", systemImage: "xmark.octagon.fill").symbolRenderingMode(.multicolor)
+                    Notice("The restore ended early. \(Texts.error(failure))", .failure)
                 } else if report.wasCanceled {
-                    Label("The restore was stopped. What is finished is complete.", systemImage: "stop.circle")
+                    Notice("The restore was stopped. What is finished is complete.", .stopped)
                 } else if report.problems.isEmpty {
-                    Label("Everything was restored and checked.", systemImage: "checkmark.circle.fill").symbolRenderingMode(.multicolor)
+                    Notice("Everything was restored and checked.", .success)
                 } else {
-                    Label("\(report.problems.count) files could not be restored.", systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                    Notice("\(report.problems.count) files could not be restored.", .warning)
                 }
                 LabeledContent("Restored", value: Texts.total(report.restored))
                 if report.identical > 0 { LabeledContent("Already there", value: Texts.files(report.identical)) }

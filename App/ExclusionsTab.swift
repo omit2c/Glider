@@ -24,9 +24,13 @@ struct ExclusionsTab: View {
             }
             if let excluded, excluded.total.files > 0 {
                 Section {
-                    LabeledContent("Excluded, but still in the backup", value: Texts.total(excluded.total))
-                    Button("Remove From Backup…") { navigation.sheet = .cleanup(CleanupModel(.excludedFiles, of: model, in: app)) }
-                        .disabled(model.isBusy)
+                    LabeledContent {
+                        Button("Remove From Backup…") { navigation.sheet = .cleanup(CleanupModel(.excludedFiles, of: model, in: app)) }
+                            .disabled(model.isBusy)
+                    } label: {
+                        Text("Excluded, but still in the backup")
+                        Text(Texts.total(excluded.total))
+                    }
                 }
             }
             profiles
@@ -41,7 +45,7 @@ struct ExclusionsTab: View {
                 app.change(model) { $0.ignoredSuggestions.removeAll { $0 == path } }
             }
             if model.isBusy {
-                Label("Changes apply to the next backup.", systemImage: "info.circle").foregroundStyle(.secondary)
+                Notice("Changes apply to the next backup.", .info).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -91,9 +95,9 @@ struct ExclusionsTab: View {
     private var rules: some View {
         Section("Rules of This Preset") {
             RuleList(rules: Binding { model.preset.rules } set: { new in app.change(model) { $0.rules = new } })
-            HStack {
-                NewRuleField { rule in app.change(model) { $0.rules.append(rule) } }
-                Button("Choose Items…") { Task { await choose { path in app.exclude(path, in: model) } } }
+            HStack { NewRuleField { rule in app.change(model) { $0.rules.append(rule) } } }
+            LabeledContent("Certain files or folders") {
+                Button("Choose…") { Task { await choose { path in app.exclude(path, in: model) } } }
             }
         }
     }
@@ -106,14 +110,16 @@ struct ExclusionsTab: View {
             Section {
                 ForEach(paths, id: \.self) { path in
                     HStack {
-                        Text(path.description).lineLimit(1).truncationMode(.middle).help(path.description)
+                        PathText(path: path)
                         Spacer()
-                        Button("Remove", systemImage: "minus.circle") { remove(path) }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                        RemoveButton(name: Texts.name(path)) { remove(path) }
                     }
                 }
                 if add {
-                    Button("Choose Items…") {
-                        Task { await choose { path in app.change(model) { if !$0.exceptions.contains(path) { $0.exceptions.append(path) } } } }
+                    LabeledContent("Certain files or folders") {
+                        Button("Choose…") {
+                            Task { await choose { path in app.change(model) { if !$0.exceptions.contains(path) { $0.exceptions.append(path) } } } }
+                        }
                     }
                 }
             } header: { Text(title) } footer: { Text(explanation) }
@@ -163,8 +169,8 @@ struct RuleList: View {
                     if let index = rules.firstIndex(where: { $0.id == rule.id }) { rules[index].isEnabled = isOn }
                 }) { Text(Texts.rule(rule.kind)).lineLimit(1).truncationMode(.middle) }
                 if canRemove(rule) {
-                    Button("Remove", systemImage: "minus.circle") { rules.removeAll { $0.id == rule.id } }
-                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    Spacer()
+                    RemoveButton(name: Texts.rule(rule.kind)) { rules.removeAll { $0.id == rule.id } }
                 }
             }
             .toggleStyle(.checkbox)

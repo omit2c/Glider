@@ -37,14 +37,14 @@ private struct IntegrityResult: View {
 
     var body: some View {
         if let failure = report.failure {
-            Label("The check ended early. \(Texts.error(failure))", systemImage: "xmark.octagon.fill").symbolRenderingMode(.multicolor)
+            Notice("The check ended early. \(Texts.error(failure))", .failure)
         } else if report.wasCanceled {
-            Label("The check was stopped.", systemImage: "stop.circle")
+            Notice("The check was stopped.", .stopped)
         } else if report.problems.isEmpty {
-            Label("The backup is intact. \(Texts.total(report.intact)) checked.", systemImage: "checkmark.circle.fill").symbolRenderingMode(.multicolor)
+            Notice("The backup is intact. \(Texts.total(report.intact)) checked.", .success)
         }
         if !report.problems.isEmpty {
-            Label("\(report.problems.count) versions cannot be restored.", systemImage: "xmark.octagon.fill").symbolRenderingMode(.multicolor)
+            Notice("\(report.problems.count) versions cannot be restored.", .failure)
             PathGroup("Damaged or missing", report.problems.map { ($0.path, Texts.restoreProblem($0.reason)) })
         }
         PathGroup("Uncertain, check again", report.uncertain.map { ($0.path, Texts.restoreProblem($0.reason)) })
@@ -56,7 +56,7 @@ private struct CleanupResult: View {
 
     var body: some View {
         if let failure = report.failure {
-            Label("Old copies could not be removed. \(Texts.error(failure))", systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+            Notice("Old copies could not be removed. \(Texts.error(failure))", .warning)
         }
         if report.removed.count > 0 { LabeledContent("Removed old copies", value: Texts.total(report.removed)) }
         if !report.leftAlone.isEmpty {
@@ -112,16 +112,19 @@ struct CleanupSheet: View {
                 Text("This cannot be undone.").foregroundStyle(.secondary)
             }
             .padding(16)
+            Divider()
             List {
                 ForEach(cleanup.paths) { row in
                     HStack {
-                        Text(row.path.description).lineLimit(1).truncationMode(.middle).help(row.path.description)
+                        PathText(path: row.path)
                         Spacer()
                         if let size = row.size { Text(Texts.bytes(size)).foregroundStyle(.secondary).monospacedDigit() }
                     }
+                    .listRowSeparator(.hidden)
                 }
-                if cleanup.paths.count == PreviewModel.maximumRows { Text("And more").foregroundStyle(.secondary) }
+                if cleanup.paths.count == PreviewModel.maximumRows { Text("And more").foregroundStyle(.secondary).listRowSeparator(.hidden) }
             }
+            .listStyle(.inset(alternatesRowBackgrounds: true))
         }
     }
 }

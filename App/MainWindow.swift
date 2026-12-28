@@ -13,7 +13,7 @@ struct MainWindow: View {
             List(app.presets, selection: $navigation.selection) { model in
                 PresetRow(model: model).contextMenu { menu(for: model) }
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
             .onDeleteCommand { removing = app.model(navigation.selection).flatMap { $0.isBusy ? nil : $0 } }
             .toolbar {
                 ToolbarItem {
@@ -33,23 +33,28 @@ struct MainWindow: View {
                 } description: {
                     Text("A preset says which folders to back up, where to and how.")
                 } actions: {
-                    Button("New Preset…") { navigation.sheet = .newPreset }.buttonStyle(.borderedProminent)
+                    Button("New Preset…") { navigation.sheet = .newPreset }.prominent()
                     Button("Connect Existing Backup…") { navigation.sheet = .connect }
                 }
+                .glassButtons()
             } else {
                 ContentUnavailableView("Select a Preset", systemImage: "externaldrive")
             }
         }
-        .frame(minWidth: 760, minHeight: 480)
+        // Narrower, the tabs would disappear from the toolbar.
+        .frame(minWidth: 900, minHeight: 480)
         .sheet(item: $navigation.sheet) { sheet in
-            switch sheet {
-            case .newPreset: PresetEditor(model: nil)
-            case .edit(let model): PresetEditor(model: model)
-            case .connect: ConnectSheet()
-            case .preview(let preview): PreviewSheet(preview: preview)
-            case .restore(let restore): RestoreSheet(restore: restore)
-            case .cleanup(let cleanup): CleanupSheet(cleanup: cleanup)
+            Group {
+                switch sheet {
+                case .newPreset: PresetEditor(model: nil)
+                case .edit(let model): PresetEditor(model: model)
+                case .connect: ConnectSheet()
+                case .preview(let preview): PreviewSheet(preview: preview)
+                case .restore(let restore): RestoreSheet(restore: restore)
+                case .cleanup(let cleanup): CleanupSheet(cleanup: cleanup)
+                }
             }
+            .glassButtons()
         }
         .confirmationDialog(
             "Remove the preset “\(removing?.preset.name ?? "")”?", isPresented: isPresent($removing), presenting: removing
@@ -121,6 +126,7 @@ private struct PresetRow: View {
 }
 
 struct StatusIcon: View {
+    @Environment(\.backgroundProminence) private var background
     let status: PresetModel.Status
 
     var body: some View {
@@ -136,7 +142,8 @@ struct StatusIcon: View {
     }
 
     private func icon(_ symbol: String, _ color: Color, _ label: LocalizedStringKey) -> some View {
-        Image(systemName: symbol).foregroundStyle(color).accessibilityLabel(Text(label))
+        // Colors do not show on the blue of a selected row.
+        Image(systemName: symbol).foregroundStyle(background == .increased ? .white : color).accessibilityLabel(Text(label))
     }
 }
 
@@ -148,8 +155,9 @@ private struct UnreadablePresets: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("\(app.unreadablePresets.count) presets cannot be read", systemImage: "exclamationmark.triangle")
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(app.unreadablePresets.map(\.file)) }
-                    .buttonStyle(.link)
+                    .controlSize(.small)
             }
+            .glassButtons()
             .font(.caption)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -9,6 +9,9 @@ struct PreviewSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Text("Preview of “\(preview.model.preset.name)”").font(.headline).lineLimit(1).padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Divider()
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             HStack {
@@ -23,6 +26,7 @@ struct PreviewSheet: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .prominent()
                 .disabled(preview.result == nil || preview.isRunning || preview.model.isBusy)
             }
             .padding(16)
@@ -44,25 +48,37 @@ struct PreviewSheet: View {
         } else if let result = preview.result {
             VStack(spacing: 0) {
                 if !result.isComplete {
-                    Label("Not everything could be read, so nothing is deleted in the backup.", systemImage: "exclamationmark.triangle.fill")
-                        .symbolRenderingMode(.multicolor)
+                    Notice("Not everything could be read, so nothing is deleted in the backup.", .warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding([.horizontal, .top], 16)
                 }
                 ForEach(result.holds) { HoldBanner(hold: $0, preview: preview) }
-                HSplitView {
-                    List(categories(result), id: \.self, selection: $selection) { category in
-                        LabeledContent {
-                            Text(result.counts[category] ?? 0, format: .number).monospacedDigit()
-                        } label: {
-                            Label(category.title, systemImage: category.symbol)
-                        }
+                if categories(result).isEmpty {
+                    if result.isComplete, result.holds.isEmpty {
+                        ContentUnavailableView(
+                            "Nothing to Do", systemImage: "checkmark.circle", description: Text("The backup is up to date."))
+                    } else {
+                        Spacer()
                     }
-                    .frame(minWidth: 240, idealWidth: 260, maxWidth: 320)
-                    rows(result).frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    HSplitView {
+                        List(categories(result), id: \.self, selection: $selection) { category in
+                            LabeledContent {
+                                Text(result.counts[category] ?? 0, format: .number).monospacedDigit()
+                            } label: {
+                                Label(category.title, systemImage: category.symbol)
+                            }
+                        }
+                        .listStyle(.sidebar)
+                        .scrollContentBackground(.hidden)
+                        .frame(minWidth: 220, idealWidth: 240, maxWidth: 320)
+                        rows(result).frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
-            .onAppear { selection = selection ?? categories(result).first }
+            .onChange(of: categories(result), initial: true) { _, categories in
+                if !categories.contains(where: { $0 == selection }) { selection = categories.first }
+            }
         } else {
             VStack(spacing: 12) {
                 ProgressView()
@@ -80,27 +96,28 @@ struct PreviewSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(selection.explanation)
-                    Text(selection.total(result.summary)).foregroundStyle(.secondary)
+                    let total = selection.total(result.summary)
+                    if !total.isEmpty { Text(total).foregroundStyle(.secondary) }
                 }
-                .padding(12)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 Divider()
                 List {
                     ForEach(rows) { row in
                         HStack {
-                            Image(systemName: selection.hasUnknownKinds ? selection.symbol : row.isFolder ? "folder" : "doc").foregroundStyle(.secondary).accessibilityHidden(true)
-                            Text(row.path.description).lineLimit(1).truncationMode(.middle).help(row.path.description)
+                            ItemIcon(symbol: selection.hasUnknownKinds ? selection.symbol : row.isFolder ? "folder" : "doc")
+                            PathText(path: row.path)
                             Spacer()
                             if let size = row.size { Text(Texts.bytes(size)).foregroundStyle(.secondary).monospacedDigit() }
                         }
+                        .listRowSeparator(.hidden)
                     }
                     if let count = result.counts[selection], count > rows.count {
-                        Text("And \(count - rows.count) more").foregroundStyle(.secondary)
+                        Text("And \(count - rows.count) more").foregroundStyle(.secondary).listRowSeparator(.hidden)
                     }
                 }
+                .listStyle(.inset(alternatesRowBackgrounds: true))
             }
-        } else {
-            ContentUnavailableView(
-                "Nothing to Do", systemImage: "checkmark.circle", description: Text("The backup is up to date."))
         }
     }
 }
@@ -123,6 +140,7 @@ private struct HoldBanner: View {
         .padding(12)
         .background(.orange.opacity(0.12), in: .rect(cornerRadius: 8))
         .padding([.horizontal, .top], 16)
+        .padding(.bottom, hold == preview.result?.holds.last ? 16 : 0)
         .confirmationDialog("Allow these changes in the backup?", isPresented: $isAsking) {
             Button("Allow", role: .destructive, action: allow)
         } message: {
@@ -204,6 +222,9 @@ extension PreviewModel.Category {
         case .blocked: summary.blocked
         case .excluded, .unreadable: nil
         }
-        return total.map(Texts.total) ?? ""
+        guard let total else { return "" }
+        // The numbers in the list count folders, too.
+        guard total.files > 0, total.folders > 0 else { return Texts.total(total) }
+        return Texts.total(total) + " · " + String(localized: "\(total.folders) folders")
     }
 }

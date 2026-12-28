@@ -56,22 +56,23 @@ struct PresetEditor: View {
         Section {
             ForEach(draft.preset.sources) { source in
                 HStack {
-                    Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
+                    ItemIcon(symbol: "folder")
                     VStack(alignment: .leading, spacing: 2) {
                         Text(source.folderName)
-                        Text(source.folder.lastKnownPath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Text(Texts.place(source.folder.lastKnownPath)).font(.subheadline).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle).help(source.folder.lastKnownPath)
                     }
                     Spacer()
-                    Button("Choose Another Folder", systemImage: "folder.badge.gearshape") { Task { await move(source) } }
+                    GlassIcon("Choose Another Folder", symbol: "folder.badge.gearshape") { Task { await move(source) } }
                         .help("The folder is somewhere else now")
-                    Button("Remove", systemImage: "minus.circle") { draft.removeSource(source.id) }
+                        .accessibilityLabel(Text("Choose another folder for \(source.folderName)"))
+                    GlassIcon("Remove", symbol: "minus") { draft.removeSource(source.id) }
                         .help("Remove. Its files stay in the backup")
+                        .accessibilityLabel(Text("Remove \(source.folderName)"))
                 }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
             }
             HStack {
-                Menu("Add Folder") {
+                GlassMenu("Add Folder") {
                     Button("Choose…") { Task { await choose() } }
                     Divider()
                     Button("iCloud Drive") { Task { await addCloud(withApps: false) } }
@@ -100,13 +101,14 @@ struct PresetEditor: View {
             } label: {
                 if draft.hasDestination {
                     Text(URL(filePath: draft.preset.destination.lastKnownPath).lastPathComponent)
-                    Text(draft.preset.destination.lastKnownPath + "/" + (draft.preset.destinationSubfolder ?? draft.preset.suggestedSubfolder))
+                    let path = draft.preset.destination.lastKnownPath + "/" + (draft.preset.destinationSubfolder ?? draft.preset.suggestedSubfolder)
+                    Text(Texts.place(path)).lineLimit(1).truncationMode(.middle).help(path)
                 } else {
                     Text("A folder on an external drive or a server")
                 }
             }
             if draft.consequences.contains(.newDestination) {
-                Label("The existing backup stays where it is, and a new one starts here.", systemImage: "info.circle")
+                Notice("The existing backup stays where it is, and a new one starts here.", .info)
             }
         }
     }
@@ -117,7 +119,7 @@ struct PresetEditor: View {
                 ForEach([Strategy.versioned, .mirror, .incremental], id: \.self) { strategy in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Texts.strategy(strategy))
-                        Text(Texts.explanation(strategy)).font(.caption).foregroundStyle(.secondary)
+                        Text(Texts.explanation(strategy)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     .tag(strategy)
                 }
@@ -147,7 +149,7 @@ struct PresetEditor: View {
                 ForEach(CloudMode.allCases, id: \.self) { mode in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Texts.cloudMode(mode))
-                        Text(Texts.explanation(mode)).font(.caption).foregroundStyle(.secondary)
+                        Text(Texts.explanation(mode)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     .tag(mode)
                 }
@@ -160,13 +162,13 @@ struct PresetEditor: View {
     private var footer: some View {
         HStack(alignment: .top) {
             if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                Notice(verbatim: failure, .warning)
             } else if showsIssues, let issue = draft.issues.first {
-                Label(Texts.issue(issue), systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+                Notice(verbatim: Texts.issue(issue), .warning)
             }
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(draft.isNew ? "Create" : "Save") { Task { await confirm() } }.keyboardShortcut(.defaultAction)
+            Button(draft.isNew ? "Create" : "Save") { Task { await confirm() } }.keyboardShortcut(.defaultAction).prominent()
         }
         .padding(16)
     }

@@ -30,6 +30,9 @@ enum Texts {
 
     static func name(_ path: RelativePath) -> String { "\(path)".split(separator: "/").last.map(String.init) ?? "\(path)" }
 
+    /// Where something is, the way people write it down.
+    static func place(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
+
     // MARK: Presets
 
     @MainActor static func summary(of model: PresetModel) -> String {

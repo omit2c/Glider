@@ -69,7 +69,10 @@ struct AutomationTab: View {
                 }
             case .at(let minutes, let weekdays):
                 TimesEditor(minutes: minutes, weekdays: weekdays) { new in change { $0.schedule = new } }
-                Toggle("Make up for a missed backup", isOn: binding(\.catchesUp))
+                Toggle(isOn: binding(\.catchesUp)) {
+                    Text("Make up for a missed backup")
+                    Text("If the Mac was asleep or Glider was not open at that time.")
+                }
             case nil: EmptyView()
             }
         }
@@ -169,15 +172,19 @@ private struct TimesEditor: View {
             HStack {
                 DatePicker(index == 0 ? "At" : "And at", selection: Binding { date(minute) } set: { set(index, to: $0) }, displayedComponents: .hourAndMinute)
                 if minutes.count > 1 {
-                    Button("Remove", systemImage: "minus.circle") {
+                    RemoveButton(name: date(minute).formatted(date: .omitted, time: .shortened)) {
                         var new = minutes
                         new.remove(at: index)
                         change(.at(minutes: new, weekdays: weekdays))
                     }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless)
                 }
             }
         }
+        Button("Add Time") {
+            let free = (minutes.last ?? 0) + 4 * 60
+            change(.at(minutes: minutes + [free % (24 * 60)], weekdays: weekdays))
+        }
+        .disabled(minutes.count >= 12)
         LabeledContent("On") {
             HStack(spacing: 4) {
                 ForEach(days, id: \.self) { day in
@@ -187,15 +194,11 @@ private struct TimesEditor: View {
                         if !new.isEmpty { change(.at(minutes: minutes, weekdays: new)) }
                     })
                     .toggleStyle(.button)
+                    .foregroundStyle(weekdays.contains(day) ? .white : .primary)
                     .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day - 1])
                 }
             }
         }
-        Button("Add Time") {
-            let free = (minutes.last ?? 0) + 4 * 60
-            change(.at(minutes: minutes + [free % (24 * 60)], weekdays: weekdays))
-        }
-        .disabled(minutes.count >= 12)
     }
 
     /// Starts with the first day of the week where the user lives.
@@ -233,7 +236,7 @@ private struct WiFiCondition: View {
                 HStack {
                     Label(name, systemImage: "wifi")
                     Spacer()
-                    Button("Remove", systemImage: "minus.circle") { names.removeAll { $0 == name } }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                    RemoveButton(name: name) { names.removeAll { $0 == name } }
                 }
             }
             HStack {
@@ -244,7 +247,7 @@ private struct WiFiCondition: View {
             Toggle("Also with a network cable", isOn: $allowsWired)
             if names.isEmpty { Text("Without a name here, every network is allowed.").foregroundStyle(.secondary) }
             Text("macOS only tells the name of the network to apps that may use your location. Glider uses it for nothing else.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(.secondary)
         }
     }
 
