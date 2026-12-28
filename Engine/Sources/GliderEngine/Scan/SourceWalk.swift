@@ -152,9 +152,17 @@ extension FileFacts {
         self.init(
             kind: kind, size: info.st_size, modifiedNanoseconds: Self.nanoseconds(info.st_mtimespec),
             statusChangedNanoseconds: Self.nanoseconds(info.st_ctimespec), inode: info.st_ino, mode: info.st_mode,
-            isOffloaded: info.st_flags & UInt32(SF_DATALESS) != 0
+            isOffloaded: info.st_flags & Self.offloadedFlags != 0
         )
     }
+
+    #if DEBUG
+    /// Only macOS itself can offload a file. `FakeCloud` marks its files with a flag that means nothing on
+    /// a file, so that tests can cover everything from the scan to the release.
+    package static let offloadedFlags = UInt32(SF_DATALESS) | UInt32(UF_OPAQUE)
+    #else
+    package static let offloadedFlags = UInt32(SF_DATALESS)
+    #endif
 
     /// Some servers send absurd dates. They are cut off instead of crashing the scan.
     private static func nanoseconds(_ time: timespec) -> Int64 {
