@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A source file that is open for reading. Links are never followed, neither at the end of the path
@@ -61,6 +62,44 @@ public final class SourceFile: Sendable {
               fstatat(folder.descriptor, folder.relative, &atPath, AT_SYMLINK_NOFOLLOW_ANY) == 0,
               atPath.st_dev == open.st_dev, FileFacts(atPath, kind: .file).isUnchanged(since: facts)
         else { throw SourceError.changed(path) }
+    }
+
+    /// The extended attributes that belong to the file itself, without those macOS manages.
+    var attributeNames: [String]? {
+        let length = flistxattr(descriptor, nil, 0, 0)
+        if length == 0 { return [] }
+        var list = [CChar](repeating: 0, count: max(length, 0))
+        guard length > 0, flistxattr(descriptor, &list, list.count, 0) == length else { return nil }
+        return list.split(separator: 0).map { String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }
+            .filter { !DestinationStore.isManagedBySystem($0) }
+    }
+
+    /// Returns nothing if the value cannot be read. Only an unusually large resource fork gets near the limit.
+    func attribute(_ name: String) -> [UInt8]? {
+        let size = fgetxattr(descriptor, name, nil, 0, 0, 0)
+        guard size >= 0, size <= 64 << 20 else { return nil }
+        var value = [UInt8](repeating: 0, count: size)
+        return fgetxattr(descriptor, name, &value, size, 0, 0) == size ? value : nil
+    }
+
+    /// Changes with every name and value, because new Finder tags change neither the size nor the time of
+    /// a file. Empty if there are no attributes.
+    func attributesChecksum() -> [UInt8]? {
+        guard let names = attributeNames, !names.isEmpty else { return nil }
+        var hash = SHA256()
+        for name in names.sorted() {
+            hash.update(data: SHA256.hash(data: Data(name.utf8)).withUnsafeBytes { Data($0) })
+            hash.update(data: SHA256.hash(data: attribute(name) ?? []).withUnsafeBytes { Data($0) })
+        }
+        return Array(hash.finalize())
+    }
+
+    /// True only if the source can be opened and has nothing at this path.
+    static func isMissing(_ path: RelativePath, in source: ScanSource) -> Bool {
+        guard let folder = try? SourceFolder(source, for: path) else { return false }
+        var info = stat()
+        guard fstatat(folder.descriptor, folder.relative, &info, AT_SYMLINK_NOFOLLOW_ANY) != 0 else { return false }
+        return errno == ENOENT || errno == ENOTDIR
     }
 
     /// Reads where a link points without following it.

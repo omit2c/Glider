@@ -14,6 +14,7 @@ struct SourceComparison: Sendable {
     var plan: ChangePlan.Source
     private let skipsOnline: Bool
     private let isSameFolder: Bool
+    private let mayBeEmpty: Bool
     /// Everything in `Current`, at most one entry per path.
     private let entries: [Catalog.Entry]
     private let positions: [RelativePath: Int]
@@ -26,6 +27,7 @@ struct SourceComparison: Sendable {
         plan = ChangePlan.Source(name: source.name)
         self.skipsOnline = skipsOnline
         isSameFolder = source.isSameFolder
+        mayBeEmpty = source.mayBeEmpty
         entries = source.retained.isEmpty ? source.open : source.open + source.retained
         positions = Dictionary(entries.enumerated().map { ($1.path, $0) }) { first, _ in first }
         wasFound = Array(repeating: false, count: entries.count)
@@ -98,7 +100,7 @@ struct SourceComparison: Sendable {
         if !sourceWasFound { return .sourceMissing }
         if !isSameFolder { return .sourceReplaced }
         if !isComplete { return .incompleteScan }
-        return hasContents ? nil : .sourceEmpty
+        return hasContents || mayBeEmpty ? nil : .sourceEmpty
     }
 
     private mutating func decideFates(of missing: [Int], matcher: RuleMatcher) -> [Fate] {
@@ -223,7 +225,10 @@ struct SourceComparison: Sendable {
             case .verifyAtSource: plan.summary.toVerify.add(kind, size: size)
             }
             if item.needsDownload { plan.summary.onlineOnly.add(kind, size: size) }
-            for entry in item.clearFirst where entry.path != item.path { countRemoval(entry) }
+            for entry in item.clearFirst where entry.path != item.path {
+                countRemoval(entry)
+                plan.extent.clearances.add(entry)
+            }
             if let previous = item.previous, item.change != .verifyAtSource {
                 if previous.version.kind != kind {
                     plan.extent.kindChanges.add(previous)

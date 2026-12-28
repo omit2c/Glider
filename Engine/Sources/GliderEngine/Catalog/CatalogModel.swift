@@ -30,12 +30,15 @@ extension Catalog {
         public let status: Status
         /// Names the run's folder in `Versions` and `Deleted`.
         public let folderName: String
+        public let strategy: Strategy
+        /// The number of the last batch in the journal whose results are recorded here.
+        public let journalBatch: Int
     }
 
     /// Where the contents of a version are. The run names the subfolder.
     ///
     /// Folders have no contents to move. Their entry alone is enough to restore them from any place.
-    public enum Location: Hashable, Sendable {
+    public enum Location: Hashable, Sendable, Codable {
         case current
         case versions(Run.ID)
         case deleted(Run.ID)
@@ -43,9 +46,9 @@ extension Catalog {
     }
 
     /// One item as it was backed up.
-    public struct Version: Hashable, Sendable {
+    public struct Version: Hashable, Sendable, Codable {
         /// Size and time of the copy, to notice outside changes.
-        public struct Destination: Hashable, Sendable {
+        public struct Destination: Hashable, Sendable, Codable {
             public var size: Int64
             public var modifiedNanoseconds: Int64
 
@@ -64,13 +67,15 @@ extension Catalog {
         public var sha256: [UInt8]?
         /// Required for links.
         public var linkTarget: [UInt8]?
+        /// Covers names and values of the extended attributes, such as Finder tags. Empty without any.
+        public var attributesSHA256: [UInt8]?
         public var sourceInode: UInt64
         public var sourceStatusChangedNanoseconds: Int64
         public var destination: Destination?
 
         public init(
             path: RelativePath, facts: FileFacts, sha256: [UInt8]? = nil, linkTarget: [UInt8]? = nil,
-            destination: Destination? = nil
+            attributesSHA256: [UInt8]? = nil, destination: Destination? = nil
         ) {
             self.path = path
             kind = facts.kind
@@ -79,6 +84,7 @@ extension Catalog {
             mode = facts.mode
             self.sha256 = sha256
             self.linkTarget = linkTarget
+            self.attributesSHA256 = attributesSHA256
             sourceInode = facts.inode
             sourceStatusChangedNanoseconds = facts.statusChangedNanoseconds
             self.destination = destination
@@ -98,13 +104,14 @@ extension Catalog {
         public var path: RelativePath { version.path }
     }
 
-    public enum Change: Sendable {
+    public enum Change: Hashable, Sendable, Codable {
         /// The path has no copy in `Current` yet.
         case added(Version)
         /// The version takes the place of the copy in `Current`, which may belong to an entry that has
         /// already ended. `previous` says where that copy went.
         case replaced(Version, previous: Location)
-        /// Gone at the source. Incremental presets pass `.current`, because their copy stays.
+        /// Gone at the source. Incremental presets pass `.current`, because their copy stays. A folder that
+        /// still has open entries in it is left as it is, or nothing would lead to them any more.
         case deleted(RelativePath, to: Location)
         /// The copy of an ended entry went somewhere else.
         case moved(Entry.ID, to: Location)
@@ -145,22 +152,25 @@ extension Catalog.Source {
 }
 
 extension Catalog.Run {
-    static let columns = "id, uuid, started_at, finished_at, status, folder_name"
+    static let columns = "id, uuid, started_at, finished_at, status, folder_name, strategy, journal_batch"
 
     init(_ row: SQLiteRow) throws {
-        guard let uuid = UUID(uuidString: row.text(1)), let status = Status(rawValue: row.text(4)) else {
+        guard let uuid = UUID(uuidString: row.text(1)), let status = Status(rawValue: row.text(4)),
+              let strategy = Strategy(rawValue: row.text(6)) else {
             throw CatalogError.damaged("run \(row.int(0))")
         }
         self.init(
             id: row.int(0), uuid: uuid, startedAt: Date(milliseconds: row.int(2)),
-            finishedAt: row.optionalInt(3).map(Date.init(milliseconds:)), status: status, folderName: row.text(5))
+            finishedAt: row.optionalInt(3).map(Date.init(milliseconds:)), status: status, folderName: row.text(5),
+            strategy: strategy, journalBatch: Int(row.int(7)))
     }
 }
 
 extension Catalog.Entry {
     static let columns = """
         id, source_id, parent, name, kind, size, mtime_ns, mode, sha256, link_target, \
-        source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, end_run, area, area_run
+        source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, end_run, area, area_run, \
+        attributes_sha256
         """
 
     init(_ row: SQLiteRow) throws {
@@ -172,7 +182,7 @@ extension Catalog.Entry {
             inode: UInt64(bitPattern: row.int(10)), mode: UInt16(truncatingIfNeeded: row.int(7)), isOffloaded: false)
         var version = try Catalog.Version(
             path: RelativePath(validating: Catalog.join(row.blob(2), row.blob(3))), facts: facts,
-            sha256: row.optionalBlob(8), linkTarget: row.optionalBlob(9))
+            sha256: row.optionalBlob(8), linkTarget: row.optionalBlob(9), attributesSHA256: row.optionalBlob(18))
         if let size = row.optionalInt(12), let modified = row.optionalInt(13) {
             version.destination = .init(size: size, modifiedNanoseconds: modified)
         }

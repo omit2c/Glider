@@ -15,6 +15,7 @@ import Testing
         var catalogs: URL { root.appending(path: "catalogs") }
 
         init() throws {
+            setenv("GLIDER_NO_FLUSH", "1", 1)
             root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "run-\(UUID().uuidString)")
             for folder in [source, destination] {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -62,7 +63,8 @@ import Testing
     ) -> RunCoordinator {
         RunCoordinator(
             preset: saved.value, profiles: [], catalogFolder: place.catalogs, writer: Writer(macID: "mac", macName: "Mac"),
-            retryDelays: Array(repeating: .milliseconds(10), count: retries), save: { [saved] in saved.value = $0 }, hook: hook)
+            patience: .init(retries: Array(repeating: .milliseconds(10), count: retries), reconnects: []), batchSize: 256,
+            save: { [saved] in saved.value = $0 }, hook: hook)
     }
 
     private func run(retries: Int = 2, hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }) async -> RunReport {
@@ -336,15 +338,15 @@ import Testing
         #expect(reads.withLock { $0[path("S/Note.rtfd/0")] } == 2)
     }
 
-    @Test func aPackageWithChangedContentsIsLeftAsItWas() async throws {
+    @Test func aPackageWithChangedContentsIsReplacedAsAWhole() async throws {
         try place.write("1", to: "Note.rtfd/a")
         _ = await run()
         try place.write("22", to: "Note.rtfd/a")
         try place.write("3", to: "Note.rtfd/b")
         let report = await run()
-        #expect(reasons(report) == ["S/Note.rtfd": .notYetSupported(.replacement)])
-        #expect(try currentFiles() == [path("Note.rtfd"), path("Note.rtfd/a")])
-        #expect(read("Note.rtfd/a") == "1")
+        #expect(report.status == .complete)
+        #expect(report.copied.files == 2 && report.replaced.files == 1)
+        #expect(read("Note.rtfd/a") == "22")
         try await requireConsistency()
     }
 
@@ -443,28 +445,6 @@ import Testing
         #expect(try Data(contentsOf: stranger) == Data("theirs".utf8))
     }
 
-    // MARK: Not supported yet
-
-    @Test func replacementsAndDeletionsAreReportedAndNotCarriedOut() async throws {
-        for name in ["changed", "deleted", "kind", "same"] { try place.write("old", to: name) }
-        _ = await run()
-        let before = try snapshot(set().appending(path: "Current"))
-        let recorded = try await entries()
-
-        try place.write("changed", to: "changed")
-        for name in ["deleted", "kind"] { try FileManager.default.removeItem(at: place.source.appending(path: name)) }
-        try place.write("inside", to: "kind/file")
-        let report = await run()
-        #expect(report.status == .omissions)
-        #expect(reasons(report) == [
-            "S/changed": .notYetSupported(.replacement), "S/deleted": .notYetSupported(.deletion),
-            "S/kind": .notYetSupported(.changeOfKind), "S/kind/file": .insideOmittedFolder,
-        ])
-        #expect(report.copied.count == 0)
-        #expect(try snapshot(set().appending(path: "Current")) == before)
-        #expect(try await Set(entries()) == Set(recorded))
-    }
-
     // MARK: Verifying at the source
 
     @Test func newPermissionsUpdateTheCatalogWithoutANewVersion() async throws {
@@ -494,9 +474,9 @@ import Testing
         try place.write("BBBB", to: "sneaky", modified: time)
         let report = await run()
         #expect(report.planned.toVerify.files == 2)
-        #expect(reasons(report) == ["S/sneaky": .notYetSupported(.replacement)])
-        #expect(read("sneaky") == "AAAA")
-        #expect(await run().planned.toVerify.files == 1)
+        #expect(report.copied.files == 1 && report.replaced.files == 1 && report.catalogUpdates == 1)
+        #expect(read("sneaky") == "BBBB")
+        #expect(await run().planned.toVerify.files == 0)
     }
 
     // MARK: Interruptions
@@ -527,7 +507,7 @@ import Testing
         for index in 0..<60 { try place.write("contents \(index)", to: "folder \(index % 3)/file \(index)") }
         let task = Mutex<Task<RunReport, Never>?>(nil), published = Atomic(0)
         let canceling = coordinator { point in
-            guard case .published = point, published.add(1, ordering: .relaxed).newValue == 10 else { return }
+            guard case .staged = point, published.add(1, ordering: .relaxed).newValue == 10 else { return }
             while true {
                 if let running = task.withLock({ $0 }) { return running.cancel() }
                 usleep(1000)
@@ -564,7 +544,7 @@ import Testing
     }
 
     @Test func aVanishedDestinationFailsTheRunAndTheNextOneContinues() async throws {
-        let image = try SmallDiskImage(in: place.root)
+        let image = try DiskImage(in: place.root)
         saved.value.destination.lastKnownPath = image.mount.path
         for index in 0..<40 { try place.write("contents \(index)", to: "folder/file \(index)") }
         let published = Atomic(0)
@@ -574,28 +554,30 @@ import Testing
         #expect(first.status == .failed)
         #expect(first.failure as? DestinationError == .connectionLost)
         #expect(first.copied.count == 0)
-        #expect(try await catalog().latestRun()?.status == .failed)
+        // Some files were moved without the catalog knowing, so the run waits for its recovery.
+        #expect(try await catalog().latestRun()?.status == .running)
         #expect(try FileManager.default.contentsOfDirectory(atPath: image.mount.path).isEmpty)
 
         // While it is gone, nothing may appear in its place.
         let absent = await run()
         #expect(absent.status == .failed)
         guard case .wrongVolume? = absent.failure as? DestinationError else { Issue.record("\(absent)"); return }
-        #expect(try await catalog().latestRun()?.id == absent.run)
+        #expect(absent.run == nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: image.mount.path).isEmpty)
 
         try image.attach()
         let last = await run()
         #expect(last.status == .complete)
+        #expect(last.recovered == first.run)
         #expect(last.omissions.isEmpty)
         #expect(try await entries().count == 41)
-        // The staging folder of the first run is left for the recovery of interrupted runs.
+        try await requireConsistency(at: image.mount)
         for index in 0..<40 { #expect(read("folder/file \(index)", at: image.mount) == "contents \(index)") }
         #expect(await run().planned.unchanged.count == 41)
     }
 
     @Test func aFullDestinationIsNoticedBeforeCopying() async throws {
-        let image = try SmallDiskImage(in: place.root)
+        let image = try DiskImage(in: place.root)
         saved.value.destination.lastKnownPath = image.mount.path
         let file = open(place.source.appending(path: "large").path, O_CREAT | O_WRONLY, 0o644)
         ftruncate(file, 100_000_000)
@@ -608,7 +590,7 @@ import Testing
     }
 
     @Test func lostPermissionsAreReportedOnceAndNamesStayInTheCatalog() async throws {
-        let image = try SmallDiskImage(in: place.root, fileSystem: "ExFAT")
+        let image = try DiskImage(in: place.root, fileSystem: "ExFAT")
         saved.value.destination.lastKnownPath = image.mount.path
         let names = ["one", "two", "e\u{301}", "\u{E8}"]
         for name in names { try place.write("text", to: name) }
@@ -666,34 +648,5 @@ import Testing
         let after = try snapshot(place.root)
         #expect(Set(after.keys) == Set(before.keys))
         for (item, facts) in before where !item.description.hasSuffix("-shm") { #expect(after[item] == facts, "\(item)") }
-    }
-}
-
-/// A small volume of its own, mounted inside a temporary folder.
-private final class SmallDiskImage: Sendable {
-    let mount: URL
-    private let file: URL
-
-    init(in folder: URL, fileSystem: String = "APFS") throws {
-        file = folder.appending(path: "volume.dmg")
-        mount = folder.appending(path: "volume")
-        try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
-        try Self.hdiutil("create", "-size", "20m", "-fs", fileSystem, "-volname", "GliderRun", "-type", "UDIF", file.path)
-        try attach()
-    }
-    deinit { try? detach() }
-
-    func attach() throws { try Self.hdiutil("attach", "-nobrowse", "-mountpoint", mount.path, file.path) }
-    func detach() throws { try Self.hdiutil("detach", "-force", mount.path) }
-
-    private static func hdiutil(_ arguments: String...) throws {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/hdiutil")
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw CocoaError(.executableLoad) }
     }
 }

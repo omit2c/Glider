@@ -1,0 +1,171 @@
+import CryptoKit
+import Foundation
+import Synchronization
+import Testing
+@testable import GliderEngine
+
+/// A preset with its source, destination and catalog in a temporary folder, for tests that need several
+/// runs. Everything is checked against the files themselves.
+final class BackupFixture: Sendable {
+    let root: URL
+    private let preset: Mutex<Preset>
+    var source: URL { root.appending(path: "source") }
+    var catalogs: URL { root.appending(path: "catalogs") }
+    var presetFile: URL { root.appending(path: "preset.json") }
+
+    init(_ strategy: Strategy, destination: URL? = nil) throws {
+        setenv("GLIDER_NO_FLUSH", "1", 1)
+        root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "backup-\(UUID().uuidString)")
+        let source = root.appending(path: "source"), target = destination ?? root.appending(path: "destination")
+        for folder in [source, target, root.appending(path: "catalogs")] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data("mac".utf8).write(to: root.appending(path: "catalogs/mac-id"))
+        preset = Mutex(Preset(
+            name: "Test", sources: [.init(folderName: "S", folder: FolderReference(bookmark: Data(), lastKnownPath: source.path))],
+            destination: FolderReference(bookmark: Data(), lastKnownPath: target.path), strategy: strategy))
+    }
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    var saved: Preset {
+        get { preset.withLock { $0 } }
+        set { preset.withLock { $0 = newValue } }
+    }
+    var set: URL { URL(filePath: saved.destination.lastKnownPath).appending(path: "Glider Backups/Test") }
+
+    // MARK: Source
+
+    func write(_ text: String, to name: String, modified: Date? = nil) throws {
+        let url = source.appending(path: name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+        if let modified { try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path) }
+    }
+
+    func remove(_ name: String) throws { try FileManager.default.removeItem(at: source.appending(path: name)) }
+
+    // MARK: Runs
+
+    func coordinator(
+        approval: Approval? = nil, acceptingUnclear: Bool = false, batchSize: Int = 256, checksCompleted: Bool? = nil,
+        reconnects: [Duration] = [], save: (@Sendable (Preset) throws -> Void)? = nil,
+        hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
+    ) -> RunCoordinator {
+        RunCoordinator(
+            preset: saved, profiles: [], catalogFolder: catalogs, writer: Writer(macID: "mac", macName: "Mac"),
+            approvals: approval.map { [path("S"): $0] } ?? [:], acceptingUnclear: acceptingUnclear,
+            patience: .init(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: reconnects), batchSize: batchSize,
+            checksCompleted: checksCompleted, save: save ?? { [self] in saved = $0 }, hook: hook)
+    }
+
+    func run(
+        approval: Approval? = nil, acceptingUnclear: Bool = false, checksCompleted: Bool? = nil,
+        hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
+    ) async -> RunReport {
+        await coordinator(approval: approval, acceptingUnclear: acceptingUnclear, checksCompleted: checksCompleted, hook: hook).run()
+    }
+
+    /// Runs the command line tool in small batches and lets it kill itself when it gets to a point for the
+    /// given time, such as `published:2`.
+    func runUntilKilled(at point: String) async throws {
+        try PresetStore.write(saved, to: presetFile)
+        let process = Process(), output = Pipe()
+        let products = Bundle(for: BackupFixture.self).bundleURL.deletingLastPathComponent()
+        process.executableURL = products.appending(path: "glider-dev")
+        process.arguments = ["run", "--preset", presetFile.path, "--catalogs", catalogs.path]
+        process.environment = ["GLIDER_STOP": point, "GLIDER_BATCH": "4", "GLIDER_NO_FLUSH": "1", "HOME": root.path]
+        process.standardOutput = output
+        process.standardError = output
+        let text = Task.detached { String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            process.terminationHandler = { _ in continuation.resume() }
+            do { try process.run() } catch { continuation.resume(throwing: error) }
+        }
+        let isKilled = process.terminationReason == .uncaughtSignal && process.terminationStatus == SIGKILL
+        let last = await text.value.suffix(1_000)
+        try #require(isKilled, "\(point) was never reached: \(last)")
+        saved = try PresetStore.read(presetFile)
+    }
+
+    // MARK: Checks
+
+    func catalog() throws -> Catalog {
+        try Catalog(at: catalogs.appending(path: "\(#require(saved.backupSetID).uuidString).sqlite"))
+    }
+
+    /// Contents of files and targets of links below a folder. Folders have an empty value.
+    func contents(of folder: URL) throws -> [String: String] {
+        var found: [String: String] = [:]
+        for name in try FileManager.default.subpathsOfDirectory(atPath: folder.path) {
+            let path = folder.appending(path: name).path
+            var info = stat()
+            lstat(path, &info)
+            found[name] = switch info.st_mode & S_IFMT {
+            case S_IFDIR: "folder"
+            case S_IFLNK: try "link to " + FileManager.default.destinationOfSymbolicLink(atPath: path)
+            default: try "file " + String(decoding: Data(contentsOf: URL(filePath: path)), as: UTF8.self)
+            }
+        }
+        return found
+    }
+
+    func current() throws -> [String: String] { try contents(of: set.appending(path: "Current/S")) }
+
+    /// The files in `Versions` or `Deleted`, without the name of the run.
+    func archived(_ area: String) throws -> [String: String] {
+        let found = try contents(of: set.appending(path: area)).filter { $0.value != "folder" }
+        return Dictionary(uniqueKeysWithValues: found.map { ($0.key.split(separator: "/").dropFirst(2).joined(separator: "/"), $0.value) })
+    }
+
+    private func place(of entry: Catalog.Entry, in runs: [Catalog.Run.ID: Catalog.Run]) -> String? {
+        switch entry.location {
+        case .current: "Current/S/\(entry.path)"
+        case .versions(let run): "Versions/\(runs[run]!.folderName)/S/\(entry.path)"
+        case .deleted(let run): "Deleted/\(runs[run]!.folderName)/S/\(entry.path)"
+        case .removed: nil
+        }
+    }
+
+    /// What a finished run contained, read from wherever the catalog says it is now.
+    func state(of run: Catalog.Run.ID) async throws -> [String: String] {
+        let catalog = try catalog()
+        let runs = try await Dictionary(uniqueKeysWithValues: catalog.runsByFolder().values.map { ($0.id, $0) })
+        let found = try contents(of: set)
+        var state: [String: String] = [:]
+        for entry in try await catalog.state(of: run, source: catalog.sources()[0].id) {
+            state["\(entry.path)"] = entry.version.kind == .folder ? "folder" : place(of: entry, in: runs).flatMap { found[$0] } ?? "lost"
+        }
+        return state
+    }
+
+    /// The catalog names every file at the destination with its exact contents, and there are no others.
+    /// Nothing is left of the run itself.
+    func requireConsistency(_ comment: Comment? = nil) async throws {
+        let catalog = try catalog(), source = try await catalog.sources()[0].id
+        let runs = try await Dictionary(uniqueKeysWithValues: catalog.runsByFolder().values.map { ($0.id, $0) })
+        var expected: Set<String> = []
+        var paths: Set<RelativePath> = []
+        for entry in try await catalog.openEntries(of: source) + catalog.retainedEntries(of: source) { paths.insert(entry.path) }
+        for area in ["Versions", "Deleted"] {
+            for name in try archived(area).keys { paths.insert(path(name)) }
+        }
+        let found = try contents(of: set)
+        for path in paths {
+            for entry in try await catalog.history(of: path, source: source) where entry.version.kind != .folder {
+                guard let place = place(of: entry, in: runs) else { continue }
+                expected.insert(place)
+                let value = try #require(found[place], comment)
+                if entry.version.kind == .file {
+                    #expect(Array(SHA256.hash(data: Data(value.dropFirst(5).utf8))) == entry.version.sha256, comment)
+                }
+            }
+        }
+        let files = found.filter { $0.value != "folder" && !$0.key.hasPrefix(".glider/") }
+        #expect(Set(files.keys) == expected, comment)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: set.appending(path: ".glider/staging").path).isEmpty, comment)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: set.appending(path: ".glider/journal").path).isEmpty, comment)
+        #expect(!FileManager.default.fileExists(atPath: set.appending(path: ".glider/writer.json").path), comment)
+    }
+}
+
+func path(_ text: String) -> RelativePath { try! RelativePath(text) }

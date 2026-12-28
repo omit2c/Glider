@@ -184,6 +184,8 @@ public struct ChangePlan: Sendable {
         /// Files and links that get new contents. New times of folders do not count.
         public var replacements = Total()
         public var kindChanges = Total()
+        /// The part of `removals` that has to make room for something else.
+        public var clearances = Total()
 
         public var affected: Int { removals.count + replacements.count + kindChanges.count }
     }

@@ -10,11 +10,14 @@ public struct StagedCopy: Hashable, Sendable {
     public let sha256: [UInt8]?
     /// Empty for files.
     public let linkTarget: [UInt8]?
+    public let attributesSHA256: [UInt8]?
     public let destination: Catalog.Version.Destination
     public let losses: Set<MetadataLoss>
 
     public func version(at path: RelativePath) -> Catalog.Version {
-        Catalog.Version(path: path, facts: facts, sha256: sha256, linkTarget: linkTarget, destination: destination)
+        Catalog.Version(
+            path: path, facts: facts, sha256: sha256, linkTarget: linkTarget, attributesSHA256: attributesSHA256,
+            destination: destination)
     }
 }
 
@@ -46,13 +49,15 @@ extension DestinationStore {
             isOpen = false
             try root.close(file, at: path, for: place)
             var losses = try copyExtendedAttributes(source, to: path, for: place)
+            let attributes = source.attributesChecksum()
             try source.requireUnchanged(bytesRead: count)
 
             guard let found = try finish(path, like: source.facts, for: place), found.kind == .file, found.copy.size == count
             else { throw DestinationError.failed(place, errno: EIO) }
             if !Self.hasTime(of: source.facts, found) { losses.insert(.modificationTime) }
             return StagedCopy(
-                place: place, facts: source.facts, sha256: sha256, linkTarget: nil, destination: found.copy, losses: losses)
+                place: place, facts: source.facts, sha256: sha256, linkTarget: nil, attributesSHA256: attributes,
+                destination: found.copy, losses: losses)
         } catch {
             if isOpen { close(file) }
             if error as? DestinationError != .connectionLost { try? root.remove(path) }
@@ -84,15 +89,22 @@ extension DestinationStore {
             throw DestinationError.linksNotSupported(place)
         }
         return StagedCopy(
-            place: place, facts: facts, sha256: nil, linkTarget: target, destination: found.copy,
+            place: place, facts: facts, sha256: nil, linkTarget: target, attributesSHA256: nil, destination: found.copy,
             losses: Self.hasTime(of: facts, found) ? [] : [.modificationTime])
     }
 
     /// Removes a copy that is not needed. It may be gone already.
-    public func discard(_ copy: StagedCopy) throws {
+    public func discard(_ copy: StagedCopy) throws { try discard(copy.place) }
+
+    func discard(_ place: DestinationPlace) throws {
         try requireClaim()
-        guard case .staging = copy.place else { preconditionFailure("Only staged copies can be discarded") }
-        try root.remove(copy.place.path(), for: copy.place)
+        guard case .staging = place else { preconditionFailure("Only staged copies can be discarded") }
+        try root.remove(place.path(), for: place)
+    }
+
+    /// Removes what runs left in the staging area that were interrupted. Nothing may be copied meanwhile.
+    public func clearStaging() throws {
+        for run in try root.names(in: RelativePath(".glider/staging")) ?? [] where run != ".DS_Store" { try clearStaging(of: run) }
     }
 
     /// Removes everything a run left in the staging area.
@@ -116,13 +128,18 @@ extension DestinationStore {
     /// This is how a file is recognized that was moved but never recorded, because the connection broke
     /// off in between. Size and time have to match as well, and the exact name.
     public func holds(_ copy: StagedCopy, at place: DestinationPlace, checkpoint: () throws -> Void = {}) throws -> Bool {
+        guard case .current(let path) = place else { return false }
+        return try holds(copy.version(at: path), at: place, checkpoint: checkpoint)
+    }
+
+    func holds(_ copy: Catalog.Version, at place: DestinationPlace, checkpoint: () throws -> Void = {}) throws -> Bool {
         let path = try path(place)
         guard let found = try root.find(path, for: place) else { return false }
         if let name = root.nameOnDisk(path), String(decoding: name, as: UTF8.self) != String(decoding: path.name, as: UTF8.self) {
             return false
         }
         if let target = copy.linkTarget { return try found.kind == .link && root.readLink(path, for: place) == target }
-        guard found.kind == .file, found.matches(copy.destination) else { return false }
+        guard found.kind == .file, let known = copy.destination, found.matches(known) else { return false }
         let file = try root.openFile(path, for: place)
         defer { close(file) }
         return try Checksum.sha256(checkpoint: checkpoint) { buffer in
@@ -191,27 +208,13 @@ extension DestinationStore {
     private func copyExtendedAttributes(
         _ source: SourceFile, to path: RelativePath, for place: DestinationPlace
     ) throws -> Set<MetadataLoss> {
-        let length = flistxattr(source.descriptor, nil, 0, 0)
-        if length == 0 { return [] }
-        var list = [CChar](repeating: 0, count: max(length, 0))
-        guard length > 0, flistxattr(source.descriptor, &list, list.count, 0) == length else { return [.allExtendedAttributes] }
-
-        let names = list.split(separator: 0).map { String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }
-            .filter { !Self.isManagedBySystem($0) }
+        guard let names = source.attributeNames else { return [.allExtendedAttributes] }
         if names.isEmpty { return [] }
         let file = try root.openFile(path, for: place)
         defer { close(file) }
         var losses: Set<MetadataLoss> = []
         for name in names {
-            let size = fgetxattr(source.descriptor, name, nil, 0, 0, 0)
-            // Read in one piece. Only an unusually large resource fork gets near this limit.
-            guard size >= 0, size <= 64 << 20 else {
-                losses.insert(.extendedAttribute(name))
-                continue
-            }
-            var value = [UInt8](repeating: 0, count: size)
-            if fgetxattr(source.descriptor, name, &value, size, 0, 0) == size,
-               fsetxattr(file, name, value, size, 0, 0) == 0 { continue }
+            if let value = source.attribute(name), fsetxattr(file, name, value, value.count, 0, 0) == 0 { continue }
             losses.insert(.extendedAttribute(name))
         }
         return losses

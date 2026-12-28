@@ -31,6 +31,24 @@ import Testing
 
     // MARK: Storage
 
+    @Test func readsPresetsFromBeforeAcceptedOmissions() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        var preset = Preset(name: "Old", sources: [], destination: .init(bookmark: Data(), lastKnownPath: "/x"), strategy: .mirror)
+        try PresetStore.write(preset, to: file)
+        var document = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var values = try #require(document["preset"] as? [String: Any])
+        #expect(values.removeValue(forKey: "acceptedOmissions") != nil)
+        document["preset"] = values
+        document["format"] = 1
+        try JSONSerialization.data(withJSONObject: document).write(to: file)
+        #expect(try PresetStore.read(file) == preset)
+
+        preset.acceptedOmissions = [try RelativePath("S/locked")]
+        try PresetStore.write(preset, to: file)
+        #expect(try PresetStore.read(file) == preset)
+    }
+
     @Test func roundTripKeepsEverything() throws {
         var preset = preset([source("cafe\u{301}"), source("Desktop")])
         preset.retention = Retention(days: 30)

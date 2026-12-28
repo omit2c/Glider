@@ -1,0 +1,56 @@
+import Foundation
+import Synchronization
+
+
+/// Moments at which tests interfere, and at which the test build can end the process.
+package enum RunPoint: Hashable, Sendable {
+    /// Before each block of a source file.
+    case reading(RelativePath)
+    /// Complete in the staging area.
+    case staged(RelativePath)
+    /// The journal names the steps of a batch, and none of them has begun.
+    case journaled(Int)
+    /// A copy that was in the way of another item, or that is gone at the source, has left `Current`.
+    case cleared(RelativePath)
+    /// The previous version is in `Versions`, and the new one not in `Current` yet.
+    case archived(RelativePath)
+    /// In `Current`, but not in the catalog yet.
+    case published(RelativePath)
+    /// Every step of a batch is done, but the journal does not say so yet.
+    case moved(Int)
+    /// The journal says so, but the catalog does not know yet.
+    case settled(Int)
+    case recorded(Int)
+    /// The catalog has finished the run, and its journal is still there.
+    case finished
+    /// Before an interrupted step is looked at.
+    case recovering(RelativePath)
+    /// A batch of an interrupted run is sorted out, but the catalog does not know yet.
+    case recovered(Int)
+
+    /// Without the details, for the command line.
+    package var name: String { String(String(describing: self).prefix { $0 != "(" }) }
+}
+
+/// Lets a run stand still without losing files that are half copied.
+final class PauseGate: Sendable {
+    private let state = Mutex(false)
+
+    var isPaused: Bool {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+
+    /// Keeps a pool thread waiting. The checkpoints show that it is still alive and end it on a stop.
+    func checkpoint(_ job: IOJob) throws {
+        try job.checkpoint()
+        while isPaused {
+            usleep(50_000)
+            try job.checkpoint()
+        }
+    }
+
+    func wait() async throws {
+        while isPaused { try await Task.sleep(for: .milliseconds(50)) }
+    }
+}

@@ -2,9 +2,18 @@ import Foundation
 import Synchronization
 
 public struct RunProgress: Hashable, Sendable {
-    public enum Phase: String, Hashable, Sendable { case preparing, scanning, copying, finishing }
+    public enum Phase: String, Hashable, Sendable { 
+        case preparing
+        /// Finishes or undoes what an interrupted run has left open.
+        case recovering
+        case scanning, copying
+        /// The destination is gone. Glider looks for it again and again.
+        case waitingForDestination
+        case finishing
+    }
 
     public internal(set) var phase = Phase.preparing
+    public internal(set) var isPaused = false
     /// What the scan has seen so far.
     public internal(set) var itemsFound = 0
     /// Files and links that were copied, compared or omitted.

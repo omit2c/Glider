@@ -48,6 +48,11 @@ public actor Catalog {
             "SELECT \(Source.columns) FROM source WHERE folder_name = ?", [folderName], map: Source.init)[0]
     }
 
+    /// Takes the folder that is there now for the source from here on. Only the user can decide that.
+    public func updateIdentity(of source: Source.ID, volumeID: String?, rootID: String?) throws {
+        try database.run("UPDATE source SET volume_id = ?, root_id = ? WHERE id = ?", [volumeID, rootID, source])
+    }
+
     public func sources() throws -> [Source] {
         try database.query("SELECT \(Source.columns) FROM source ORDER BY id", map: Source.init)
     }
@@ -55,13 +60,13 @@ public actor Catalog {
     // MARK: Runs
 
     /// Fails while another run is open. After a crash, that run has to be recovered and finished first.
-    public func beginRun(at date: Date = .now, timeZone: TimeZone = .current) throws -> Run {
+    public func beginRun(strategy: Strategy = .versioned, at date: Date = .now, timeZone: TimeZone = .current) throws -> Run {
         try database.transaction {
             if let open = try latestRun(), open.status == .running { throw CatalogError.runStillOpen(open.id) }
             let uuid = UUID()
             try database.run(
-                "INSERT INTO run (uuid, started_at, status, folder_name) VALUES (?, ?, 'running', ?)",
-                [uuid.uuidString, date.milliseconds, Self.folderName(date: date, uuid: uuid, timeZone: timeZone)])
+                "INSERT INTO run (uuid, started_at, status, folder_name, strategy) VALUES (?, ?, 'running', ?, ?)",
+                [uuid.uuidString, date.milliseconds, Self.folderName(date: date, uuid: uuid, timeZone: timeZone), strategy.rawValue])
             return try latestRun()!
         }
     }
@@ -77,6 +82,16 @@ public actor Catalog {
     /// The last attempt, whatever became of it. Still `running` after a crash.
     public func latestRun() throws -> Run? {
         try database.query("SELECT \(Run.columns) FROM run ORDER BY id DESC LIMIT 1", map: Run.init).first
+    }
+
+    public func run(_ id: Run.ID) throws -> Run? {
+        try database.query("SELECT \(Run.columns) FROM run WHERE id = ?", [id], map: Run.init).first
+    }
+
+    /// Every run, by the name of its folder at the destination.
+    public func runsByFolder() throws -> [String: Run] {
+        let runs = try database.query("SELECT \(Run.columns) FROM run", map: Run.init)
+        return Dictionary(uniqueKeysWithValues: runs.map { ($0.folderName, $0) })
     }
 
     private static func folderName(date: Date, uuid: UUID, timeZone: TimeZone) -> String {
@@ -95,6 +110,16 @@ public actor Catalog {
         try database.transaction {
             try requireOpen(run)
             for change in changes { try apply(change, source: source, run: run) }
+        }
+    }
+
+    /// Records the results of one batch of the journal, together with its number. After a crash, the
+    /// number tells which batches are still missing here.
+    public func record(_ changes: [(source: Source.ID, change: Change)], run: Run.ID, batch: Int) throws {
+        try database.transaction {
+            try requireOpen(run)
+            for (source, change) in changes { try apply(change, source: source, run: run) }
+            try database.run("UPDATE run SET journal_batch = ? WHERE id = ?", [Int64(batch), run])
         }
     }
 
@@ -150,8 +175,12 @@ public actor Catalog {
             let changed = try database.run("""
                 UPDATE entry SET end_run = ?, area = ?, area_run = ?
                 WHERE source_id = ? AND parent = ? AND name = ? AND area = 0 AND end_run IS NULL
-                """, [run, location.area, location.run, source, parent, name])
-            guard changed == 1 else { throw CatalogError.nothingInCurrent(path) }
+                  AND NOT (kind = 1 AND EXISTS (
+                    SELECT 1 FROM entry inside
+                    WHERE inside.source_id = entry.source_id AND inside.parent = ? AND inside.area = 0 AND inside.end_run IS NULL
+                  ))
+                """, [run, location.area, location.run, source, parent, name, path.bytes])
+            guard try changed == 1 || openEntry(at: path, source: source) != nil else { throw CatalogError.nothingInCurrent(path) }
 
         case .moved(let entry, let location):
             try moveEntry(entry, to: location)
@@ -171,13 +200,13 @@ public actor Catalog {
         try database.run("""
             INSERT INTO entry (
               source_id, parent, name, kind, size, mtime_ns, mode, sha256, link_target,
-              source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, area
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+              source_inode, source_ctime_ns, dest_size, dest_mtime_ns, first_run, attributes_sha256, area
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             """, [
                 source, parent, name, Int64(version.kind.rawValue), version.size, version.modifiedNanoseconds,
                 Int64(version.mode), version.sha256, version.linkTarget, Int64(bitPattern: version.sourceInode),
                 version.sourceStatusChangedNanoseconds, version.destination?.size,
-                version.destination?.modifiedNanoseconds, run,
+                version.destination?.modifiedNanoseconds, run, version.attributesSHA256,
             ])
         // A retry that succeeded settles the earlier omission.
         try database.run(

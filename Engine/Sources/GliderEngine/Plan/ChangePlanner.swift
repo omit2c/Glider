@@ -65,7 +65,10 @@ public struct ChangePlanner: Sendable {
 public struct KnownSource: Sendable {
     /// The folder name at the destination.
     public let name: RelativePath
-    let isSameFolder: Bool
+    /// Set once the user has confirmed a new folder.
+    var isSameFolder: Bool
+    /// Set once the user has confirmed that everything is gone on purpose.
+    var mayBeEmpty = false
     var open: [Catalog.Entry]
     var retained: [Catalog.Entry]
 

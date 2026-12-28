@@ -83,4 +83,27 @@ extension RelativePath: CustomStringConvertible {
     public var description: String { String(decoding: bytes, as: UTF8.self) }
 }
 
+/// Text where possible. Bytes that are not UTF-8 are kept as they are, in an object of their own.
+extension RelativePath: Codable {
+    private enum Keys: String, CodingKey { case bytes }
+
+    public init(from decoder: any Decoder) throws {
+        if let text = try? decoder.singleValueContainer().decode(String.self) {
+            try self.init(text)
+        } else {
+            try self.init(validating: Array(decoder.container(keyedBy: Keys.self).decode(Data.self, forKey: .bytes)))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        if let text = String(validating: bytes, as: UTF8.self) {
+            var value = encoder.singleValueContainer()
+            try value.encode(text)
+        } else {
+            var values = encoder.container(keyedBy: Keys.self)
+            try values.encode(Data(bytes), forKey: .bytes)
+        }
+    }
+}
+
 public enum PathError: Error { case empty, invalidComponent }

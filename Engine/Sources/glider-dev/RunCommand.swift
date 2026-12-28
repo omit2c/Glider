@@ -1,16 +1,20 @@
 import Foundation
 import GliderEngine
+import Synchronization
 
 /// `glider-dev run`: one backup run with plain text output.
 enum RunCommand {
     static let usage = """
                glider-dev run --preset <file> [--dry-run] [--catalogs <folder>]
+                     [--confirm <source>=<count>] [--accept-empty <source>] [--accept-new-folder <source>] [--accept-unclear]
         """
 
     private struct Options {
         var preset: URL?
         var catalogs = URL.applicationSupportDirectory.appending(path: "Glider/Catalogs")
         var isDryRun = false
+        var approvals: [RelativePath: Approval] = [:]
+        var acceptsUnclear = false
 
         init?(_ arguments: [String]) {
             var rest = arguments[...]
@@ -23,6 +27,15 @@ enum RunCommand {
                 case "--catalogs":
                     guard let path = rest.popFirst() else { return nil }
                     catalogs = URL(filePath: path, directoryHint: .isDirectory)
+                case "--confirm":
+                    guard let parts = rest.popFirst()?.split(separator: "="), parts.count == 2, let count = Int(parts[1]),
+                          let source = try? RelativePath(String(parts[0])) else { return nil }
+                    approvals[source, default: Approval()].affected = count
+                case "--accept-empty", "--accept-new-folder":
+                    guard let source = rest.popFirst().flatMap({ try? RelativePath($0) }) else { return nil }
+                    let part = argument == "--accept-empty" ? \Approval.allowsEmptySource : \Approval.allowsNewFolder
+                    approvals[source, default: Approval()][keyPath: part] = true
+                case "--accept-unclear": acceptsUnclear = true
                 default: return nil
                 }
             }
@@ -38,10 +51,13 @@ enum RunCommand {
         let coordinator = RunCoordinator(
             preset: preset, profiles: RuleProfile.builtIn, catalogFolder: options.catalogs,
             writer: Writer(macID: macID, macName: Host.current().localizedName ?? "Mac"),
-            save: { try PresetStore.write($0, to: file) })
+            approvals: options.approvals, acceptingUnclear: options.acceptsUnclear, patience: .init(), batchSize: batchSize,
+            save: { try PresetStore.write($0, to: file) }, hook: stop)
 
         if options.isDryRun {
-            show(try await coordinator.preview())
+            let plan = try await coordinator.preview()
+            show(plan)
+            for source in plan.sources where coordinator.isHeld(source) { show(source.extent, heldIn: source.name) }
             return 0
         }
         let run = Task { await coordinator.run() }
@@ -70,6 +86,30 @@ enum RunCommand {
         return new
     }
 
+    // MARK: Interruptions for tests
+
+    #if DEBUG
+    private static let batchSize = ProcessInfo.processInfo.environment["GLIDER_BATCH"].flatMap(Int.init) ?? 256
+    private static let passed = Mutex(0)
+
+    /// With `GLIDER_STOP=published:3`, the process kills itself when it gets to this point the third time.
+    /// That leaves everything as it is, like a crash or `kill -9`.
+    private static let stop: @Sendable (RunPoint) throws -> Void = {
+        let parts = ProcessInfo.processInfo.environment["GLIDER_STOP"]?.split(separator: ":") ?? []
+        guard parts.count == 2, let count = Int(parts[1]) else { return { _ in } }
+        return { point in
+            guard point.name == parts[0] else { return }
+            passed.withLock { passed in
+                passed += 1
+                if passed == count { kill(getpid(), SIGKILL) }
+            }
+        }
+    }()
+    #else
+    private static let batchSize = 256
+    private static let stop: @Sendable (RunPoint) throws -> Void = { _ in }
+    #endif
+
     // MARK: Output
 
     private static func show(_ plan: ChangePlan) {
@@ -92,6 +132,12 @@ enum RunCommand {
         if !plan.isComplete { print("The scan is incomplete.") }
     }
 
+    private static func show(_ extent: ChangePlan.Extent, heldIn source: RelativePath) {
+        print("waiting for confirmation in \(source): \(extent.affected) of \(extent.previous.count) items would change")
+        print("  removed: \(text(extent.removals)); replaced: \(text(extent.replacements)); other kind: \(text(extent.kindChanges))")
+        print("  confirm with --confirm \(source)=\(extent.affected)")
+    }
+
     private static func show(_ progress: RunProgress) {
         let files = "\(progress.filesDone) of \(progress.filesTotal.map(String.init) ?? "?") files"
         let bytes = "\(text(progress.bytesDone)) of \(progress.bytesTotal.map(text) ?? "?")"
@@ -101,7 +147,10 @@ enum RunCommand {
     }
 
     private static func show(_ report: RunReport) {
-        for omission in report.omissions { print("omitted: \(omission.item.fullPath) (\(omission.reason.code))") }
+        for omission in report.omissions { print("omitted: \(omission.item.fullPath) (\(omission.reason.code)\(omission.isAccepted ? ", accepted" : ""))") }
+        for (source, extent) in report.held { show(extent, heldIn: source) }
+        for item in report.missingCopies { print("copy was missing at the destination: \(item.fullPath)") }
+        if let run = report.recovered { print("recovered run \(run)") }
         for (item, reason) in report.skipped.sorted(by: { $0.key.fullPath < $1.key.fullPath }) {
             print("skipped: \(item.fullPath) (\(reason))")
         }
@@ -112,7 +161,8 @@ enum RunCommand {
             print("not kept: \(loss) of \(affected.count) items, for example \(affected.examples[0].fullPath)")
         }
         if report.losesPermissions { print("not kept: permissions, the destination does not store them") }
-        print("copied: \(text(report.copied)), updated in the catalog: \(report.catalogUpdates)")
+        print("copied: \(text(report.copied)), of these replaced: \(text(report.replaced)), deleted: \(text(report.deleted))")
+        print("updated in the catalog: \(report.catalogUpdates)")
         if let failure = report.failure { print("reason: \(failure)") }
         print("status: \(report.status.rawValue)")
     }

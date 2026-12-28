@@ -106,15 +106,25 @@ extension DestinationStore {
         try ensureFolder(self.path(place), for: place)
     }
 
-    /// Removes a folder from `Current` if it is empty. Returns false if something is left in it.
+    /// Removes a folder from `Current` if it is empty. Returns false if something is left in it. The file
+    /// in which Finder keeps its view settings does not count, or folders that someone has looked at
+    /// would stay forever.
     public func removeFolder(_ path: RelativePath) throws -> Bool {
         try requireClaim()
         let place = DestinationPlace.current(path)
         let full = try self.path(place)
         _ = state.withLock { $0.folders.remove(full) }
-        guard unlinkat(root.descriptor, full.cString, AT_REMOVEDIR | AT_SYMLINK_NOFOLLOW_ANY) != 0 else { return true }
+        if try removeEmpty(full, place) { return true }
+        guard try root.names(in: full) == [".DS_Store"] else { return false }
+        try root.remove(full.appending(Array(".DS_Store".utf8)), for: place)
+        return try removeEmpty(full, place)
+    }
+
+    private func removeEmpty(_ path: RelativePath, _ place: DestinationPlace) throws -> Bool {
+        guard unlinkat(root.descriptor, path.cString, AT_REMOVEDIR | AT_SYMLINK_NOFOLLOW_ANY) != 0 else { return true }
         switch root.error(errno, place) {
-        case .failed(_, errno: ENOENT): return true
+        // Not a folder means that a file has taken its place, or that of a folder above.
+        case .failed(_, errno: ENOENT), .failed(_, errno: ENOTDIR): return true
         case .failed(_, errno: ENOTEMPTY), .failed(_, errno: EEXIST): return false
         case let error: throw error
         }

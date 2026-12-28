@@ -167,9 +167,18 @@ final class OpenFolder: Sendable {
 
     /// Returns false if the volume cannot do this, which is the case for SMB shares.
     func flushVolume(marker: RelativePath) throws -> Bool {
+        let simulated = simulation?.answer(.flushVolume, marker)
+        #if DEBUG
+        // Flushing the whole disk of a busy Mac dozens of times makes tests slow, and says nothing about a
+        // process that was killed.
+        if simulated == nil, getenv("GLIDER_NO_FLUSH") != nil {
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else { throw DestinationError.connectionLost }
+            return true
+        }
+        #endif
         // Unlike most calls, this one returns the error code and leaves `errno` alone.
-        let code = simulation?.answer(.flushVolume, marker)
-            ?? fsync_volume_np(descriptor, Int32(SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT))
+        let code = simulated ?? fsync_volume_np(descriptor, Int32(SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT))
         if code == ENOTSUP { return false }
         guard code == 0 else { throw error(code < 0 ? errno : code) }
         return true
@@ -219,6 +228,22 @@ final class OpenFolder: Sendable {
         let count = Darwin.read(file, &data, data.count)
         guard count >= 0 else { throw error(errno) }
         return Data(data.prefix(count))
+    }
+
+    /// Unlike `read`, for files of any size.
+    func readAll(_ path: RelativePath) throws -> Data? {
+        let file = openat(descriptor, path.cString, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        if file < 0, errno == ENOENT { return nil }
+        guard file >= 0 else { throw error(errno) }
+        defer { Darwin.close(file) }
+        var data = Data(), block = [UInt8](repeating: 0, count: 1 << 20)
+        while true {
+            let count = Darwin.read(file, &block, block.count)
+            if count < 0, errno == EINTR { continue }
+            guard count >= 0 else { throw error(errno) }
+            if count == 0 { return data }
+            data.append(contentsOf: block.prefix(count))
+        }
     }
 
     /// Creates a small file and flushes it.

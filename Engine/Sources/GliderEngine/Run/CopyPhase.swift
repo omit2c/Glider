@@ -1,22 +1,17 @@
 import Foundation
 import Synchronization
 
-/// Moments at which tests interfere, and at which later the process can be stopped on purpose.
-enum RunPoint: Hashable, Sendable {
-    /// Before each block of a source file.
-    case reading(RelativePath)
-    /// In `Current`, but not in the catalog yet.
-    case published(RelativePath)
-}
-
 /// Carries out the plan of one run. Many tasks may wait here, but only the threads of the two pools
 /// touch files, so their number is the number of copy workers.
+///
+/// Files are only prepared here, in the staging area. The ledger publishes them in batches.
 struct CopyPhase: Sendable {
     static let largeFileSize: Int64 = 64 << 20
 
     struct Source: Sendable {
         let scan: ScanSource
         let known: KnownSource
+        let protection: Protection
     }
 
     private struct Work: Sendable {
@@ -34,6 +29,8 @@ struct CopyPhase: Sendable {
         let bytes: Int64
         /// Reduced to what the catalog has of this package.
         let known: KnownSource
+        /// Nothing may be deleted in the whole source, so not here either.
+        let mayDelete: Bool
     }
 
     let store: DestinationStore
@@ -41,47 +38,57 @@ struct CopyPhase: Sendable {
     let meter: ProgressMeter
     let matcher: RuleMatcher
     let cloudMode: CloudMode
+    let strategy: Strategy
     let smallFiles: IOThreadPool
     let largeFiles: IOThreadPool
     let stallLimit: Duration
     let retryDelays: [Duration]
+    let gate: PauseGate
+    let steps: StepCounter
     let hook: @Sendable (RunPoint) throws -> Void
-    private let steps = StepCounter()
     private let failedFolders = FailedFolders()
 
     init(
         store: DestinationStore, ledger: RunLedger, meter: ProgressMeter, matcher: RuleMatcher, cloudMode: CloudMode,
-        smallFiles: IOThreadPool, largeFiles: IOThreadPool, stallLimit: Duration, retryDelays: [Duration],
-        hook: @escaping @Sendable (RunPoint) throws -> Void
+        strategy: Strategy, smallFiles: IOThreadPool, largeFiles: IOThreadPool, stallLimit: Duration,
+        retryDelays: [Duration], gate: PauseGate, steps: StepCounter, hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
         self.store = store
         self.ledger = ledger
         self.meter = meter
         self.matcher = matcher
         self.cloudMode = cloudMode
+        self.strategy = strategy
         self.smallFiles = smallFiles
         self.largeFiles = largeFiles
         self.stallLimit = stallLimit
         self.retryDelays = retryDelays
+        self.gate = gate
+        self.steps = steps
         self.hook = hook
     }
 
     // MARK: Everything
 
+    /// First folders, because files need them. Deletions come last, so a run that is stopped early has
+    /// added what is new and taken nothing away.
     func run(_ plan: ChangePlan, of sources: [Source]) async throws {
-        var folders: [Work] = [], small: [Work] = [], large: [Work] = [], packages: [Package] = []
+        var clearing: [Work] = [], folders: [Work] = [], small: [Work] = [], large: [Work] = [], packages: [Package] = []
+        var deletions: [(source: Source, entries: [Catalog.Entry])] = []
         var filesTotal = 0, bytesTotal: Int64 = 0
         for (part, source) in zip(plan.sources, sources) {
             var finder = PackageFinder(source: source.scan, matcher: matcher)
-            let list = Worklist(part) { finder.package(around: $0, isFolder: $1) }
+            let list = Worklist(part, isHeld: source.protection.isHeld) { finder.package(around: $0, isFolder: $1) }
             await ledger.omit(list.omissions)
-            for item in list.folderUpdates { await ledger.add(item.folderUpdate, to: part.name) }
+            for item in list.folderUpdates { await ledger.add([[item.folderUpdate(in: part.name)]]) }
+            clearing += list.clearingFolders.map { Work(source: source, item: $0) }
             folders += list.newFolders.map { Work(source: source, item: $0) }
             for item in list.files {
                 let work = Work(source: source, item: item)
                 if work.isLarge { large.append(work) } else { small.append(work) }
             }
-            let found = Self.packages(list.packages, in: source, &finder)
+            deletions.append((source, list.deletions))
+            let found = Self.packages(list.packages, in: source, mayDelete: part.deletionBlock == nil, &finder)
             packages += found
             filesTotal += list.files.count + found.reduce(0) { $0 + $1.files }
             bytesTotal += list.files.reduce(0) { $0 + $1.contentSize } + found.reduce(0) { $0 + $1.bytes }
@@ -92,6 +99,7 @@ struct CopyPhase: Sendable {
             $0.bytesTotal = bytesTotal
         }
 
+        try await clear(clearing)
         _ = try await concurrently(folders) { try await createFolder($0) }
         let work = (small, large, packages)
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -101,47 +109,64 @@ struct CopyPhase: Sendable {
             group.addTask { _ = try await concurrently(work.2) { try await backUp($0) } }
             while try await group.next() != nil {}
         }
+        for (source, entries) in deletions { try await remove(entries, of: source) }
+        try await ledger.commitAll()
     }
 
+    /// Finds what the catalog has of each package. Its earlier spelling belongs to it, too, and a file
+    /// that had the name of the package.
     private static func packages(
-        _ amounts: [RelativePath: Worklist.Amount], in source: Source, _ finder: inout PackageFinder
+        _ amounts: [RelativePath: Worklist.Amount], in source: Source, mayDelete: Bool, _ finder: inout PackageFinder
     ) -> [Package] {
         guard !amounts.isEmpty else { return [] }
-        func grouped(_ entries: [Catalog.Entry]) -> [RelativePath?: [Catalog.Entry]] {
-            Dictionary(grouping: entries) { finder.package(around: $0.path, isFolder: $0.version.kind == .folder) }
+        let name = source.scan.name
+        let roots = Set(amounts.keys.map { SearchText.fold($0.bytes) })
+        func grouped(_ entries: [Catalog.Entry]) -> [[UInt8]: [Catalog.Entry]] {
+            var groups: [[UInt8]: [Catalog.Entry]] = [:]
+            for entry in entries {
+                let package = finder.package(around: entry.path, isFolder: entry.version.kind == .folder)
+                let root = SearchText.fold((package ?? name.appending(entry.path)).bytes)
+                if roots.contains(root) { groups[root, default: []].append(entry) }
+            }
+            return groups
         }
         let open = grouped(source.known.open), retained = grouped(source.known.retained)
         return amounts.sorted { $0.key < $1.key }.map { path, amount in
             var known = source.known
-            known.open = open[path] ?? []
-            known.retained = retained[path] ?? []
-            return Package(source: source, path: path, files: amount.files, bytes: amount.bytes, known: known)
-        }
-    }
-
-    /// Keeps enough tasks waiting to occupy all threads, but not one for each of a million files.
-    private func concurrently<Item: Sendable, Result: Sendable>(
-        _ items: [Item], _ body: @escaping @Sendable (Item) async throws -> Result
-    ) async throws -> [Result] {
-        try await withThrowingTaskGroup(of: Result.self) { group in
-            var results: [Result] = []
-            for (index, item) in items.enumerated() {
-                if index >= 64, let result = try await group.next() { results.append(result) }
-                try Task.checkCancellation()
-                group.addTask { try await body(item) }
-            }
-            while let result = try await group.next() { results.append(result) }
-            return results
+            known.open = open[SearchText.fold(path.bytes)] ?? []
+            known.retained = retained[SearchText.fold(path.bytes)] ?? []
+            // It is there, or it would have been deleted as a whole. So nothing in it is no accident.
+            known.mayBeEmpty = true
+            return Package(
+                source: source, path: path, files: amount.files, bytes: amount.bytes, known: known, mayDelete: mayDelete)
         }
     }
 
     // MARK: Folders
 
+    /// Makes room for folders. Whatever is inside them has to wait for this.
+    private func clear(_ folders: [Work]) async throws {
+        guard !folders.isEmpty else { return }
+        let steps = folders.map { Step(folder: $0.item, of: $0.source.scan.name, strategy) }
+        await ledger.add(Self.levels(steps).map(\.steps))
+        try await ledger.commitAll()
+        for folder in folders where await ledger.hasOmitted(folder.reportItem) { failedFolders.add(folder.path) }
+    }
+
+    /// Groups steps by the depth of their path, the highest folders first.
+    private static func levels(_ steps: [Step]) -> [(depth: Int, steps: [Step])] {
+        Dictionary(grouping: steps) { $0.path.components.count }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
     private func createFolder(_ work: Work) async throws {
         do {
-            try await smallFiles.run(stallLimit: stallLimit) { _ in try store.createFolder(work.path) }
-            let facts = work.item.facts
-            await ledger.add(.added(.init(path: work.item.path, facts: facts)), to: work.source.scan.name, copied: facts)
+            if failedFolders.contain(work.path) {
+                await ledger.omit([.init(item: work.reportItem, reason: .insideOmittedFolder)])
+            } else {
+                // Right away, because the files that go into it are published in any order.
+                try await smallFiles.run(stallLimit: stallLimit) { _ in try store.createFolder(work.path) }
+                await ledger.add([[Step(folder: work.item, of: work.source.scan.name, strategy)]])
+            }
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
             failedFolders.add(work.path)
@@ -153,31 +178,19 @@ struct CopyPhase: Sendable {
     // MARK: Single files
 
     private func backUp(_ work: Work) async throws {
+        try await gate.wait()
         let portion = ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter)
         defer { portion.finish() }
         do {
             if failedFolders.contain(work.path) {
                 await ledger.omit([.init(item: work.reportItem, reason: .insideOmittedFolder)])
-            } else if let old = work.item.previous?.version {
-                if let facts = try await retrying({ try await verify(work, against: old, portion) }) {
-                    await ledger.add(.sourceTouched(work.item.path, facts), to: work.source.scan.name)
-                } else {
-                    await ledger.omit([.init(item: work.reportItem, reason: .notYetSupported(.replacement))])
-                }
+            } else if work.item.change == .verifyAtSource, let facts = try await retrying({ try await verify(work, portion) }) {
+                await ledger.add([[touched(work, facts)]])
+            } else if work.item.change == .verifyAtSource, !work.source.protection.allowsAnotherReplacement() {
+                await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
             } else {
-                let copy = try await retrying {
-                    try await pool(for: work).run(stallLimit: stallLimit) { job in
-                        let copy = try stage(work, portion, job)
-                        do {
-                            try publish(copy, at: work.path, job)
-                        } catch {
-                            try? store.discard(copy)
-                            throw error
-                        }
-                        return copy
-                    }
-                }
-                await ledger.add(copy, as: work.reportItem)
+                let copy = try await retrying { try await stage(work, portion) }
+                await add(copy, work)
             }
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
@@ -186,44 +199,77 @@ struct CopyPhase: Sendable {
         try await ledger.commitIfDue()
     }
 
+    private func add(_ copy: StagedCopy, _ work: Work) async {
+        await ledger.add([[Step(copy, for: work.item, of: work.source.scan.name, strategy)]])
+        await ledger.note(copy.losses, of: work.reportItem)
+    }
+
+    private func touched(_ work: Work, _ facts: FileFacts) -> Step {
+        Step(.sourceTouched(work.item.path, facts), at: work.item.path, of: work.source.scan.name)
+    }
+
     private func pool(for work: Work) -> IOThreadPool { work.isLarge ? largeFiles : smallFiles }
 
+    /// Tries again after a while if the file changed meanwhile, or if the error may pass by itself.
     private func retrying<Value: Sendable>(_ attempt: () async throws -> Value) async throws -> Value {
         for delay in retryDelays {
-            do { return try await attempt() } catch SourceError.changed {}
+            do { return try await attempt() } catch where Self.mayPass(error) {}
             try await Task.sleep(for: delay)
+            try await gate.wait()
         }
         return try await attempt()
     }
 
-    // MARK: Steps on a pool thread
+    private static let passingCodes: Set<Int32> = [EIO, EAGAIN, EBUSY, ETXTBSY, EINTR, EMFILE, ENFILE, ENOMEM, ENOBUFS]
 
-    private func stage(_ work: Work, _ portion: ProgressPortion, _ job: IOJob) throws -> StagedCopy {
-        try store.path(.current(work.path))   // before copying a file whose name cannot be kept
-        let run = ledger.run.folderName, step = steps.next()
-        let worker = "\(work.isLarge ? "large" : "small")-\(job.worker)"
-        if work.item.facts.kind == .link {
-            return try store.stageLink(work.path, in: work.source.scan, run: run, worker: worker, step: step)
-        }
-        return try counting(work, portion, job) { checkpoint, read in
-            let file = try SourceFile(work.path, in: work.source.scan)
-            return try store.stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint, progress: read)
+    private static func mayPass(_ error: any Error) -> Bool {
+        switch error {
+        case SourceError.changed: true
+        case SourceError.failed(_, let code), DestinationError.failed(.some, let code): passingCodes.contains(code)
+        default: false
         }
     }
 
-    /// Returns what the source says about the item now, or nothing if its contents have changed.
-    private func verify(
-        _ work: Work, against old: Catalog.Version, _ portion: ProgressPortion
-    ) async throws -> FileFacts? {
+    // MARK: Steps on a pool thread
+
+    private func stage(_ work: Work, _ portion: ProgressPortion) async throws -> StagedCopy {
         try await pool(for: work).run(stallLimit: stallLimit) { job in
+            try store.path(.current(work.path))   // before copying a file whose name cannot be kept
+            let run = ledger.run.folderName, step = steps.next()
+            let worker = "\(work.isLarge ? "large" : "small")-\(job.worker)"
+            let copy: StagedCopy
+            if work.item.facts.kind == .link {
+                copy = try store.stageLink(work.path, in: work.source.scan, run: run, worker: worker, step: step)
+            } else {
+                copy = try counting(work, portion, job) { checkpoint, read in
+                    let file = try SourceFile(work.path, in: work.source.scan)
+                    return try store.stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint, progress: read)
+                }
+            }
+            try hook(.staged(work.path))
+            return copy
+        }
+    }
+
+    private struct Differs: Error {}
+
+    /// Returns what the source says about the item now, or nothing if it differs from the backup.
+    private func verify(_ work: Work, _ portion: ProgressPortion) async throws -> FileFacts? {
+        let old = work.item.previous!.version
+        return try await pool(for: work).run(stallLimit: stallLimit) { job in
             if old.kind == .link {
                 let link = try SourceFile.link(work.path, in: work.source.scan)
                 return link.target == old.linkTarget && link.facts.hasSizeAndTime(of: old) ? link.facts : nil
             }
-            let file = try SourceFile(work.path, in: work.source.scan)
-            guard file.facts.hasSizeAndTime(of: old) else { return nil }
-            let sha256 = try counting(work, portion, job) { try file.checksum(checkpoint: $0, progress: $1) }
-            return sha256 == old.sha256 ? file.facts : nil
+            do {
+                return try counting(work, portion, job) { checkpoint, read in
+                    let file = try SourceFile(work.path, in: work.source.scan)
+                    guard file.facts.hasSizeAndTime(of: old), file.attributesChecksum() == old.attributesSHA256,
+                          try file.checksum(checkpoint: checkpoint, progress: read) == old.sha256
+                    else { throw Differs() }
+                    return file.facts
+                }
+            } catch is Differs { return nil }
         }
     }
 
@@ -236,7 +282,7 @@ struct CopyPhase: Sendable {
         do {
             return try body({
                 try hook(.reading(work.path))
-                try job.checkpoint()
+                try gate.checkpoint(job)
             }, {
                 count += Int64($0)
                 portion.read($0)
@@ -247,27 +293,13 @@ struct CopyPhase: Sendable {
         }
     }
 
-    private func publish(_ copy: StagedCopy, at path: RelativePath, _ job: IOJob) throws {
-        try job.checkpoint()
-        let place = DestinationPlace.current(path)
-        do {
-            try store.perform(Move(from: copy.place, to: place, copy: copy.destination))
-        } catch let error as DestinationError {
-            // A run that lost its destination may have moved files without recording them.
-            guard case .nameTaken = error, try store.holds(copy, at: place, checkpoint: job.checkpoint) else { throw error }
-            try store.discard(copy)
-        }
-        try hook(.published(path))
-    }
-
     // MARK: Packages
 
     private enum PackageResult: Sendable {
         case staged(Work, StagedCopy)
         case touched(Work, FileFacts)
         case omitted(Work, RunReport.Reason)
-        /// The contents differ from the backup.
-        case replaced
+        case awaitingConfirmation
         case changedMeanwhile
     }
 
@@ -282,11 +314,20 @@ struct CopyPhase: Sendable {
 
         for delay in [nil] + retryDelays {
             if let delay { try await Task.sleep(for: delay) }
+            try await gate.wait()
+            if failedFolders.contain(package.path) {
+                reason = .insideOmittedFolder
+                break
+            }
             let before = await look(at: package)
             try Task.checkCancellation()
             let list = Worklist(before.plan)
-            if list.needsMoreThanNewItems {
-                reason = .notYetSupported(.replacement)
+            if list.isBlocked || !list.deletions.isEmpty && !package.mayDelete {
+                reason = .inTheWay
+                break
+            }
+            if list.changesExistingCopies, package.source.protection.isHeld {
+                reason = .awaitingConfirmation
                 break
             }
             for (path, copy) in staged where before.facts[path].map(copy.facts.isUnchanged) != true {
@@ -309,16 +350,17 @@ struct CopyPhase: Sendable {
                 switch $0 {
                 case .staged(let work, let copy): isAsBefore(copy.facts, work.path)
                 case .touched(let work, let facts): isAsBefore(facts, work.path)
-                case .omitted, .replaced: true
+                case .omitted, .awaitingConfirmation: true
                 case .changedMeanwhile: false
                 }
             }
             guard isUnchanged else { continue }
-            if results.contains(where: { if case .replaced = $0 { true } else { false } }) {
-                reason = .notYetSupported(.replacement)
+            if results.contains(where: { if case .awaitingConfirmation = $0 { true } else { false } }) {
+                reason = .awaitingConfirmation
                 break
             }
-            try await publish(list, results, of: package)
+            await publish(list, results, of: package)
+            try await ledger.commitIfDue()
             return
         }
         try await discard(Array(staged.values))
@@ -345,10 +387,11 @@ struct CopyPhase: Sendable {
     private func prepare(_ work: Work, kept: StagedCopy?, _ portion: ProgressPortion) async throws -> PackageResult {
         if let kept { return .staged(work, kept) }
         do {
-            if let old = work.item.previous?.version {
-                return try await verify(work, against: old, portion).map { .touched(work, $0) } ?? .replaced
+            if work.item.change == .verifyAtSource {
+                if let facts = try await verify(work, portion) { return .touched(work, facts) }
+                guard work.source.protection.allowsAnotherReplacement() else { return .awaitingConfirmation }
             }
-            return .staged(work, try await pool(for: work).run(stallLimit: stallLimit) { try stage(work, portion, $0) })
+            return .staged(work, try await stage(work, portion))
         } catch SourceError.changed, SourceError.missing {
             return .changedMeanwhile
         } catch {
@@ -357,28 +400,24 @@ struct CopyPhase: Sendable {
         }
     }
 
-    private func publish(_ list: Worklist, _ results: [PackageResult], of package: Package) async throws {
+    /// Puts everything into one batch, so that a crash cannot leave half of it.
+    private func publish(_ list: Worklist, _ results: [PackageResult], of package: Package) async {
         let source = package.source.scan.name
         await ledger.omit(list.omissions)
-        _ = try await concurrently(list.newFolders.map { Work(source: package.source, item: $0) }) { try await createFolder($0) }
-        for folder in list.folderUpdates { await ledger.add(folder.folderUpdate, to: source) }
-        _ = try await concurrently(results) { result in
+        var files: [Step] = []
+        for result in results {
             switch result {
             case .staged(let work, let copy):
-                do {
-                    try await smallFiles.run(stallLimit: stallLimit) { try publish(copy, at: work.path, $0) }
-                    await ledger.add(copy, as: work.reportItem)
-                } catch {
-                    guard let reason = RunReport.Reason(error) else { throw error }
-                    try await discard([copy])
-                    await ledger.omit([.init(item: work.reportItem, reason: reason)])
-                }
-            case .touched(let work, let facts): await ledger.add(.sourceTouched(work.item.path, facts), to: source)
+                files.append(Step(copy, for: work.item, of: source, strategy))
+                await ledger.note(copy.losses, of: work.reportItem)
+            case .touched(let work, let facts): files.append(touched(work, facts))
             case .omitted(let work, let reason): await ledger.omit([.init(item: work.reportItem, reason: reason)])
-            case .replaced, .changedMeanwhile: break
+            case .awaitingConfirmation, .changedMeanwhile: break
             }
-            try await ledger.commitIfDue()
         }
+        files += list.folderUpdates.map { $0.folderUpdate(in: source) }
+        let folders = (list.clearingFolders + list.newFolders).map { Step(folder: $0, of: source, strategy) }
+        await ledger.add(Self.levels(folders).map(\.steps) + [files] + removals(of: list.deletions, source))
     }
 
     private func discard(_ copies: [StagedCopy]) async throws {
@@ -386,10 +425,47 @@ struct CopyPhase: Sendable {
             try await smallFiles.run(stallLimit: stallLimit) { _ in try store.discard(copy) }
         }
     }
+
+    // MARK: Deletions
+
+    /// Looks at the source once more, because hours may have passed since the scan. What is there again
+    /// is left for the next run.
+    private func remove(_ entries: [Catalog.Entry], of source: Source) async throws {
+        try await gate.wait()
+        let name = source.scan.name
+        let gone = try await concurrently(entries.chunked(by: 256)) { entries in
+            try await smallFiles.run(stallLimit: stallLimit) { job in
+                try entries.filter {
+                    try job.checkpoint()
+                    return SourceFile.isMissing(name.appending($0.path), in: source.scan)
+                }
+            }
+        }.flatMap(\.self)
+        for chunk in gone.filter({ $0.version.kind != .folder }).chunked(by: 256) {
+            try await gate.wait()
+            await ledger.add([chunk.map { Step(deletionOf: $0, of: name, strategy) }])
+            try await ledger.commitIfDue()
+        }
+        try await ledger.commitAll()
+        await ledger.add(removals(of: gone.filter { $0.version.kind == .folder }, name))
+    }
+
+    /// Files first, then folders from the bottom up.
+    private func removals(of entries: [Catalog.Entry], _ source: RelativePath) -> StepSequence {
+        let steps = entries.map { Step(deletionOf: $0, of: source, strategy) }
+        let files = steps.filter { $0.clears[0].kind != .folder }
+        return [files] + Self.levels(steps.filter { $0.clears[0].kind == .folder }).reversed().map(\.steps)
+    }
+}
+
+extension Array {
+    fileprivate func chunked(by size: Int) -> [[Element]] {
+        stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
+    }
 }
 
 /// Names for staged files. Never used twice, because an abandoned call may still write to its file.
-private final class StepCounter: Sendable {
+final class StepCounter: Sendable {
     private let count = Atomic(0)
     func next() -> String { String(count.add(1, ordering: .relaxed).newValue) }
 }
@@ -417,11 +493,11 @@ enum OffloadedItems {
 extension ChangePlan.Item {
     /// Folders have no contents, so a new time needs a new entry but no place for the old one. New
     /// permissions alone do not make a new version.
-    fileprivate var folderUpdate: Catalog.Change {
+    fileprivate func folderUpdate(in source: RelativePath) -> Step {
         if let previous, FileFacts.isSameSourceTime(previous.version.modifiedNanoseconds, facts.modifiedNanoseconds) {
-            return .sourceTouched(path, facts)
+            return Step(.sourceTouched(path, facts), at: path, of: source)
         }
-        return .replaced(.init(path: path, facts: facts), previous: .removed)
+        return Step(.replaced(.init(path: path, facts: facts), previous: .removed), at: path, of: source)
     }
 }
 

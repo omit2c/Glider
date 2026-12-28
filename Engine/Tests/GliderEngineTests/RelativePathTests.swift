@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import GliderEngine
 
@@ -37,5 +38,11 @@ import Testing
         #expect(try path.appending(Array("b".utf8)) == RelativePath("a/b"))
         #expect(throws: PathError.invalidComponent) { try path.appending(Array("b/c".utf8)) }
         #expect(throws: PathError.invalidComponent) { try path.appending(Array("..".utf8)) }
+    }
+
+    @Test func survivesCodingByteForByte() throws {
+        let paths = try [Array("a/e\u{301}".utf8), Array("a/\u{E9}".utf8), [0x61, 0xFF, 0x2F, 0x62]].map { try RelativePath(validating: $0) }
+        #expect(try JSONDecoder().decode([RelativePath].self, from: JSONEncoder().encode(paths)) == paths)
+        #expect(throws: (any Error).self) { try JSONDecoder().decode([RelativePath].self, from: Data(#"["../up"]"#.utf8)) }
     }
 }

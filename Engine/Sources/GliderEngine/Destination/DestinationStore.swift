@@ -73,12 +73,14 @@ public final class DestinationStore: Sendable {
     // MARK: Opening
 
     /// Creates a backup set in a folder that is empty or does not exist yet.
-    public static func create(at address: DestinationAddress, avoiding sources: [URL]) throws -> DestinationStore {
-        try create(at: address, avoiding: sources, simulation: nil)
+    public static func create(
+        at address: DestinationAddress, avoiding sources: [URL], id: UUID = UUID()
+    ) throws -> DestinationStore {
+        try create(at: address, avoiding: sources, id: id, simulation: nil)
     }
 
     static func create(
-        at address: DestinationAddress, avoiding sources: [URL], simulation: OpenFolder.Simulation?
+        at address: DestinationAddress, avoiding sources: [URL], id: UUID = UUID(), simulation: OpenFolder.Simulation?
     ) throws -> DestinationStore {
         let base = try openBase(address, avoiding: sources, simulation)
         try refuseOuterSet(address)
@@ -98,7 +100,7 @@ public final class DestinationStore: Sendable {
         }
         do { close(try root.createFile(nameProbe)) } catch POSIXError.EEXIST {}
         // The identity comes last and at once, so a set without it was never finished.
-        let backupSet = BackupSet(format: BackupSet.currentFormat, id: UUID())
+        let backupSet = BackupSet(format: BackupSet.currentFormat, id: id)
         let draft = try RelativePath(identity.description + ".new")
         do {
             try root.remove(draft)
@@ -139,6 +141,9 @@ public final class DestinationStore: Sendable {
         return try readIdentity(root)
     }
 
+    /// True if nothing was ever written into this set.
+    func isUntouched() throws -> Bool { try Self.isLeftover(root, withIdentity: true) }
+
     private static let layout = [".glider", ".glider/staging", "Current", "Versions", "Deleted"]
     private static let identity = try! RelativePath(".glider/backup-set.json")
     /// An empty file whose name has two Unicode forms. The listing shows what became of it.
@@ -178,11 +183,12 @@ public final class DestinationStore: Sendable {
     }
 
     /// True for an empty folder and for what an interrupted `create` leaves behind.
-    private static func isLeftover(_ root: OpenFolder) throws -> Bool {
-        let expected = [
+    private static func isLeftover(_ root: OpenFolder, withIdentity: Bool = false) throws -> Bool {
+        var expected = [
             "": ["Current", "Versions", "Deleted", ".glider"], "Current": [], "Versions": [], "Deleted": [],
             ".glider": ["staging", "backup-set.json.new", "flush", String(decoding: nameProbe.name, as: UTF8.self)], ".glider/staging": [],
         ]
+        if withIdentity { expected[".glider"]!.append("backup-set.json") }
         for (folder, names) in expected {
             let found = try root.names(in: folder.isEmpty ? nil : RelativePath(folder)) ?? []
             // Finder writes this file as soon as someone opens the folder.

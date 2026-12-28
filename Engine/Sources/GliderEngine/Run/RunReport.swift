@@ -10,8 +10,12 @@ public struct RunReport: Sendable {
 
     /// What the scan found, before anything was copied.
     public internal(set) var planned = ChangePlan.Summary()
-    /// New in `Current` and recorded in the catalog.
+    /// New in `Current` and recorded in the catalog. Includes `replaced`.
     public internal(set) var copied = ChangePlan.Total()
+    /// Items that took the place of an earlier copy.
+    public internal(set) var replaced = ChangePlan.Total()
+    /// Gone at the source and treated as the strategy says.
+    public internal(set) var deleted = ChangePlan.Total()
     /// Items whose contents are the same, while their time, permissions or identity are not. Only the
     /// catalog was updated.
     public internal(set) var catalogUpdates = 0
@@ -26,6 +30,13 @@ public struct RunReport: Sendable {
     public internal(set) var unconfirmed: [Item] = []
     /// Why nothing may be deleted, by source name.
     public internal(set) var deletionBlocks: [RelativePath: ChangePlan.DeletionBlock] = [:]
+    /// Sources in which so much would be replaced or removed that the user has to confirm it first.
+    public internal(set) var held: [RelativePath: ChangePlan.Extent] = [:]
+    /// Copies that someone else has removed from the destination. Glider noticed because it was about to
+    /// replace or move them.
+    public internal(set) var missingCopies: [Item] = []
+    /// An interrupted run whose open steps were finished or undone before this one started.
+    public internal(set) var recovered: Catalog.Run.ID?
     public internal(set) var metadataLosses: [MetadataLoss: Loss] = [:]
     /// The destination does not keep permissions. That concerns every file, so it is said only once.
     /// Restoring takes them from the catalog.
@@ -65,6 +76,10 @@ public struct RunReport: Sendable {
     public struct Omission: Hashable, Sendable {
         public var item: Item
         public var reason: Reason
+        /// The user has decided that this item may be missing.
+        public internal(set) var isAccepted = false
+        /// The newest version that is still kept. The state of this run shows it instead.
+        public internal(set) var olderVersion: Catalog.Entry?
     }
 
     public enum Reason: Hashable, Sendable {
@@ -93,8 +108,11 @@ public struct RunReport: Sendable {
         case destinationChanged
         case notWritten(errno: Int32)
 
-        case notYetSupported(Step)
-        public enum Step: String, Sendable { case replacement, changeOfKind, deletion }
+        /// Too much would be replaced or removed at once, or the source is another folder now.
+        case awaitingConfirmation
+
+        /// False for reasons that call for a decision about the backup and not about the item.
+        var canBeAccepted: Bool { self != .awaitingConfirmation && self != .destinationChanged }
     }
 }
 
@@ -134,7 +152,7 @@ extension RunReport.Reason {
         case .insideOmittedFolder: "insideOmittedFolder"
         case .destinationChanged: "destinationChanged"
         case .notWritten(let errno): "notWritten:\(errno)"
-        case .notYetSupported(let step): "notYetSupported:\(step.rawValue)"
+        case .awaitingConfirmation: "awaitingConfirmation"
         }
     }
 }
@@ -147,4 +165,13 @@ public enum RunFailure: Error, Hashable {
     case notEnoughSpace(needed: Int64, free: Int64)
     /// New files were backed up, but the state is not complete enough for time travel.
     case incompleteScan
+    /// Another run of this backup set is under way on this Mac.
+    case alreadyRunning
+    /// The set has complete earlier states, and another strategy would destroy them.
+    case strategyNeedsNewBackupSet
+    /// An earlier run was interrupted, and these files do not tell what it had done. Nothing is changed
+    /// until the user has looked at them.
+    case unclearAfterInterruption([RelativePath])
+    /// The destination has a journal of a run that this catalog does not know.
+    case outdatedCatalog
 }

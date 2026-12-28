@@ -24,35 +24,6 @@ import Testing
         deinit { try? FileManager.default.removeItem(at: root) }
     }
 
-    /// A small volume of its own, mounted inside the temporary folder.
-    private final class DiskImage {
-        let mount: URL
-        private let file: URL
-
-        init(in folder: URL, fileSystem: String = "APFS", megabytes: Int = 20) throws {
-            file = folder.appending(path: "\(UUID().uuidString).dmg")
-            mount = folder.appending(path: "volume")
-            try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
-            try Self.hdiutil(["create", "-size", "\(megabytes)m", "-fs", fileSystem, "-volname", "GliderTest", "-type", "UDIF", file.path])
-            try attach()
-        }
-        deinit { try? detach() }
-
-        func attach() throws { try Self.hdiutil(["attach", "-nobrowse", "-mountpoint", mount.path, file.path]) }
-        func detach() throws { try Self.hdiutil(["detach", "-force", mount.path]) }
-
-        private static func hdiutil(_ arguments: [String]) throws {
-            let process = Process()
-            process.executableURL = URL(filePath: "/usr/bin/hdiutil")
-            process.arguments = arguments
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            try process.run()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { throw CocoaError(.executableLoad) }
-        }
-    }
-
     private let place: Workspace
     private let mac = Writer(macID: "mac-1", macName: "First Mac")
     private let otherMac = Writer(macID: "mac-2", macName: "Second Mac")

@@ -1,5 +1,5 @@
 /// A spot inside a backup set. `run` is the folder name of a run.
-public enum DestinationPlace: Hashable, Sendable {
+public enum DestinationPlace: Hashable, Sendable, Codable {
     /// Every worker has its own folder, because parallel work in one folder slows a server down.
     case staging(run: String, worker: String, step: String)
     case current(RelativePath)

@@ -14,7 +14,7 @@ let package = Package(
         .target(name: "ICloudProbe", dependencies: ["GliderEngine"]),
         .target(name: "SMBProbe", dependencies: ["GliderEngine"]),
         .executableTarget(name: "glider-dev", dependencies: ["GliderEngine", "ICloudProbe", "SMBProbe"]),
-        .testTarget(name: "GliderEngineTests", dependencies: ["GliderEngine"]),
+        .testTarget(name: "GliderEngineTests", dependencies: ["GliderEngine", "glider-dev"]),
         .testTarget(name: "ProbeTests", dependencies: ["ICloudProbe", "SMBProbe"]),
     ]
 )

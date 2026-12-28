@@ -36,6 +36,9 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
     public var rules: [Rule] = []
     /// Paths that are backed up whatever the rules say. They start with the folder name of their source.
     @PathsAsText public var exceptions: [RelativePath] = []
+    /// Files that may be missing from the backup without making it incomplete. They start with the folder
+    /// name of their source. For a folder, everything below it is meant, too.
+    @PathsAsText public var acceptedOmissions: [RelativePath] = []
     public var cloudMode = CloudMode.saveSpace
     public var concurrency = ConcurrencyLimits()
     public var suggestions = SuggestionThresholds()
@@ -178,6 +181,13 @@ public struct PathsAsText: Codable, Hashable, Sendable {
             }
             return text
         }.encode(to: encoder)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Presets of format 1 have fewer lists of paths. The compiler uses this for every `PathsAsText`.
+    func decode(_ type: PathsAsText.Type, forKey key: Key) throws -> PathsAsText {
+        try decodeIfPresent(type, forKey: key) ?? PathsAsText(wrappedValue: [])
     }
 }
 

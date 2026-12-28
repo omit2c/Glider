@@ -78,6 +78,12 @@ extension Catalog {
             "WHERE source_id = ? AND parent = ? AND name = ? ORDER BY first_run DESC, id DESC", [source, parent, name])
     }
 
+    /// What can still be shown for a file that a run could not back up: its newest version whose contents
+    /// are kept.
+    public func newestVersion(of path: RelativePath, source: Source.ID) throws -> Entry? {
+        try history(of: path, source: source).first { $0.location != .removed && $0.version.kind != .folder }
+    }
+
     /// The newest version of every path that contains the text, including deleted ones. Items whose own
     /// name matches come first.
     public func search(_ text: String, limit: Int = 500) throws -> [Entry] {

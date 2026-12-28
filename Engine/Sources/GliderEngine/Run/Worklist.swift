@@ -1,6 +1,4 @@
-/// Sorts the plan of one source into what a run can do now and what it has to leave.
-///
-/// So far only new items are published. Whatever would replace, delete or make room is left.
+/// Sorts the plan of one source into the kinds of work a run has to do, and what it has to leave.
 struct Worklist {
     typealias Item = ChangePlan.Item
 
@@ -14,21 +12,30 @@ struct Worklist {
         }
     }
 
+    /// Something else has to make room for these folders. Parents come before their contents.
+    private(set) var clearingFolders: [Item] = []
     /// Parents come before their contents.
     private(set) var newFolders: [Item] = []
     /// Only the catalog has to change.
     private(set) var folderUpdates: [Item] = []
-    /// New files and links, and those that have to be compared at the source.
+    /// Files and links that are new or changed, and those that have to be compared at the source.
     private(set) var files: [Item] = []
+    /// Contents come before their folder.
+    private(set) var deletions: [Catalog.Entry] = []
     /// Packages with any work in them, by their full path. They are planned again on their own.
     private(set) var packages: [RelativePath: Amount] = [:]
     private(set) var omissions: [RunReport.Omission] = []
 
     private let source: RelativePath
 
-    /// `package` returns the full path of the package an item belongs to.
-    init(_ plan: ChangePlan.Source, package: (RelativePath, _ isFolder: Bool) -> RelativePath? = { _, _ in nil }) {
+    /// If the source is held, everything that replaces or removes a copy waits for the user. `package`
+    /// returns the full path of the package an item belongs to.
+    init(
+        _ plan: ChangePlan.Source, isHeld: Bool = false,
+        package: (RelativePath, _ isFolder: Bool) -> RelativePath? = { _, _ in nil }
+    ) {
         source = plan.name
+        let source = plan.name
         func isLoose(_ path: RelativePath, _ kind: FileKind, _ item: Item? = nil) -> Bool {
             guard let root = package(path, kind == .folder) else { return true }
             var amount = packages[root] ?? Amount()
@@ -47,21 +54,34 @@ struct Worklist {
             } else if isFolder, item.change == .changed {
                 folderUpdates.append(item)
                 continue
-            } else if item.change == .verifyAtSource {
-                files.append(item)
-            } else if item.isPlainlyNew {
-                if isFolder { newFolders.append(item) } else { files.append(item) }
-                continue
-            } else {
-                omit(item.path, .notYetSupported(item.change == .kindChanged ? .changeOfKind : .replacement))
+            } else if isHeld, !item.isPlainlyNew, item.change != .verifyAtSource {
+                omit(item.path, .awaitingConfirmation)
                 for entry in item.clearFirst where entry.path != item.path && entry.endRun == nil {
-                    omit(entry.path, .notYetSupported(.deletion))
+                    omit(entry.path, .awaitingConfirmation)
                 }
+            } else {
+                if !isFolder {
+                    files.append(item)
+                } else if item.clearFirst.isEmpty {
+                    newFolders.append(item)
+                } else {
+                    clearingFolders.append(item)
+                }
+                continue
             }
             if isFolder { leftFolders.insert(item.path) }
         }
-        for entry in plan.deletions where isLoose(entry.path, entry.version.kind) {
-            omit(entry.path, .notYetSupported(.deletion))
+
+        // A package that is gone as a whole cannot be planned again. There is nothing left to compare.
+        let gone = Set(plan.deletions.lazy.filter { $0.version.kind == .folder }.map { source.appending($0.path) })
+        for entry in plan.deletions {
+            if let root = package(entry.path, entry.version.kind == .folder), !gone.contains(root) {
+                packages[root, default: Amount()].files += 0
+            } else if isHeld {
+                omit(entry.path, .awaitingConfirmation)
+            } else {
+                deletions.append(entry)
+            }
         }
         for entry in plan.skippedOnline where isLoose(entry.path, .file) { omit(entry.path, .onlineOnly) }
         for blocked in plan.blocked where isLoose(blocked.item.path, blocked.item.facts.kind) {
@@ -75,15 +95,13 @@ struct Worklist {
         for unreadable in plan.unreadable { omit(unreadable.path, .unreadable(errno: unreadable.errno)) }
     }
 
-    /// True if part of the old contents would have to go. Publishing only the rest would leave a
-    /// package that never existed.
-    var needsMoreThanNewItems: Bool {
-        omissions.contains {
-            switch $0.reason {
-            case .notYetSupported, .inTheWay: true
-            default: false
-            }
-        }
+    /// True if part of the contents cannot be brought to the state of the source. Publishing only the
+    /// rest would leave a package that never existed.
+    var isBlocked: Bool { omissions.contains { $0.reason == .inTheWay } }
+
+    /// True if copies would be replaced or removed.
+    var changesExistingCopies: Bool {
+        !deletions.isEmpty || !clearingFolders.isEmpty || files.contains { !$0.isPlainlyNew && $0.change != .verifyAtSource }
     }
 
     private mutating func omit(_ path: RelativePath?, _ reason: RunReport.Reason) {
@@ -93,6 +111,6 @@ struct Worklist {
 
 extension ChangePlan.Item {
     /// Nothing at the destination is affected, not even a copy that was kept after a deletion.
-    var isPlainlyNew: Bool { change == .new && previous == nil && clearFirst.isEmpty }
+    var isPlainlyNew: Bool { change == .new && clearFirst.isEmpty && (previous == nil || facts.kind == .folder) }
     var contentSize: Int64 { facts.kind == .file ? facts.size : 0 }
 }

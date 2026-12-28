@@ -15,7 +15,9 @@ extension Catalog {
           started_at INTEGER NOT NULL,            -- milliseconds since 1970
           finished_at INTEGER,
           status TEXT NOT NULL CHECK (status IN ('running', 'complete', 'omissions', 'failed', 'canceled')),
-          folder_name TEXT NOT NULL UNIQUE
+          folder_name TEXT NOT NULL UNIQUE,
+          strategy TEXT NOT NULL,
+          journal_batch INTEGER NOT NULL DEFAULT 0 -- the last batch of the journal that is recorded here
         ) STRICT;
         -- States are only well defined if runs never overlap.
         CREATE UNIQUE INDEX run_open ON run(status) WHERE status = 'running';
@@ -31,6 +33,7 @@ extension Catalog {
           mode INTEGER NOT NULL,
           sha256 BLOB,
           link_target BLOB,
+          attributes_sha256 BLOB,                 -- empty without extended attributes
           source_inode INTEGER NOT NULL,
           source_ctime_ns INTEGER NOT NULL,
           dest_size INTEGER,
