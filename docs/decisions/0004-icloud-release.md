@@ -1,6 +1,6 @@
 # 0004 When Glider releases a downloaded file
 
-December 28, 2026. Builds on the measurements in [0001](0001-icloud.md) and [0002](0002-smb.md). The rules below are covered by tests with a fake iCloud in a temporary folder. A first check with real iCloud files on the same day confirmed downloads, backups, releases, all three modes and an edit right before the release. It also led to the sections on timing and packages below.
+December 28, 2026. Builds on the measurements in [0001](0001-icloud.md) and [0002](0002-smb.md). The rules below are covered by tests with a fake iCloud in a temporary folder. A first check with real iCloud files on the same day confirmed downloads, backups, releases, all three modes and an edit right before the release. On the evening of the same day, the check also passed for packages. It also led to the sections on timing and packages below.
 
 ## Question
 
@@ -75,4 +75,3 @@ macOS does not say how far a download has come. A download may take 180 seconds 
 - Whether the copy on a server stays right after the check. That is the task of the integrity check.
 - Whether 500 KB per second is a good assumption for large or old files and for slow connections.
 - Whether every change to a package moves the time of its folder. If another device changes a file deep inside an offloaded package and the folder keeps its time, Glider notices only once the package is on this Mac again. The same applies to a change made on this Mac if macOS offloads the package before the next backup.
-- Releasing a package with these rules has only been tested with the fake iCloud. The check in the experiment app covers it with real files, but that part has not run yet.
