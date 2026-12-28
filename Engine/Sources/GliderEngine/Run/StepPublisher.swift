@@ -18,6 +18,7 @@ struct StepPublisher: Sendable {
     func publish(_ sequences: [StepSequence], number: Int) async throws -> [(step: Step, outcome: StepOutcome)] {
         let batch = Journal.Batch(number: number, steps: sequences.flatMap { $0.flatMap(\.self) })
         try await control.run(stallLimit: stallLimit) { _ in
+            try hook(.journaling(number))
             try store.confirmClaim()
             try journal.begin(batch)
             try hook(.journaled(number))

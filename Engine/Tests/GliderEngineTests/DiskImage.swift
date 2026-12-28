@@ -5,28 +5,43 @@ import Synchronization
 final class DiskImage: Sendable {
     let mount: URL
     private let file: URL
-    private let device = Mutex<String?>(nil)
+    /// Locked during the whole call, because a run notices a new volume before `hdiutil` returns.
+    private let mounted = Mutex<(place: URL, device: String)?>(nil)
 
-    init(in folder: URL, fileSystem: String = "APFS", megabytes: Int = 20) throws {
+    /// With `other`, it uses the same mount point, and `attach` has to wait until that one is free.
+    init(in folder: URL, fileSystem: String = "APFS", megabytes: Int = 20, inPlaceOf other: DiskImage? = nil) throws {
         file = folder.appending(path: "\(UUID().uuidString).dmg")
-        mount = folder.appending(path: "volume")
+        mount = other?.mount ?? folder.appending(path: "volume")
         try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+        // One after the other, also across processes, because `newfs_apfs` can hang if several of them run at once.
+        let lock = open(FileManager.default.temporaryDirectory.appending(path: "glider-disk-images.lock").path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        defer { close(lock) }
+        guard flock(lock, LOCK_EX) == 0 else { throw CocoaError(.fileLocking) }
         try Self.run(
             "/usr/bin/hdiutil", "create", "-size", "\(megabytes)m", "-fs", fileSystem, "-volname", "GliderTest", "-type", "UDIF", file.path)
-        try attach()
+        flock(lock, LOCK_UN)
+        if other == nil { try attach() }
     }
     deinit { try? detach() }
 
-    func attach() throws {
-        let output = try Self.run("/usr/bin/hdiutil", "attach", "-nobrowse", "-mountpoint", mount.path, file.path)
-        device.withLock { $0 = output.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("/dev/") }.map(String.init) }
+    /// Does nothing if it is attached already.
+    func attach(at place: URL? = nil) throws {
+        let place = place ?? mount
+        try mounted.withLock { mounted in
+            guard mounted == nil else { return }
+            let output = try Self.run("/usr/bin/hdiutil", "attach", "-nobrowse", "-mountpoint", place.path, file.path)
+            mounted = output.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("/dev/") }.map { (place, String($0)) }
+        }
     }
 
     /// The volume is gone at once, whoever uses it. `hdiutil detach -force` would take ten seconds for that.
     func detach() throws {
-        guard let device = device.withLock({ device in defer { device = nil }; return device }) else { return }
-        try Self.run("/sbin/umount", "-f", mount.path)
-        try Self.run("/usr/bin/hdiutil", "detach", device)
+        try mounted.withLock { mounted in
+            guard let (place, device) = mounted else { return }
+            mounted = nil
+            try Self.run("/sbin/umount", "-f", place.path)
+            try Self.run("/usr/bin/hdiutil", "detach", device)
+        }
     }
 
     @discardableResult

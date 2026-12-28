@@ -156,8 +156,7 @@ public final class RunCoordinator: Sendable {
                 try lockSet(currentPreset.backupSetID!)
                 try await requireSuitableStrategy(catalog)
                 if let open = try await catalog.latestRun(), open.status == .running {
-                    store = try await openStore(places)
-                    try await finish(open, in: store!, catalog)
+                    try await finishPatiently(open, &places, &store, catalog)
                     recovered = open.id
                 }
                 // Known before the destination is, so that a missing destination is recorded, too.
@@ -172,8 +171,14 @@ public final class RunCoordinator: Sendable {
             }
             try await copyPatiently(&places, &store, ledger!, catalog!)
         } catch {
-            // A canceled call that does not return in time is given up like a hung one.
-            failure = Task.isCancelled && error is IOThreadPoolError ? CancellationError() : error
+            failure = error
+            if Task.isCancelled, Self.mayComeBack(error) {
+                failure = CancellationError()
+                // A canceled call did not return in time, or the connection broke at the same moment. Whatever
+                // is ready but not published has to wait for the next run, or stopping could take minutes.
+                await ledger?.disconnect(isServer: store.map(isServer) ?? false)
+                store = nil
+            }
         }
         meter.change { $0.phase = .finishing }
 
@@ -238,13 +243,31 @@ public final class RunCoordinator: Sendable {
 
     // MARK: Interruptions
 
-    /// Closes a run that a crash or a lost connection has left open.
+    /// Closes a run that a crash or a lost connection has left open. Starts over if the connection breaks.
+    private func finishPatiently(
+        _ run: Catalog.Run, _ places: inout RunPlaces, _ store: inout DestinationStore?, _ catalog: Catalog
+    ) async throws {
+        store = try await openStore(places)
+        var delays = patience.reconnects[...]
+        while true {
+            do {
+                try await finish(run, in: store!, catalog)
+                return
+            } catch where Self.mayComeBack(error) {
+                try await reconnect(after: error, &delays, &places, &store)
+            }
+        }
+    }
+
     private func finish(_ run: Catalog.Run, in store: DestinationStore, _ catalog: Catalog) async throws {
         meter.change { $0.phase = .recovering }
         try await onControl { [writer] in _ = try store.claim(as: writer) }
         let recovery = recovery(store, catalog)
-        try await recovery.recover(run)
-        try await catalog.finishRun(run.id, status: .failed)
+        // Closed already if only the cleaning up was interrupted.
+        if try await catalog.run(run.id)?.status == .running {
+            try await recovery.recover(run)
+            try await catalog.finishRun(run.id, status: .failed)
+        }
         try await recovery.cleanUp()
     }
 
@@ -272,23 +295,44 @@ public final class RunCoordinator: Sendable {
                 if await ledger.recordedBatch > lastBatch { delays = patience.reconnects[...] }
                 lastBatch = await ledger.recordedBatch
                 isFirst = false
-                var lastError = error
-                while true {
-                    guard let delay = delays.popFirst() else { throw lastError }
-                    meter.change { $0.phase = .waitingForDestination }
-                    try await Task.sleep(for: delay)
-                    do {
-                        // A move that takes effect after the recovery would undo it or overwrite a version.
-                        if hasHungCalls { throw IOThreadPoolError.stalled }
-                        places = try await locate()
-                        store = try await openStore(places)
-                        break
-                    } catch where Self.mayComeBack(error) {
-                        // The first error says more than "not there yet".
-                        if case DestinationError.connectionLost = lastError {} else { lastError = error }
-                    }
-                }
+                try await reconnect(after: error, &delays, &places, &store)
             }
+        }
+    }
+
+    /// Waits until the destination is there again and certainly the same: the volume with its share, and the
+    /// identifier of the backup set. Whatever else appears at its path is left alone.
+    private func reconnect(
+        after error: any Error, _ delays: inout ArraySlice<Duration>, _ places: inout RunPlaces, _ store: inout DestinationStore?
+    ) async throws {
+        // An open folder would keep macOS from unmounting a dead share, and from mounting it again.
+        store = nil
+        meter.change { $0.phase = .waitingForDestination }
+        var lastError = error
+        while true {
+            guard let delay = delays.popFirst() else { throw lastError }
+            try await Task.sleep(for: delay)
+            do {
+                // A move that takes effect after the recovery would undo it or overwrite a version.
+                if hasHungCalls { throw IOThreadPoolError.stalled }
+                places = try await locate()
+                store = try await openStore(places)
+                return
+            } catch where Self.isAnotherSet(error) {
+                lastError = error
+            } catch where Self.mayComeBack(error) {
+                // The first error says more than "not there yet".
+                if case DestinationError.connectionLost = lastError {} else { lastError = error }
+            }
+        }
+    }
+
+    /// Two servers can have a share of the same name, and a volume can have lost the set. While waiting,
+    /// that is no reason to give up, but the user has to know if it stays that way.
+    private static func isAnotherSet(_ error: any Error) -> Bool {
+        switch error {
+        case DestinationError.otherBackupSet, DestinationError.noBackupSet: true
+        default: false
         }
     }
 

@@ -8,6 +8,8 @@ package enum RunPoint: Hashable, Sendable {
     case reading(RelativePath)
     /// Complete in the staging area.
     case staged(RelativePath)
+    /// A batch is about to be written to the journal.
+    case journaling(Int)
     /// The journal names the steps of a batch, and none of them has begun.
     case journaled(Int)
     /// A copy that was in the way of another item, or that is gone at the source, has left `Current`.
