@@ -21,11 +21,7 @@ struct PresetView: View {
         .navigationTitle(model.preset.name)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("View", selection: $navigation.tab) {
-                    ForEach(Navigation.Tab.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                TabPicker(selection: $navigation.tab)
             }
             .staysVisible()
             ToolbarItem(placement: .primaryAction) {
@@ -48,6 +44,35 @@ struct PresetView: View {
                 }
             }
         }
+    }
+}
+
+/// The segmented picker of SwiftUI lays out its labels again with every click in macOS 27, so they jump and get cut
+/// off for a moment. The control of AppKit stays calm.
+private struct TabPicker: NSViewRepresentable {
+    @Binding var selection: Navigation.Tab
+
+    @MainActor final class Coordinator: NSObject {
+        var select: (Navigation.Tab) -> Void = { _ in }
+
+        @objc func change(_ control: NSSegmentedControl) { select(Navigation.Tab.allCases[control.selectedSegment]) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(
+            labels: Navigation.Tab.allCases.map { String(localized: $0.title) }, trackingMode: .selectOne,
+            target: context.coordinator, action: #selector(Coordinator.change))
+        control.setAccessibilityLabel(String(localized: "View"))
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.select = { selection = $0 }
+        // The menu bar can change the tab, too.
+        let index = Navigation.Tab.allCases.firstIndex(of: selection) ?? 0
+        if control.selectedSegment != index { control.selectedSegment = index }
     }
 }
 

@@ -197,7 +197,7 @@ struct AppCommands: Commands {
 }
 
 extension Navigation.Tab {
-    var title: LocalizedStringKey {
+    var title: LocalizedStringResource {
         switch self {
         case .overview: "Overview"
         case .restore: "Restore"
