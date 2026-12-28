@@ -17,6 +17,9 @@ public final class RunCoordinator: Sendable {
         public var downloads = Duration.seconds(180)
         /// How long macOS may take to release a local copy. Measured were 0.3 to 0.6 seconds.
         public var releases = Duration.seconds(15)
+        /// How long a file stays after its download before it is released. Measured was that macOS fetches it
+        /// again if that takes less than 0.7 seconds, but not from 0.9 seconds on.
+        public var settling = Duration.seconds(3)
 
         public init() {}
 
@@ -445,7 +448,7 @@ public final class RunCoordinator: Sendable {
             session: cloud, downloads: .init("Glider downloads", threads: preset.concurrency.downloads ?? ConcurrencyLimits.cloud.start),
             releases: .init("Glider releases", threads: 4), proof: try await proof(store), budget: budget,
             reserve: preset.freeSpaceReserve ?? Preset.defaultFreeSpaceReserve, patience: patience.downloads,
-            releaseTime: patience.releases)
+            releaseTime: patience.releases, settling: patience.settling)
         let phase = CopyPhase(
             store: store, ledger: ledger, meter: meter, matcher: matcher, cloudMode: preset.cloudMode, strategy: preset.strategy,
             smallFiles: pools.small, largeFiles: pools.large, stallLimit: stallLimit, retryDelays: patience.retries,

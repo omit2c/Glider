@@ -57,12 +57,13 @@ final class BackupFixture: Sendable {
     func coordinator(
         approval: Approval? = nil, acceptingUnclear: Bool = false, batchSize: Int = 256, checksCompleted: Bool? = nil,
         stallLimit: Duration = RunCoordinator.stallLimit, reconnects: [Duration] = [],
-        downloadTime: Duration = .seconds(180), save: (@Sendable (Preset) throws -> Void)? = nil,
+        downloadTime: Duration = .seconds(180), settling: Duration = .zero, save: (@Sendable (Preset) throws -> Void)? = nil,
         hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
         var patience = RunCoordinator.Patience(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: reconnects)
         patience.downloads = downloadTime
         patience.releases = .milliseconds(100)
+        patience.settling = settling
         return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: Writer(macID: "mac", macName: "Mac"),
             approvals: approval.map { [path("S"): $0] } ?? [:], acceptingUnclear: acceptingUnclear,

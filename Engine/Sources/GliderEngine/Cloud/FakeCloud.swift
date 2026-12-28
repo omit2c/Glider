@@ -20,6 +20,10 @@ package final class FakeCloud: CloudAccess {
         package var refusing: Set<String> = []
         /// The release succeeds, but nothing happens.
         package var ignoring: Set<String> = []
+        /// How long macOS is not done with a file that has arrived. Released earlier, the file comes back.
+        package var lingering = Duration.zero
+        /// Whether `state(of:)` tells so.
+        package var reportsLingering = true
         /// How far the modification time moves with a download.
         package var timeShift = 0
         /// Whether a download leads to another file identifier.
@@ -33,7 +37,10 @@ package final class FakeCloud: CloudAccess {
         var requested: [String] = []
         var released: [String] = []
         var occupied: Int64 = 0
+        var arrivals: [String: ContinuousClock.Instant] = [:]
         var mostOccupied: Int64 = 0
+
+        func isLingering(_ name: String) -> Bool { arrivals[name].map { .now < $0 + behavior.lingering } ?? false }
     }
 
     private let storage: URL
@@ -79,6 +86,7 @@ package final class FakeCloud: CloudAccess {
         try setTime(target, info.st_mtimespec)
         if behavior.replacesFiles { try check(rename(replacement, path)) }
         try check(chflags(path, info.st_flags & ~UInt32(UF_OPAQUE)))
+        state.withLock { $0.arrivals[url.lastPathComponent] = .now }
     }
 
     package func isOffloaded(_ url: URL) throws -> Bool { try isOffloaded(status(url.path)) }
@@ -89,7 +97,7 @@ package final class FakeCloud: CloudAccess {
         let name = url.lastPathComponent
         return state.withLock {
             CloudState(
-                isUploaded: !$0.behavior.notUploaded.contains(name), isDownloading: $0.behavior.wanted.contains(name),
+                isUploaded: !$0.behavior.notUploaded.contains(name), isDownloading: $0.behavior.wanted.contains(name) || $0.behavior.reportsLingering && $0.isLingering(name),
                 hasConflict: $0.behavior.conflicting.contains(name))
         }
     }
@@ -118,7 +126,9 @@ package final class FakeCloud: CloudAccess {
             $0.released.append(name)
             if !behavior.ignoring.contains(name) { $0.occupied = max(0, $0.occupied - size) }
         }
+        let comesBack = state.withLock { $0.isLingering(name) }
         if !behavior.ignoring.contains(name) { try offload(url) }
+        if comesBack { try deliver(url) }
     }
 
     package func freeSpace(at url: URL) throws -> Int64 { state.withLock { $0.behavior.space - $0.occupied } }

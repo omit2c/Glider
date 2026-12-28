@@ -101,6 +101,8 @@ public struct RunReport: Sendable {
         case wasLocal
         /// Changed since it was requested or backed up.
         case sourceChanged
+        /// macOS was not done with the download.
+        case stillDownloading
         /// iCloud does not have its latest state yet, or there is a conflict.
         case notUploaded
         /// Its copy could not be confirmed at the destination.

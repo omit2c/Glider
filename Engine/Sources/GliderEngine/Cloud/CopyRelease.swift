@@ -64,6 +64,8 @@ struct CopyRelease: Sendable {
             // macOS may have offloaded it by itself. There is nothing left to do.
             if before.isOffloaded { return .released(before) }
             let state = try watch.waiting { try session.access.state(of: url) }
+            // Stays true for about half a second after the contents have arrived.
+            guard !state.isDownloading else { return .kept(.stillDownloading) }
             guard state.isUploaded, !state.hasConflict else { return .kept(.notUploaded) }
             try job.checkpoint()
             try watch.waiting { try session.access.release(url) }

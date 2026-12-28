@@ -116,6 +116,8 @@ public enum ICloudCheck {
             report("first run", first)
             results.expect(first.downloaded.files == online.count, "every online file was downloaded", "\(first.downloaded.files) of \(online.count)")
             results.expect(first.released.files == online.count, "every downloaded file was released", "\(first.released.files) of \(online.count)")
+            // Released too early, macOS would fetch them again within two seconds.
+            if cloud is ICloudAccess { try await Task.sleep(for: .seconds(6)) }
             try expectOffloaded(online, true, "downloaded files are only in iCloud again")
             results.expect(try state(Self.local) == untouched, "a file that was local is untouched")
             try expectCopies(hashes, "the backup has the right contents")
@@ -159,10 +161,86 @@ public enum ICloudCheck {
             try expectCopies(hashes, "the backup has the right contents at the end")
 
             store.withLock { $0.cloudMode = .saveSpace }
-            do { try await packageRun(store) } catch { results.fail("package", describe(error)) }
+            if cloud is ICloudAccess {
+                do { try await measurePackage() } catch { results.fail("package measurement", describe(error)) }
+            } else {
+                do { try await packageRun(store) } catch { results.fail("package", describe(error)) }
+            }
         }
 
-        /// Comes last, because nobody has measured yet whether iCloud offloads single files of a package.
+        /// iCloud treats a package as one item. This only finds out what that means for Glider: what an offloaded
+        /// package looks like, and whether looking into it fetches all of it.
+        private func measurePackage() async throws {
+            let package = source.appending(path: "Measured.rtfd"), names = ["a.bin", "sub/b.bin"]
+            for name in names {
+                try FileManager.default.createDirectory(at: package.appending(path: name).deletingLastPathComponent(), withIntermediateDirectories: true)
+                _ = try TestFile.create(name, size: 2 << 20, in: package)
+            }
+            func look(_ step: String) {
+                for (label, url) in [("package", package)] + names.map({ ($0, package.appending(path: $0)) }) {
+                    let info: String
+                    do {
+                        let found = try MaterializePolicy.withThread(MaterializePolicy.off) { try lstatFile(url.path) }
+                        info = "offloaded=\(found.st_flags & UInt32(SF_DATALESS) != 0) size=\(found.st_size) blocks=\(found.st_blocks) inode=\(found.st_ino) mtime=\(found.st_mtimespec.tv_sec).\(found.st_mtimespec.tv_nsec) ctime=\(found.st_ctimespec.tv_sec).\(found.st_ctimespec.tv_nsec)"
+                    } catch { info = "lstat: \(describe(error))" }
+                    let state = (try? cloud.state(of: url)).map { "uploaded=\($0.isUploaded) downloading=\($0.isDownloading)" } ?? "no state"
+                    results.log("INFO package, \(step), \(label): \(info) \(state)")
+                }
+            }
+            func isOffloaded() throws -> Bool { try lstatFile(package.path).st_flags & UInt32(SF_DATALESS) != 0 }
+            func wait(_ what: String, _ limit: Double, _ isDone: () throws -> Bool) async throws {
+                let start = ContinuousClock.now
+                while try !isDone() {
+                    guard ContinuousClock.now - start < .seconds(limit) else { return results.log("INFO package, \(what): not within \(limit) s") }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                results.log("INFO package, \(what): after \((ContinuousClock.now - start).text)")
+            }
+            func release(_ url: URL, _ what: String) async {
+                do {
+                    try await Blocking.run("release", timeout: .seconds(30)) { try cloud.release(url) }
+                    results.log("INFO package, release of \(what): accepted")
+                } catch { results.log("INFO package, release of \(what): \(describe(error))") }
+            }
+            func list(_ policy: Int32) async -> String {
+                do {
+                    return try await Blocking.run("listing", timeout: .seconds(60), threadPolicy: policy) {
+                        let entries = try FileManager.default.contentsOfDirectory(atPath: package.path).sorted()
+                        return "\(entries)"
+                    }
+                } catch { return describe(error) }
+            }
+
+            try await wait("upload", 60) { try cloud.state(of: package).isUploaded }
+            try await Task.sleep(for: .seconds(3))
+            look("uploaded")
+            await release(package.appending(path: names[0]), "one file in it")
+            try await Task.sleep(for: .seconds(2))
+            look("after releasing one file")
+            await release(package, "all of it")
+            try await wait("offloaded", 15, isOffloaded)
+            look("offloaded")
+            results.log("INFO package, listing without downloads: \(await list(MaterializePolicy.off))")
+            look("listed without downloads")
+            results.log("INFO package, listing with downloads: \(await list(MaterializePolicy.on))")
+            try await Task.sleep(for: .seconds(3))
+            look("listed with downloads")
+            if try !isOffloaded() {
+                await release(package, "all of it again")
+                try await wait("offloaded again", 15, isOffloaded)
+            }
+            do {
+                try cloud.requestDownload(of: package)
+                try await wait("requested download", 60) { try !isOffloaded() }
+            } catch { results.log("INFO package, request: \(describe(error))") }
+            look("downloaded")
+            try await Task.sleep(for: .seconds(3))
+            await release(package, "all of it at the end")
+            try await Task.sleep(for: .seconds(6))
+            look("at the end")
+        }
+
+        /// Files of a package that are offloaded one by one, which only the fake does.
         private func packageRun(_ store: borrowing Mutex<Preset>) async throws {
             let online = ["online-a.bin", "online-b.bin"].map { "\(Self.package)/\($0)" }, local = "\(Self.package)/local.bin"
             let hashes = try await create(online + [local]) { _ in Self.smallSize }

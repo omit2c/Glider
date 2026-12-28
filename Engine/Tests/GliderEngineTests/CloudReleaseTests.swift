@@ -66,6 +66,26 @@ import Testing
         try await backup.requireConsistency()
     }
 
+    // MARK: Right after the download
+
+    @Test func aFileIsNotReleasedWhileMacOSIsStillBusyWithIt() async throws {
+        let backup = try start()
+        backup.cloud.change { $0.lingering = .seconds(600) }
+        let report = await backup.run()
+        #expect(report.status == .complete)
+        #expect(backup.cloud.released.isEmpty)
+        #expect(report.keptDownloads.count == 2 && report.keptDownloads.values.allSatisfy { $0 == .stillDownloading })
+    }
+
+    @Test func aFileHasTimeToSettleBeforeItsRelease() async throws {
+        let backup = try start()
+        // Nothing tells that the release would come too early.
+        backup.cloud.change { ($0.lingering, $0.reportsLingering) = (.milliseconds(300), false) }
+        let report = await backup.coordinator(settling: .milliseconds(400)).run()
+        #expect(report.status == .complete && report.released.files == 2)
+        #expect(try backup.isOffloaded("file") && backup.isOffloaded("other"))
+    }
+
     // MARK: The source
 
     @Test(arguments: ["contents", "same size and time", "attribute", "permissions", "at the last moment"])

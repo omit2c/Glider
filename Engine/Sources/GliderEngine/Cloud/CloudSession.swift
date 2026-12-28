@@ -12,6 +12,8 @@ final class CloudSession: Sendable {
         let item: RunReport.Item
         /// From before the download.
         let facts: FileFacts
+        /// When the contents were here.
+        var arrived: ContinuousClock.Instant?
     }
 
     private struct State {
@@ -59,8 +61,9 @@ final class CloudSession: Sendable {
         }
     }
 
-    func arrived(size: Int64) {
+    func arrived(_ path: RelativePath, size: Int64) {
         state.withLock {
+            $0.downloads[path]?.arrived = .now
             $0.downloaded.add(.file, size: size)
             $0.failures = 0
         }

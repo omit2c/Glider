@@ -14,6 +14,8 @@ struct CloudLane: Sendable {
     let patience: Duration
     /// How long macOS may take to release a file.
     let releaseTime: Duration
+    /// How long a file has to be here before its release.
+    let settling: Duration
     /// Work whose contents were on this Mac during the scan and are not any more.
     let late = LateJobs()
 
@@ -304,7 +306,7 @@ extension CopyPhase {
             try gate.checkpoint(job)
         }
         share.arrived(facts.size)
-        session.arrived(size: facts.size)
+        session.arrived(work.path, size: facts.size)
         meter.change {
             $0.downloadsDone += 1
             $0.downloadedBytes += facts.size
@@ -346,6 +348,10 @@ extension CopyPhase {
         try await gate.wait()
         guard try await cloud.releases.run(stallLimit: stallLimit, { try release.isConfirmed($0) }) else {
             return session.keep(path, .copyNotConfirmed)
+        }
+        // Released right after its arrival, macOS fetches a file once more, by the same request.
+        if let arrived = session.download(path)?.arrived {
+            try await Task.sleep(until: arrived + cloud.settling, clock: .continuous)
         }
         var reason = RunReport.KeptReason.unfinished
         for delay in [nil] + retryDelays {
@@ -391,7 +397,7 @@ extension RunReport.KeptReason {
     /// A new state needs a few seconds to get to iCloud.
     fileprivate var mayPass: Bool {
         switch self {
-        case .notUploaded, .refused: true
+        case .stillDownloading, .notUploaded, .refused: true
         default: false
         }
     }
