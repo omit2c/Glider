@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 
 public struct RunProgress: Hashable, Sendable {
-    public enum Phase: String, Hashable, Sendable { 
+    public enum Phase: String, Hashable, Sendable {
         case preparing
         /// Finishes or undoes what an interrupted run has left open.
         case recovering
@@ -17,7 +17,7 @@ public struct RunProgress: Hashable, Sendable {
     }
 
     public internal(set) var phase = Phase.preparing
-    public internal(set) var isPaused = false
+    public var isPaused = false
     /// What the scan has seen so far.
     public internal(set) var itemsFound = 0
     /// Files and links that were copied, compared or omitted.
@@ -41,6 +41,18 @@ public struct RunProgress: Hashable, Sendable {
     /// Unknown until the scan has finished.
     public internal(set) var downloadsTotal: Int?
     public internal(set) var downloadBytesTotal: Int64?
+
+    public init(
+        phase: Phase = .preparing, filesDone: Int = 0, bytesDone: Int64 = 0, filesTotal: Int? = nil, bytesTotal: Int64? = nil,
+        bytesPerSecond: Double = 0
+    ) {
+        self.phase = phase
+        self.filesDone = filesDone
+        self.bytesDone = bytesDone
+        self.filesTotal = filesTotal
+        self.bytesTotal = bytesTotal
+        self.bytesPerSecond = bytesPerSecond
+    }
 }
 
 /// Counts the work of all threads and publishes the numbers four times a second. Only the newest

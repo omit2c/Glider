@@ -153,7 +153,7 @@ public struct RunReport: Sendable {
         case awaitingConfirmation
 
         /// False for reasons that call for a decision about the backup and not about the item.
-        var canBeAccepted: Bool { self != .awaitingConfirmation && self != .destinationChanged }
+        public var canBeAccepted: Bool { self != .awaitingConfirmation && self != .destinationChanged }
 
         /// The item itself is fine, but its contents did not get here.
         var isMissingDownload: Bool {

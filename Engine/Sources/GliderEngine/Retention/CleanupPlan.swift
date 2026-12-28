@@ -48,6 +48,8 @@ public struct CleanupReport: Sendable {
     public internal(set) var leftOver = 0
     public internal(set) var wasCanceled = false
     public internal(set) var failure: (any Error)?
+
+    public init(failure: (any Error)? = nil) { self.failure = failure }
 }
 
 extension CleanupPlan {

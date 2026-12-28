@@ -1,0 +1,143 @@
+import Foundation
+import GliderEngine
+import Observation
+
+/// One preset with everything the window shows about it.
+@MainActor @Observable public final class PresetModel: Identifiable {
+    public nonisolated let id: Preset.ID
+    public internal(set) var preset: Preset
+    public internal(set) var job: Job?
+    /// Another backup has to finish first.
+    public internal(set) var isQueued = false
+
+    public internal(set) var attempt: Attempt?
+    /// Only for backups since the app was started.
+    public internal(set) var report: RunReport?
+    /// What went wrong the last time, with enough detail to offer a way out.
+    public internal(set) var failure: (any Error)?
+    public internal(set) var cleanupReport: CleanupReport?
+    public internal(set) var integrityReport: IntegrityReport?
+    /// Folders the last scan found conspicuous.
+    var found: [FolderSuggestion] = []
+
+    /// Newest first, from the catalog. Includes runs that failed or were stopped.
+    public internal(set) var runs: [Catalog.Run] = []
+    public internal(set) var lastComplete: Catalog.Run?
+    /// Of the newest run that counts as a state.
+    public internal(set) var omissions: [OmittedItem] = []
+
+    init(_ preset: Preset) {
+        id = preset.id
+        self.preset = preset
+    }
+
+    public var isBusy: Bool { job != nil || isQueued }
+    public var hasBackup: Bool { preset.backupSetID != nil }
+
+    /// Without what the user has ignored or excluded since.
+    public var suggestions: [FolderSuggestion] {
+        let excluded = preset.rules.compactMap { rule -> RelativePath? in
+            if rule.isEnabled, case .path(let path) = rule.kind { path } else { nil }
+        }
+        return found.filter { suggestion in
+            !preset.ignoredSuggestions.contains(suggestion.path) && !excluded.contains { suggestion.path.isInside($0) }
+        }
+    }
+
+    public var openOmissions: [OmittedItem] { omissions.filter { !$0.isAccepted } }
+
+    public enum Status: Hashable, Sendable {
+        case working, queued, neverRun, complete
+        /// Files are missing or something waits for a decision.
+        case needsAttention
+        case failed, stopped
+    }
+
+    public var status: Status {
+        if job != nil { return .working }
+        if isQueued { return .queued }
+        switch attempt?.outcome {
+        case nil: return .neverRun
+        case .failed: return .failed
+        case .canceled: return .stopped
+        case .omissions:
+            let isSettled = !omissions.isEmpty && openOmissions.isEmpty && report?.deletionBlocks.isEmpty ?? true
+            return isSettled && holds.isEmpty ? .complete : .needsAttention
+        case .complete: return holds.isEmpty ? .complete : .needsAttention
+        }
+    }
+
+    /// Something in one source that only the user can decide.
+    public struct Hold: Hashable, Sendable, Identifiable {
+        public enum Reason: Hashable, Sendable {
+            /// So many copies would be replaced or removed.
+            case manyChanges(ChangePlan.Extent)
+            /// The source has no files any more.
+            case emptySource
+            /// Another folder is where the source was.
+            case newFolder
+        }
+
+        public var source: RelativePath
+        public var reason: Reason
+        public var id: RelativePath { source }
+
+        /// Allows only what is shown. If an empty source or a new folder means that many copies would go, that is
+        /// held in turn, with its extent.
+        public var approval: Approval {
+            switch reason {
+            case .manyChanges(let extent): Approval(affected: extent.affected)
+            case .emptySource: Approval(allowsEmptySource: true)
+            case .newFolder: Approval(allowsNewFolder: true)
+            }
+        }
+    }
+
+    public var holds: [Hold] {
+        guard let report else { return [] }
+        return Self.holds(report.held, report.deletionBlocks)
+    }
+
+    nonisolated static func holds(_ held: [RelativePath: ChangePlan.Extent], _ blocks: [RelativePath: ChangePlan.DeletionBlock]) -> [Hold] {
+        var holds = held.mapValues { Hold.Reason.manyChanges($0) }
+        for (source, block) in blocks {
+            switch block {
+            case .sourceEmpty: holds[source] = .emptySource
+            case .sourceReplaced: holds[source] = .newFolder
+            case .sourceMissing, .incompleteScan: break
+            }
+        }
+        return holds.map { Hold(source: $0.key, reason: $0.value) }.sorted { $0.source < $1.source }
+    }
+}
+
+/// A file that belongs to the backup and is not in it as it is now. From the last report or the catalog.
+public struct OmittedItem: Hashable, Sendable, Identifiable {
+    /// Starts with the name of the source.
+    public var path: RelativePath
+    /// See `RunReport.Reason.code`.
+    public var code: String
+    public var isAccepted: Bool
+    /// The state shows this older version instead.
+    public var hasOlderVersion: Bool
+
+    public var id: RelativePath { path }
+
+    /// Some reasons call for a decision about the whole backup.
+    public var canBeAccepted: Bool { !["awaitingConfirmation", "destinationChanged"].contains(code) }
+
+    init(_ omission: RunReport.Omission) {
+        path = omission.item.fullPath
+        code = omission.reason.code
+        isAccepted = omission.isAccepted
+        hasOlderVersion = omission.olderVersion != nil
+    }
+
+    init?(_ omission: Catalog.Omission, sources: [Catalog.Source.ID: String]) {
+        guard let name = sources[omission.sourceID], let source = try? RelativePath(name) else { return nil }
+        path = source.appending(omission.path)
+        code = omission.reason
+        isAccepted = omission.isAccepted
+        hasOlderVersion = omission.fallback != nil
+    }
+}

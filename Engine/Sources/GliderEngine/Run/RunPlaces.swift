@@ -58,10 +58,20 @@ extension RunPlaces.Source {
 extension FolderReference {
     /// Falls back to the last known path. Another folder there does no harm: a source is recognized by
     /// its identity and a destination by its volume and backup set.
-    func locate() -> URL {
+    public func locate() -> URL {
         var isStale = false
         let found = try? URL(
             resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale)
         return found ?? URL(filePath: lastKnownPath, directoryHint: .isDirectory)
+    }
+
+    /// A new reference if macOS calls this one stale or the folder has moved. Otherwise nothing. Can block.
+    public func refreshed() -> FolderReference? {
+        var isStale = false
+        guard let found = try? URL(
+            resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale),
+            isStale || found.resolvingSymlinksInPath().path != lastKnownPath
+        else { return nil }
+        return try? FolderReference(to: found)
     }
 }

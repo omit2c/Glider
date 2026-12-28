@@ -46,6 +46,10 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
     public var freeSpaceReserve: Int64?
     public var concurrency = ConcurrencyLimits()
     public var suggestions = SuggestionThresholds()
+    /// Folders that Glider does not suggest to exclude any more. They start with the folder name of their source.
+    @PathsAsText public var ignoredSuggestions: [RelativePath] = []
+    /// "All of iCloud Drive": folders of apps become sources as soon as Finder shows them.
+    public var includesCloudApps: Bool?
 
     public init(id: UUID = UUID(), name: String, sources: [Source], destination: FolderReference, strategy: Strategy) {
         self.id = id
@@ -72,6 +76,11 @@ public struct FolderReference: Codable, Hashable, Sendable {
     public init(bookmark: Data, lastKnownPath: String) {
         self.bookmark = bookmark
         self.lastKnownPath = lastKnownPath
+    }
+
+    /// For a folder that exists. Can block.
+    public init(to folder: URL) throws {
+        self.init(bookmark: try folder.bookmarkData(), lastKnownPath: folder.resolvingSymlinksInPath().path)
     }
 }
 

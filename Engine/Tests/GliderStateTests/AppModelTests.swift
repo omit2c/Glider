@@ -1,0 +1,289 @@
+import Foundation
+import GliderEngine
+import Testing
+@testable import GliderState
+
+/// A source, a destination and Glider's own files in a temporary folder.
+@MainActor final class AppFixture {
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "state-\(UUID().uuidString)")
+    var source: URL { root.appending(path: "Documents") }
+    var destination: URL { root.appending(path: "nas") }
+    let app: AppModel
+
+    init() throws {
+        setenv("GLIDER_NO_FLUSH", "1", 1)
+        app = AppModel(folder: root.appending(path: "support"))
+        for name in ["Documents", "nas"] { try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: true) }
+    }
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    func write(_ text: String, to name: String) throws {
+        let url = source.appending(path: name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+
+    func remove(_ name: String) throws { try FileManager.default.removeItem(at: source.appending(path: name)) }
+
+    func draft(_ strategy: Strategy = .versioned) throws -> PresetDraft {
+        var draft = PresetDraft()
+        draft.preset.name = "Work"
+        draft.preset.strategy = strategy
+        try draft.addSource(source)
+        try draft.setDestination(destination)
+        return draft
+    }
+
+    func addPreset(_ strategy: Strategy = .versioned) throws -> PresetModel { try app.save(draft(strategy).result(besides: [])) }
+
+    func backUp(_ model: PresetModel, approvals: [RelativePath: Approval] = [:]) async {
+        app.startBackup(model, approvals: approvals)
+        await wait(model)
+    }
+
+    func wait(_ model: PresetModel) async {
+        while model.isBusy { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    func current(_ model: PresetModel) throws -> [String] {
+        let folder = destination.appending(path: model.preset.destinationSubfolder!).appending(path: "Current/Documents")
+        return try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
+    }
+}
+
+func path(_ text: String) -> RelativePath { try! RelativePath(text) }
+
+@Suite(.timeLimit(.minutes(2))) @MainActor struct AppModelTests {
+    @Test func aBackupUpdatesEverythingThatIsShown() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        let model = try fixture.addPreset()
+        #expect(model.status == .neverRun)
+        app.startBackup(model)
+        #expect(model.isBusy && app.isWorking)
+        app.startBackup(model)   // has no effect
+        await fixture.wait(model)
+        #expect(model.status == .complete && model.failure == nil)
+        #expect(model.report?.copied.files == 1)
+        #expect(model.runs.count == 1 && model.lastComplete?.id == model.runs[0].id)
+        #expect(try fixture.current(model) == ["a.txt"])
+
+        // A new start knows the same.
+        let again = AppModel(folder: fixture.root.appending(path: "support"))
+        await again.load()
+        #expect(again.presets.map(\.preset) == [model.preset])
+        #expect(again.presets[0].status == .complete && again.presets[0].lastComplete?.id == model.lastComplete?.id)
+        #expect(again.presets[0].attempt == model.attempt)
+    }
+
+    @Test func presetsBackUpOneAfterTheOther() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        let first = try fixture.addPreset(), second = try app.duplicate(first, name: "Copy"), third = try app.duplicate(first, name: "Third")
+        app.startBackup(first)
+        app.startBackup(second)
+        app.startBackup(third)
+        #expect(first.job != nil && second.isQueued && third.isQueued)
+        app.stop(third)
+        #expect(!third.isBusy)
+        await fixture.wait(first)
+        await fixture.wait(second)
+        #expect(first.status == .complete && second.status == .complete && third.status == .neverRun)
+        #expect(first.preset.backupSetID != second.preset.backupSetID)
+    }
+
+    @Test func aStoppedBackupSaysSo() async throws {
+        let fixture = try AppFixture()
+        for number in 0..<200 { try fixture.write("file \(number)", to: "\(number).txt") }
+        let model = try fixture.addPreset()
+        fixture.app.startBackup(model)
+        await fixture.app.stopAll()
+        #expect(!model.isBusy && model.status == .stopped)
+        await fixture.backUp(model)
+        #expect(model.status == .complete)
+    }
+
+    @Test func aFailureStaysVisibleAfterARestart() async throws {
+        let fixture = try AppFixture()
+        try fixture.write("one", to: "a.txt")
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        try FileManager.default.moveItem(at: fixture.destination, to: fixture.root.appending(path: "gone"))
+        try FileManager.default.createDirectory(at: fixture.destination, withIntermediateDirectories: true)
+        // The bookmark follows the folder that was moved, so only a removed one fails.
+        try FileManager.default.removeItem(at: fixture.root.appending(path: "gone"))
+        await fixture.backUp(model)
+        #expect(model.status == .failed && model.failure != nil)
+        let again = AppModel(folder: fixture.root.appending(path: "support"))
+        await again.load()
+        #expect(again.presets[0].status == .failed && again.presets[0].attempt?.message != nil)
+    }
+
+    @Test func manyDeletionsWaitForTheUser() async throws {
+        let fixture = try AppFixture()
+        for number in 0..<30 { try fixture.write("file \(number)", to: "\(number).txt") }
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        for number in 0..<25 { try fixture.remove("\(number).txt") }
+        try fixture.write("new", to: "new.txt")
+        await fixture.backUp(model)
+        #expect(model.status == .needsAttention)
+        #expect(try fixture.current(model).count == 31)
+        let hold = try #require(model.holds.first)
+        guard case .manyChanges(let extent) = hold.reason else { Issue.record("\(hold)"); return }
+        #expect(extent.removals.files == 25)
+
+        let preview = PreviewModel(model, in: fixture.app, approving: hold)
+        preview.start()
+        await preview.finish()
+        #expect(preview.result?.holds == [] && preview.result?.counts[.removed] == 25)
+        preview.backUpNow()
+        await fixture.wait(model)
+        #expect(try model.status == .complete && fixture.current(model).count == 6)
+    }
+
+    @Test func anEmptySourceNeedsTwoConfirmations() async throws {
+        let fixture = try AppFixture()
+        for number in 0..<30 { try fixture.write("file \(number)", to: "\(number).txt") }
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        for number in 0..<30 { try fixture.remove("\(number).txt") }
+        await fixture.backUp(model)
+        #expect(model.holds.map(\.reason) == [.emptySource] && model.status == .needsAttention)
+        let preview = PreviewModel(model, in: fixture.app, approving: model.holds[0])
+        preview.start()
+        await preview.finish()
+        guard case .manyChanges? = preview.result?.holds.first?.reason else { Issue.record("\(preview.result as Any)"); return }
+        preview.approve(preview.result!.holds[0])
+        preview.start()
+        await preview.finish()
+        #expect(preview.result?.holds == [])
+        preview.backUpNow()
+        await fixture.wait(model)
+        #expect(try fixture.current(model).isEmpty)
+    }
+
+    @Test func aPreviewChangesNothing() async throws {
+        let fixture = try AppFixture()
+        try fixture.write("one", to: "a.txt")
+        try fixture.write("x", to: "node_modules/x")
+        let model = try fixture.addPreset()
+        fixture.app.exclude(path("Documents/node_modules"), in: model)
+        let preview = PreviewModel(model, in: fixture.app)
+        preview.start()
+        await preview.finish()
+        #expect(preview.result?.rows[.new]?.map(\.path) == [path("Documents/a.txt")])
+        #expect(preview.result?.rows[.excluded]?.map(\.path) == [path("Documents/node_modules")])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)
+        #expect(!model.hasBackup)
+    }
+
+    @Test func suggestionsGoOnceTheyAreDecided() async throws {
+        let fixture = try AppFixture()
+        for name in ["one", "two"] { for number in 0..<3 { try fixture.write("x", to: "\(name)/node_modules/\(number)") } }
+        let model = try fixture.addPreset()
+        fixture.app.change(model) { $0.suggestions.files = 3 }
+        await fixture.backUp(model)
+        #expect(model.suggestions.map(\.path).sorted() == [path("Documents/one/node_modules"), path("Documents/two/node_modules")])
+        fixture.app.exclude(path("Documents/one/node_modules"), in: model)
+        fixture.app.ignore(model.suggestions[0], in: model)
+        #expect(model.suggestions.isEmpty)
+        // The copies stay until the user removes them.
+        await fixture.backUp(model)
+        #expect(try model.status == .complete && fixture.current(model).contains("one/node_modules/0"))
+        let plan = try await fixture.app.planCleanup(fixture.app.excludedFiles(of: model), of: model)
+        #expect(plan.total.files == 3)
+        fixture.app.startCleanup(plan, of: model)
+        await fixture.wait(model)
+        #expect(model.cleanupReport?.removed.files == 3)
+        #expect(try !fixture.current(model).contains("one/node_modules/0"))
+    }
+
+    @Test func anAcceptedOmissionMakesTheBackupComplete() async throws {
+        let fixture = try AppFixture()
+        try fixture.write("one", to: "a.txt")
+        try fixture.write("secret", to: "locked.txt")
+        chmod(fixture.source.appending(path: "locked.txt").path, 0)
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        #expect(model.status == .needsAttention && model.omissions.map(\.path) == [path("Documents/locked.txt")])
+        fixture.app.accept(model.omissions[0], in: model)
+        #expect(model.status == .complete)
+        await fixture.backUp(model)
+        #expect(model.attempt?.outcome == .complete && model.openOmissions.isEmpty)
+    }
+
+    @Test func aCheckFindsADamagedCopy() async throws {
+        let fixture = try AppFixture()
+        try fixture.write("one", to: "a.txt")
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        try Data("two".utf8).write(to: fixture.destination.appending(path: model.preset.destinationSubfolder! + "/Current/Documents/a.txt"))
+        fixture.app.startCheck(of: model)
+        await fixture.wait(model)
+        #expect(model.integrityReport?.problems.map(\.path) == [path("Documents/a.txt")])
+    }
+
+    @Test func aLostCatalogComesBackFromTheDestination() async throws {
+        let fixture = try AppFixture()
+        try fixture.write("one", to: "a.txt")
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        let catalogs = fixture.root.appending(path: "support/Catalogs")
+        for name in try FileManager.default.contentsOfDirectory(atPath: catalogs.path) where name.contains("sqlite") {
+            try FileManager.default.removeItem(at: catalogs.appending(path: name))
+        }
+        await fixture.backUp(model)
+        guard case RunFailure.missingCatalog? = model.failure else { Issue.record("\(model.failure as Any)"); return }
+        fixture.app.startImport(for: model)
+        await fixture.wait(model)
+        #expect(model.failure == nil && model.runs.count == 1)
+        await fixture.backUp(model)
+        #expect(model.status == .complete && model.report?.copied.count == 0)
+    }
+
+    @Test func anotherMacFindsTheBackupAndContinuesIt() async throws {
+        let fixture = try AppFixture()
+        try fixture.write("one", to: "a.txt")
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        #expect(try await fixture.app.findBackup(in: fixture.destination).isEmpty)   // in use here
+
+        let other = AppModel(folder: fixture.root.appending(path: "other mac"))
+        let set = fixture.destination.appending(path: "Glider Backups/Work")
+        for folder in [fixture.destination, set.deletingLastPathComponent(), set] {
+            #expect(try await other.findBackup(in: folder).map(\.name) == ["Work"], "\(folder.lastPathComponent)")
+        }
+        let (connected, report) = try await other.connect(other.findBackup(in: fixture.destination)[0])
+        #expect(report.sources.map(\.folderName) == ["Documents"])
+        await other.refresh(connected)
+        #expect(connected.runs.count == 1 && connected.preset.sources.isEmpty)
+        var draft = PresetDraft(connected.preset)
+        #expect(draft.issues.isEmpty)
+        try draft.setSource(named: "Documents", to: fixture.source)
+        #expect(draft.consequences.isEmpty)
+        try other.save(draft.result(besides: []))
+        other.startBackup(connected)
+        while connected.isBusy { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(connected.status == .complete && connected.report?.copied.count == 0)
+    }
+
+    @Test func savedProfilesKeepNewRules() throws {
+        let fixture = try AppFixture(), app = fixture.app
+        var profiles = app.profiles
+        profiles[0].rules[0].isEnabled = true
+        profiles[0].rules.append(Rule(kind: .folderName("generated")))
+        profiles.append(RuleProfile(name: "Mine", rules: [Rule(kind: .fileExtension("log"))]))
+        app.save(profiles)
+        // As if an older version had written the file, which did not know the last rule.
+        let file = app.files.profiles
+        let loaded = try ProfileFile(url: file).load()
+        #expect(loaded == profiles)
+        let known = profiles[0].rules[1].id
+        let text = try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: known, with: "development.folder.gone")
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        let merged = try ProfileFile(url: file).load()
+        #expect(merged[0].rules.map(\.id) == profiles[0].rules.map(\.id))
+        #expect(merged[0].rules[0].isEnabled && !merged[0].rules[1].isEnabled)
+    }
+}

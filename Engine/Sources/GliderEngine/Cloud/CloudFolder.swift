@@ -67,15 +67,19 @@ extension Preset {
                 return !SourceOverlap.find(in: places).isEmpty
             }
             if isKnown { continue }
-            let reference = FolderReference(
-                bookmark: try folder.url.bookmarkData(), lastKnownPath: folder.url.resolvingSymlinksInPath().path)
-            sources.append(.init(folderName: freeFolderName(for: folder), folder: reference))
+            try sources.append(.init(folderName: freeFolderName(folder.displayName, or: folder.id), folder: FolderReference(to: folder.url)))
         }
     }
 
-    private func freeFolderName(for folder: CloudFolder) -> String {
-        let shown = folder.displayName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        let name = Self.isSafe(folderName: shown) ? shown : folder.id
+    /// Adds a folder that the user has chosen, under its own name. Can block.
+    public mutating func addSource(_ folder: URL) throws {
+        let shown = FileManager.default.displayName(atPath: folder.path)
+        try sources.append(.init(folderName: freeFolderName(shown, or: folder.lastPathComponent), folder: FolderReference(to: folder)))
+    }
+
+    private func freeFolderName(_ shown: String, or fallback: String) -> String {
+        let shown = shown.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let name = Self.isSafe(folderName: shown) ? shown : Self.isSafe(folderName: fallback) ? fallback : "Source"
         let taken = Set(sources.map { SearchText.fold(Array($0.folderName.utf8)) })
         return sequence(first: 1) { $0 + 1 }.lazy.map { $0 == 1 ? name : "\(name) \($0)" }
             .first { !taken.contains(SearchText.fold(Array($0.utf8))) }!
