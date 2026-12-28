@@ -247,6 +247,8 @@ import Testing
         #expect(last.filesDone == 51 && last.filesTotal == 51)
         #expect(last.bytesDone == 50_002 && last.bytesTotal == 50_002)
         #expect(last.errors == 1)
+        #expect(report.times[.scanning]! > .zero && report.times[.copying]! > .zero)
+        #expect(report.times[.recovering] == nil)
     }
 
     // MARK: Changes while copying

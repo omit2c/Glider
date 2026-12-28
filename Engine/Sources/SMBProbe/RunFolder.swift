@@ -12,6 +12,9 @@ struct RunFolder: Sendable {
             .trimmingSuffix("/")
     }
 
+    /// For a folder that this program has created before.
+    init(existing path: String) { self.path = path }
+
     /// Deletes this run folder and nothing else. Links are removed, never followed.
     /// Returns how many files were deleted and what could not be deleted.
     func remove(workers: Int = 16) -> (deleted: Int, problems: [String]) {

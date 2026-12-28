@@ -44,6 +44,15 @@ final class ProgressMeter: Sendable {
         var bytesRead: Int64 = 0
         var samples: [(time: ContinuousClock.Instant, bytesRead: Int64)] = []
         var ticker: Task<Void, Never>?
+        var times: [RunProgress.Phase: Duration] = [:]
+        var phaseStart: ContinuousClock.Instant?
+
+        mutating func enter(_ phase: RunProgress.Phase?) {
+            let now = ContinuousClock.now
+            if let phaseStart { times[progress.phase, default: .zero] += now - phaseStart }
+            phaseStart = phase == nil ? nil : now
+            if let phase { progress.phase = phase }
+        }
     }
 
     init() { (stream, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1)) }
@@ -55,16 +64,33 @@ final class ProgressMeter: Sendable {
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
-        state.withLock { $0.ticker = ticker }
+        state.withLock {
+            $0.ticker = ticker
+            $0.enter($0.progress.phase)
+        }
     }
 
     func stop() {
-        state.withLock { $0.ticker }?.cancel()
+        let ticker = state.withLock { state in
+            state.enter(nil)
+            return state.ticker
+        }
+        ticker?.cancel()
         publish()
         continuation.finish()
     }
 
-    func change(_ body: (inout RunProgress) -> Void) { state.withLock { body(&$0.progress) } }
+    func change(_ body: (inout RunProgress) -> Void) {
+        state.withLock { state in
+            var new = state.progress
+            body(&new)
+            if new.phase != state.progress.phase { state.enter(new.phase) }
+            state.progress = new
+        }
+    }
+
+    /// How long each phase has taken, once the run is over.
+    var times: [RunProgress.Phase: Duration] { state.withLock { $0.times } }
 
     func read(_ count: Int) {
         state.withLock {

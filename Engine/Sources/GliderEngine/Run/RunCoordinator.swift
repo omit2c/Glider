@@ -144,7 +144,13 @@ public final class RunCoordinator: Sendable {
     /// Call this once.
     public func run() async -> RunReport {
         meter.start()
-        defer { meter.stop() }
+        var report = await runThrough()
+        meter.stop()
+        report.times = meter.times
+        return report
+    }
+
+    private func runThrough() async -> RunReport {
         var ledger: RunLedger?
         var store: DestinationStore?
         var failure: (any Error)?

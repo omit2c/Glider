@@ -132,7 +132,7 @@ extension DestinationStore {
         return try holds(copy.version(at: path), at: place, checkpoint: checkpoint)
     }
 
-    func holds(_ copy: Catalog.Version, at place: DestinationPlace, checkpoint: () throws -> Void = {}) throws -> Bool {
+    package func holds(_ copy: Catalog.Version, at place: DestinationPlace, checkpoint: () throws -> Void = {}) throws -> Bool {
         let path = try path(place)
         guard let found = try root.find(path, for: place) else { return false }
         if let name = root.nameOnDisk(path), String(decoding: name, as: UTF8.self) != String(decoding: path.name, as: UTF8.self) {

@@ -42,6 +42,8 @@ public struct RunReport: Sendable {
     /// Restoring takes them from the catalog.
     public internal(set) var losesPermissions = false
     public internal(set) var suggestions: [FolderSuggestion] = []
+    /// How long the parts of the run took, pauses included.
+    public internal(set) var times: [RunProgress.Phase: Duration] = [:]
 
     /// Names that the destination may treat as one. The omitted item comes first.
     public var nameCollisions: [(omitted: Item, kept: Item)] {
