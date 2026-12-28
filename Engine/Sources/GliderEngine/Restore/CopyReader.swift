@@ -68,8 +68,8 @@ struct CopyReader: Sendable {
         var info = stat()
         guard fstat(file, &info) == 0 else { throw store.root.error(errno, place) }
         guard info.st_mode & S_IFMT == S_IFREG, info.st_size == entry.version.size else { throw RestoreProblem.damaged }
-        // This Mac's memory could still have what the server has lost.
-        if store.root.isNetwork { _ = fcntl(file, F_NOCACHE, 1) }
+        // This Mac's memory could still have what the destination has lost.
+        _ = fcntl(file, F_NOCACHE, 1)
         var total: Int64 = 0
         let sha256 = try Checksum.sha256(checkpoint: checkpoint) { buffer in
             while true {

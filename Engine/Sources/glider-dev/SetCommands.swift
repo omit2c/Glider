@@ -4,7 +4,7 @@ import GliderEngine
 /// Commands for a backup set that already exists. Exit codes: 0 if all is well, 1 for a failure, 2 if
 /// something was left out or found damaged.
 enum SetCommands {
-    static let names: Set = ["import", "restore", "states", "search", "versions", "cleanup"]
+    static let names: Set = ["import", "restore", "states", "search", "versions", "cleanup", "verify"]
     static let usage = """
                glider-dev import --preset <file> [--catalogs <folder>] [--take-over] [--replace]
                glider-dev restore --preset <file> [--catalogs <folder>] (--run <number> [--path <source/path>] | --version <number>)
@@ -13,6 +13,7 @@ enum SetCommands {
                glider-dev search --preset <file> [--catalogs <folder>] <text>
                glider-dev versions --preset <file> [--catalogs <folder>] <source/path>
                glider-dev cleanup --preset <file> [--catalogs <folder>] [--days <number> | --excluded | --deleted] [--confirm]
+               glider-dev verify --preset <file> [--catalogs <folder>]
         """
 
     /// Options in the order in which they were given. Everything else is a plain argument.
@@ -48,6 +49,7 @@ enum SetCommands {
         case "restore": try await restore(arguments)
         case "states", "search", "versions": try await look(command, arguments)
         case "cleanup": try await cleanUp(arguments)
+        case "verify": try await verify(arguments)
         default: GliderDev.fail(GliderDev.usage)
         }
     }
@@ -173,6 +175,34 @@ enum SetCommands {
         print("deleted: \(report.removed.files) files, \(text(report.removed.bytes)); left for the next cleanup: \(report.leftOver)")
         if let failure = report.failure { print("reason: \(failure)") }
         return report.failure != nil ? 1 : report.leftAlone.isEmpty ? 0 : 2
+    }
+
+    // MARK: Integrity check
+
+    private static func verify(_ arguments: [String]) async throws -> Int32 {
+        guard let options = Options(arguments, flags: [], values: ["--preset", "--catalogs"]), let file = options.presetFile,
+              options.plain.isEmpty else { GliderDev.fail(GliderDev.usage) }
+        let check = try IntegrityCheck(BackupSetLocation(PresetStore.read(file), catalogFolder: options.catalogs))
+        let run = Task { await check.run() }
+        // Control-C stops the check and shows what it has found so far.
+        signal(SIGINT, SIG_IGN)
+        let interrupt = DispatchSource.makeSignalSource(signal: SIGINT)
+        interrupt.setEventHandler { run.cancel() }
+        interrupt.resume()
+        for await progress in check.progress {
+            print("\(progress.filesDone) of \(progress.filesTotal ?? 0) files, \(text(progress.bytesDone)), \(text(Int64(progress.bytesPerSecond)))/s")
+            fflush(stdout)
+        }
+        let report = await run.value
+        for problem in report.problems { print("\(problem.reason): \(problem.path) (version \(problem.version.id))") }
+        for problem in report.uncertain { print("uncertain, \(problem.reason): \(problem.path) (version \(problem.version.id))") }
+        print("intact: \(report.intact.files) files, \(text(report.intact.bytes))")
+        if report.wasCanceled {
+            print("stopped before the end")
+            return 3
+        }
+        if let failure = report.failure { print("reason: \(failure)") }
+        return report.failure != nil ? 1 : report.problems.isEmpty && report.uncertain.isEmpty ? 0 : 2
     }
 
     // MARK: Restore
