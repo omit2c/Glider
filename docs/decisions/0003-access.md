@@ -1,6 +1,6 @@
 # 0003 Folder access without the sandbox
 
-Status: in progress. December 28, 2026, macOS 27.3, one Mac.
+December 28, 2026, macOS 27.3, one Mac.
 
 ## Question
 
@@ -19,6 +19,9 @@ Which permissions does macOS ask for when Glider runs signed, with the hardened 
 | Wi-Fi name with location permission | Name returned |
 | iCloud Drive after a rebuild with the same certificate | Works, no new prompt |
 | Saved bookmark after a rebuild and relaunch | Resolves, not stale, folder readable |
+| Folder on a network share | Readable |
+| Mounting an SMB share with NetFS, login from the keychain, no login window allowed | Works, took about 1 second |
+| Same share mounted a second time through another address | Gets a mount point of its own with a number added, here `home-1` |
 | Full Disk Access | Was not granted during any of these checks |
 
 ## App folders
@@ -32,10 +35,11 @@ All 196 iCloud containers report a display name, so the name does not tell visib
 - Full Disk Access is not needed for iCloud Drive, Desktop and Documents.
 - The folder picker is the main way to grant access. It also helps after a prompt has been denied.
 - Ordinary bookmarks are enough. Security-scoped bookmarks are not needed.
+- Glider can connect a share by itself without showing a window. It must take the mount point from the answer of NetFS and never build it from the share name, because the name may be in use already.
 - Glider treats an app folder as visible if its container has no hidden flag and its name does not start with a dot.
 - The scan must handle offloaded folders. If a listing cannot be fetched, the inventory is incomplete.
 
 ## Open
 
 - Whether a hidden container loses the flag once files are added. Until this is known, Glider checks the flag again before every run.
-- Network folder access and mounting a share with the login from the keychain
+- What NetFS returns when the login is missing or wrong
