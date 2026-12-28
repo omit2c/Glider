@@ -1,3 +1,5 @@
+import Foundation
+
 /// A path below a source or backup folder, compared byte by byte.
 ///
 /// Swift's `String` treats the composed and decomposed spelling of "é" as equal. File systems may
@@ -48,6 +50,25 @@ public struct RelativePath: Hashable, Sendable {
     public func isInside(_ folder: RelativePath) -> Bool {
         guard bytes.starts(with: folder.bytes) else { return false }
         return bytes.count == folder.bytes.count || bytes[folder.bytes.count] == Self.slash
+    }
+
+    // MARK: Unicode forms
+
+    /// The whole path in composed form (NFC).
+    var composed: RelativePath {
+        RelativePath(trusted: Self.convert(bytes[...]) { $0.precomposedStringWithCanonicalMapping })
+    }
+
+    /// The path with only its last name in decomposed form (NFD).
+    var withDecomposedName: RelativePath {
+        let name = name
+        return RelativePath(trusted: bytes.dropLast(name.count) + Self.convert(name) { $0.decomposedStringWithCanonicalMapping })
+    }
+
+    /// Bytes that are not UTF-8 have no other form and stay as they are.
+    private static func convert(_ bytes: ArraySlice<UInt8>, _ form: (String) -> String) -> [UInt8] {
+        guard bytes.contains(where: { $0 >= 0x80 }), let text = String(validating: bytes, as: UTF8.self) else { return Array(bytes) }
+        return Array(form(text).utf8)
     }
 }
 

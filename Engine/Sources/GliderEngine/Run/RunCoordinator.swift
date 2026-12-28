@@ -102,7 +102,8 @@ public final class RunCoordinator: Sendable {
         }
         // In a task of its own, because the end must not be cut short by a cancellation.
         return await Task { [failure, store] in
-            let report = await ledger.finish(after: failure)
+            var report = await ledger.finish(after: failure)
+            report.losesPermissions = store?.losesPermissions ?? false
             if let store, report.failure.map(RunLedger.isDestinationLost) != true {
                 // Nothing depends on this. The next run of this Mac takes over what is left.
                 try? await onControl { try store.clearStaging(of: ledger.run.folderName) }
@@ -134,8 +135,8 @@ public final class RunCoordinator: Sendable {
         }
         let phase = CopyPhase(
             store: store, ledger: ledger, meter: meter, matcher: matcher, cloudMode: preset.cloudMode,
-            smallFiles: pool("Glider copy", preset.concurrency.smallCopies ?? 4),
-            largeFiles: pool("Glider copy large", preset.concurrency.largeCopies ?? 1),
+            smallFiles: pool("Glider copy", preset.concurrency.smallCopies ?? ConcurrencyLimits.small.start),
+            largeFiles: pool("Glider copy large", preset.concurrency.largeCopies ?? ConcurrencyLimits.large.start),
             stallLimit: Self.stallLimit, retryDelays: retryDelays, hook: hook)
         try await phase.run(plan, of: sources)
     }

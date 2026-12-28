@@ -1,18 +1,37 @@
 import Foundation
+import Synchronization
 
 /// An open folder and the calls that start from it. No path may contain a link.
 final class OpenFolder: Sendable {
     let descriptor: Int32
-    private let isNetwork: Bool
+    let isNetwork: Bool
+    private let canRenameExclusively = Atomic(true)
+    private let simulation: Simulation?
 
-    /// Takes over the descriptor and closes it at the end.
-    init(descriptor: Int32) throws {
-        self.descriptor = descriptor
-        var info = statfs()
-        isNetwork = fstatfs(descriptor, &info) == 0 && info.f_flags & UInt32(MNT_LOCAL) == 0
+    /// Lets tests imitate a server. `answer` is called before each of these requests, and an error code
+    /// takes the place of the request.
+    struct Simulation: Sendable {
+        enum Request: Sendable { case create, uncache, close, open, openFolder, makeFolder, setAttributes, look, rename, renameExclusively }
+        let answer: @Sendable (Request, RelativePath) -> Int32?
     }
 
-    deinit { close(descriptor) }
+    /// Takes over the descriptor and closes it at the end.
+    init(descriptor: Int32, simulation: Simulation? = nil) throws {
+        self.descriptor = descriptor
+        self.simulation = simulation
+        var info = statfs()
+        isNetwork = simulation != nil || fstatfs(descriptor, &info) == 0 && info.f_flags & UInt32(MNT_LOCAL) == 0
+    }
+
+    deinit { Darwin.close(descriptor) }
+
+    private func send(_ request: Simulation.Request, _ path: RelativePath, _ call: () -> Int32) -> Int32 {
+        if let code = simulation?.answer(request, path) {
+            errno = code
+            return -1
+        }
+        return call()
+    }
 
     // MARK: Errors
 
@@ -26,7 +45,8 @@ final class OpenFolder: Sendable {
         switch (code, place) {
         case (ENOSPC, _), (EDQUOT, _): return .full
         case (ELOOP, let place?): return .linkInPath(place)
-        case (ENAMETOOLONG, let place?), (EILSEQ, let place?): return .nameNotAllowed(place)
+        case (ENAMETOOLONG, let place?): return .nameTooLong(place)
+        case (EILSEQ, let place?): return .nameNotAllowed(place)
         default: return .failed(place, errno: code)
         }
     }
@@ -39,23 +59,23 @@ final class OpenFolder: Sendable {
     // MARK: Looking
 
     /// Returns nothing if there is no such item. A lost volume is an error, never a missing item.
+    ///
+    /// An SMB share may deny a file whose name was created in decomposed form when asked for the composed
+    /// one. So a name that seems free is looked up in the other form, too, if it has one.
     func find(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> FoundItem? {
+        if let info = try status(of: path, for: place) { return FoundItem(info) }
+        let other = path.withDecomposedName
+        return other == path ? nil : try status(of: other, for: place).map(FoundItem.init)
+    }
+
+    func status(of path: RelativePath, for place: DestinationPlace? = nil) throws -> stat? {
         var info = stat()
-        if fstatat(descriptor, path.cString, &info, AT_SYMLINK_NOFOLLOW_ANY) != 0 {
-            let error = error(errno, place)
-            switch error {
-            case .failed(_, errno: ENOENT), .failed(_, errno: ENOTDIR): return nil
-            default: throw error
-            }
+        if send(.look, path, { fstatat(descriptor, path.cString, &info, AT_SYMLINK_NOFOLLOW_ANY) }) == 0 { return info }
+        let error = error(errno, place)
+        switch error {
+        case .failed(_, errno: ENOENT), .failed(_, errno: ENOTDIR): return nil
+        default: throw error
         }
-        let kind: FileKind? = switch info.st_mode & S_IFMT {
-        case S_IFREG: .file
-        case S_IFDIR: .folder
-        case S_IFLNK: .link
-        default: nil
-        }
-        let facts = FileFacts(info, kind: kind ?? .file)
-        return FoundItem(kind: kind, copy: .init(size: facts.size, modifiedNanoseconds: facts.modifiedNanoseconds))
     }
 
     /// The spelling on disk of an item that may have been found by another one.
@@ -75,6 +95,7 @@ final class OpenFolder: Sendable {
         }
     }
 
+    /// Only the names. A share may list links as regular files, so the kind has to come from `find`.
     func names(in path: RelativePath?) throws -> [String]? {
         let copy = openat(descriptor, path?.cString ?? [46, 0], O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
         if copy < 0, errno == ENOENT { return nil }
@@ -96,13 +117,23 @@ final class OpenFolder: Sendable {
     // MARK: Opening
 
     func folder(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> OpenFolder {
-        let folder = openat(descriptor, path.cString, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        let folder = openFolder(path)
         guard folder >= 0 else { throw error(errno, place) }
-        return try OpenFolder(descriptor: folder)
+        return try OpenFolder(descriptor: folder, simulation: simulation)
+    }
+
+    /// Returns a negative number and sets `errno` if it fails.
+    func openFolder(_ path: RelativePath) -> Int32 {
+        send(.openFolder, path) { openat(descriptor, path.cString, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC) }
+    }
+
+    /// Creates a folder in an existing one. Fails like `openFolder`.
+    func makeFolder(_ path: RelativePath, in parent: OpenFolder) -> Int32 {
+        send(.makeFolder, path) { mkdirat(parent.descriptor, Array(path.name).map(CChar.init(bitPattern:)) + [0], 0o755) }
     }
 
     func openFile(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> Int32 {
-        let file = openat(descriptor, path.cString, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        let file = send(.open, path) { openat(descriptor, path.cString, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC) }
         guard file >= 0 else { throw error(errno, place) }
         return file
     }
@@ -110,7 +141,7 @@ final class OpenFolder: Sendable {
     func readLink(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> [UInt8] {
         let link = openat(descriptor, path.cString, O_RDONLY | O_SYMLINK | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
         guard link >= 0 else { throw error(errno, place) }
-        defer { close(link) }
+        defer { Darwin.close(link) }
         var target = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         let count = freadlink(link, &target, target.count)
         guard count >= 0 else { throw error(errno, place) }
@@ -119,9 +150,37 @@ final class OpenFolder: Sendable {
 
     /// Fails with `POSIXError.EEXIST` if the name is taken.
     func createFile(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> Int32 {
-        let file = openat(descriptor, path.cString, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW_ANY | O_CLOEXEC, 0o644)
+        let file = send(.create, path) {
+            openat(descriptor, path.cString, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW_ANY | O_CLOEXEC, 0o644)
+        }
         if file < 0 { throw errno == EEXIST ? POSIXError(.EEXIST) : error(errno, place) }
         return file
+    }
+
+    /// Makes writes to an open file go straight to the server.
+    func uncache(_ file: Int32, at path: RelativePath) { _ = send(.uncache, path) { fcntl(file, F_NOCACHE, 1) } }
+
+    /// Network file systems may report a failed write only here.
+    func close(_ file: Int32, at path: RelativePath, for place: DestinationPlace) throws {
+        guard send(.close, path, { Darwin.close(file) }) == 0 else { throw error(errno, place) }
+    }
+
+    /// Sets the time, and the permissions if there are any, with a single request. Works on a link
+    /// itself. Returns false if the volume refuses, but success proves nothing.
+    func setAttributes(of path: RelativePath, modifiedNanoseconds: Int64, mode: mode_t?) -> Bool {
+        var (seconds, rest) = modifiedNanoseconds.quotientAndRemainder(dividingBy: 1_000_000_000)
+        if rest < 0 { (seconds, rest) = (seconds - 1, rest + 1_000_000_000) }   // before 1970
+        var request = attrlist()
+        request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        request.commonattr = attrgroup_t(ATTR_CMN_MODTIME)
+        var values = withUnsafeBytes(of: timespec(tv_sec: Int(seconds), tv_nsec: Int(rest)), Array.init)
+        if let mode {
+            request.commonattr |= attrgroup_t(ATTR_CMN_ACCESSMASK)
+            values += withUnsafeBytes(of: UInt32(mode), Array.init)
+        }
+        return send(.setAttributes, path) {
+            setattrlistat(descriptor, path.cString, &request, &values, values.count, UInt32(FSOPT_NOFOLLOW_ANY))
+        } == 0
     }
 
     // MARK: Small files
@@ -130,7 +189,7 @@ final class OpenFolder: Sendable {
         let file = openat(descriptor, path.cString, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
         if file < 0, errno == ENOENT { return nil }
         guard file >= 0 else { throw error(errno) }
-        defer { close(file) }
+        defer { Darwin.close(file) }
         var data = [UInt8](repeating: 0, count: 65_536)
         let count = Darwin.read(file, &data, data.count)
         guard count >= 0 else { throw error(errno) }
@@ -142,7 +201,7 @@ final class OpenFolder: Sendable {
         let file = try createFile(path)
         let isWritten = data.withUnsafeBytes { Darwin.write(file, $0.baseAddress, $0.count) } == data.count
         let code = isWritten && fcntl(file, F_FULLFSYNC) == 0 ? 0 : errno
-        guard close(file) == 0, code == 0 else {
+        guard Darwin.close(file) == 0, code == 0 else {
             try? remove(path)
             throw error(code == 0 ? errno : code)
         }
@@ -161,25 +220,42 @@ final class OpenFolder: Sendable {
 
     /// Fails with `POSIXError.EEXIST` if the name is taken, also by another spelling of it.
     func renameToFreeName(_ from: RelativePath, _ to: RelativePath, for place: DestinationPlace? = nil) throws {
-        if try rename(from, to, RENAME_EXCL, for: place) { return }
-        // FAT and exFAT cannot do this in one step. The name could be taken between these two calls,
-        // but such a drive is only ever connected to one Mac.
+        if canRenameExclusively.load(ordering: .relaxed) {
+            do { return try rename(from, to, .renameExclusively, for: place) } catch DestinationError.failed(_, errno: ENOTSUP) {
+                // The answer holds for the whole volume.
+                canRenameExclusively.store(false, ordering: .relaxed)
+            }
+        }
+        // FAT, exFAT and SMB shares cannot do this in one step. One race remains: a file that appears
+        // between these two calls is overwritten. The writer record keeps other Macs with Glider away,
+        // but not other programs that use the same share.
         guard try find(to, for: place) == nil else { throw POSIXError(.EEXIST) }
-        _ = try rename(from, to, 0, for: place)
+        try renameOver(from, to, for: place)
     }
 
     func renameOver(_ from: RelativePath, _ to: RelativePath, for place: DestinationPlace? = nil) throws {
-        _ = try rename(from, to, 0, for: place)
+        try rename(from, to, .rename, for: place)
     }
 
-    /// Returns false if the file system does not know the option.
-    private func rename(_ from: RelativePath, _ to: RelativePath, _ option: Int32, for place: DestinationPlace?) throws -> Bool {
-        if renameatx_np(descriptor, from.cString, descriptor, to.cString, UInt32(option | RENAME_NOFOLLOW_ANY)) == 0 { return true }
-        switch errno {
-        case ENOTSUP where option != 0, EINVAL where option != 0: return false
-        case EEXIST: throw POSIXError(.EEXIST)
-        case let code: throw error(code, place)
+    private func rename(
+        _ from: RelativePath, _ to: RelativePath, _ request: Simulation.Request, for place: DestinationPlace?
+    ) throws {
+        let options = UInt32(RENAME_NOFOLLOW_ANY | (request == .renameExclusively ? RENAME_EXCL : 0))
+        if send(request, to, { renameatx_np(descriptor, from.cString, descriptor, to.cString, options) }) == 0 { return }
+        throw errno == EEXIST ? POSIXError(.EEXIST) : error(errno, place)
+    }
+}
+
+extension FoundItem {
+    init(_ info: stat) {
+        let kind: FileKind? = switch info.st_mode & S_IFMT {
+        case S_IFREG: .file
+        case S_IFDIR: .folder
+        case S_IFLNK: .link
+        default: nil
         }
+        let facts = FileFacts(info, kind: kind ?? .file)
+        self.init(kind: kind, copy: .init(size: facts.size, modifiedNanoseconds: facts.modifiedNanoseconds))
     }
 }
 

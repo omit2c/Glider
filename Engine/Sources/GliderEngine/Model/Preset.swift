@@ -95,6 +95,10 @@ public struct ConcurrencyLimits: Codable, Hashable, Sendable {
     public var largeCopies: Int?
     public var downloads: Int?
 
+    /// Used without a limit from the user, measured over SMB. The maximum is for the automatic mode.
+    static let small = (start: 8, maximum: 16)
+    static let large = (start: 1, maximum: 2)
+
     public init(smallCopies: Int? = nil, largeCopies: Int? = nil, downloads: Int? = nil) {
         self.smallCopies = smallCopies
         self.largeCopies = largeCopies

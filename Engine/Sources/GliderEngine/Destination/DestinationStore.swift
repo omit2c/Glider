@@ -41,6 +41,12 @@ public struct BackupSet: Codable, Hashable, Sendable {
 public final class DestinationStore: Sendable {
     public let backupSet: BackupSet
     public let isCaseSensitive: Bool
+    /// True if a listing returns names byte for byte as they were created.
+    ///
+    /// If not, Glider sends all names in composed form: a file created that way is found by both forms on
+    /// an SMB share, one created in decomposed form is not. The original bytes stay in the catalog, and
+    /// places and moves always use them, so a restored file gets its own name back.
+    public let keepsNames: Bool
     let root: OpenFolder
     let state = Mutex(State())
 
@@ -49,6 +55,7 @@ public final class DestinationStore: Sendable {
         /// fails, and `inFolder` starts over.
         var folders: Set<RelativePath> = []
         var claim: WriterRecord?
+        var losesPermissions = false
     }
 
     private init(_ backupSet: BackupSet, in root: OpenFolder) throws {
@@ -56,13 +63,24 @@ public final class DestinationStore: Sendable {
         self.root = root
         // Finds the identity file only if case does not matter. Some servers misreport this.
         isCaseSensitive = try root.find(RelativePath(".glider/BACKUP-SET.JSON")) == nil
+        keepsNames = try root.names(in: RelativePath(".glider"))?.contains { $0.utf8.elementsEqual(Self.nameProbe.name) } ?? false
     }
+
+    /// True as soon as one file came back with other permissions than were set. That is the nature of the
+    /// volume and not of this file, so they are not even sent from then on.
+    public var losesPermissions: Bool { state.withLock { $0.losesPermissions } }
 
     // MARK: Opening
 
     /// Creates a backup set in a folder that is empty or does not exist yet.
     public static func create(at address: DestinationAddress, avoiding sources: [URL]) throws -> DestinationStore {
-        let base = try openBase(address, avoiding: sources)
+        try create(at: address, avoiding: sources, simulation: nil)
+    }
+
+    static func create(
+        at address: DestinationAddress, avoiding sources: [URL], simulation: OpenFolder.Simulation?
+    ) throws -> DestinationStore {
+        let base = try openBase(address, avoiding: sources, simulation)
         try refuseOuterSet(address)
         for component in address.subfolder.andParents.reversed() {
             guard mkdirat(base.descriptor, component.cString, 0o755) == 0 || errno == EEXIST else {
@@ -78,6 +96,7 @@ public final class DestinationStore: Sendable {
         for name in layout {
             guard mkdirat(root.descriptor, name, 0o755) == 0 || errno == EEXIST else { throw root.error(errno) }
         }
+        do { close(try root.createFile(nameProbe)) } catch POSIXError.EEXIST {}
         // The identity comes last and at once, so a set without it was never finished.
         let backupSet = BackupSet(format: BackupSet.currentFormat, id: UUID())
         let draft = try RelativePath(identity.description + ".new")
@@ -116,11 +135,15 @@ public final class DestinationStore: Sendable {
 
     private static let layout = [".glider", ".glider/staging", "Current", "Versions", "Deleted"]
     private static let identity = try! RelativePath(".glider/backup-set.json")
+    /// An empty file whose name has two Unicode forms. The listing shows what became of it.
+    private static let nameProbe = try! RelativePath(".glider/name-\u{E9}")
 
-    private static func openBase(_ address: DestinationAddress, avoiding sources: [URL]) throws -> OpenFolder {
+    private static func openBase(
+        _ address: DestinationAddress, avoiding sources: [URL], _ simulation: OpenFolder.Simulation? = nil
+    ) throws -> OpenFolder {
         let descriptor = Darwin.open(address.folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { throw DestinationError.opening(errno) }
-        let base = try OpenFolder(descriptor: descriptor)
+        let base = try OpenFolder(descriptor: descriptor, simulation: simulation)
         // Asked of the open folder, so a volume that disappears now cannot change the answer.
         let volume = try VolumeIdentity(descriptor: descriptor)
         guard volume == address.volume else { throw DestinationError.wrongVolume(found: volume) }
@@ -150,7 +173,7 @@ public final class DestinationStore: Sendable {
     private static func isLeftover(_ root: OpenFolder) throws -> Bool {
         let expected = [
             "": ["Current", "Versions", "Deleted", ".glider"], "Current": [], "Versions": [], "Deleted": [],
-            ".glider": ["staging", "backup-set.json.new"], ".glider/staging": [],
+            ".glider": ["staging", "backup-set.json.new", String(decoding: nameProbe.name, as: UTF8.self)], ".glider/staging": [],
         ]
         for (folder, names) in expected {
             let found = try root.names(in: folder.isEmpty ? nil : RelativePath(folder)) ?? []

@@ -23,6 +23,7 @@ struct CopyPhase: Sendable {
         let source: Source
         let item: ChangePlan.Item
         var path: RelativePath { source.scan.name.appending(item.path) }
+        var isLarge: Bool { item.contentSize >= CopyPhase.largeFileSize }
         var reportItem: RunReport.Item { .init(source: source.scan.name, path: item.path) }
     }
 
@@ -78,7 +79,7 @@ struct CopyPhase: Sendable {
             folders += list.newFolders.map { Work(source: source, item: $0) }
             for item in list.files {
                 let work = Work(source: source, item: item)
-                if item.contentSize < Self.largeFileSize { small.append(work) } else { large.append(work) }
+                if work.isLarge { large.append(work) } else { small.append(work) }
             }
             let found = Self.packages(list.packages, in: source, &finder)
             packages += found
@@ -185,9 +186,7 @@ struct CopyPhase: Sendable {
         try await ledger.commitIfDue()
     }
 
-    private func pool(for work: Work) -> IOThreadPool {
-        work.item.contentSize < Self.largeFileSize ? smallFiles : largeFiles
-    }
+    private func pool(for work: Work) -> IOThreadPool { work.isLarge ? largeFiles : smallFiles }
 
     private func retrying<Value: Sendable>(_ attempt: () async throws -> Value) async throws -> Value {
         for delay in retryDelays {
@@ -200,11 +199,15 @@ struct CopyPhase: Sendable {
     // MARK: Steps on a pool thread
 
     private func stage(_ work: Work, _ portion: ProgressPortion, _ job: IOJob) throws -> StagedCopy {
+        try store.path(.current(work.path))   // before copying a file whose name cannot be kept
         let run = ledger.run.folderName, step = steps.next()
-        if work.item.facts.kind == .link { return try store.stageLink(work.path, in: work.source.scan, run: run, step: step) }
+        let worker = "\(work.isLarge ? "large" : "small")-\(job.worker)"
+        if work.item.facts.kind == .link {
+            return try store.stageLink(work.path, in: work.source.scan, run: run, worker: worker, step: step)
+        }
         return try counting(work, portion, job) { checkpoint, read in
             let file = try SourceFile(work.path, in: work.source.scan)
-            return try store.stage(file, run: run, step: step, checkpoint: checkpoint, progress: read)
+            return try store.stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint, progress: read)
         }
     }
 
@@ -286,7 +289,7 @@ struct CopyPhase: Sendable {
                 reason = .notYetSupported(.replacement)
                 break
             }
-            for (path, copy) in staged where before.facts[path] != copy.facts {
+            for (path, copy) in staged where before.facts[path].map(copy.facts.isUnchanged) != true {
                 staged[path] = nil
                 portion.takeBack(copy.facts.kind == .file ? copy.facts.size : 0)
                 try await discard([copy])
@@ -299,10 +302,13 @@ struct CopyPhase: Sendable {
 
             let after = await look(at: package)
             try Task.checkCancellation()
-            let isUnchanged = before.facts == after.facts && results.allSatisfy {
+            func isAsBefore(_ facts: FileFacts, _ path: RelativePath) -> Bool {
+                before.facts[path].map(facts.isUnchanged) == true
+            }
+            let isUnchanged = before.facts.count == after.facts.count && after.facts.allSatisfy { isAsBefore($1, $0) } && results.allSatisfy {
                 switch $0 {
-                case .staged(let work, let copy): copy.facts == before.facts[work.path]
-                case .touched(let work, let facts): facts == before.facts[work.path]
+                case .staged(let work, let copy): isAsBefore(copy.facts, work.path)
+                case .touched(let work, let facts): isAsBefore(facts, work.path)
                 case .omitted, .replaced: true
                 case .changedMeanwhile: false
                 }
@@ -412,7 +418,9 @@ extension ChangePlan.Item {
     /// Folders have no contents, so a new time needs a new entry but no place for the old one. New
     /// permissions alone do not make a new version.
     fileprivate var folderUpdate: Catalog.Change {
-        if let previous, previous.version.modifiedNanoseconds == facts.modifiedNanoseconds { return .sourceTouched(path, facts) }
+        if let previous, FileFacts.isSameSourceTime(previous.version.modifiedNanoseconds, facts.modifiedNanoseconds) {
+            return .sourceTouched(path, facts)
+        }
         return .replaced(.init(path: path, facts: facts), previous: .removed)
     }
 }
@@ -425,7 +433,7 @@ extension Catalog.Change {
 
 extension FileFacts {
     fileprivate func hasSizeAndTime(of version: Catalog.Version) -> Bool {
-        size == version.size && modifiedNanoseconds == version.modifiedNanoseconds
+        size == version.size && Self.isSameSourceTime(modifiedNanoseconds, version.modifiedNanoseconds)
     }
 }
 

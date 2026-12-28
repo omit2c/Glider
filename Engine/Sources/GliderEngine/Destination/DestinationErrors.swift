@@ -45,6 +45,10 @@ public enum DestinationError: Error, Hashable {
     /// which may differ in letter case or Unicode form.
     case nameTaken(DestinationPlace, by: String)
     case nameNotAllowed(DestinationPlace)
+    /// A single name or the whole path.
+    case nameTooLong(DestinationPlace)
+    /// The server would store the item under another name without saying so.
+    case nameReserved(DestinationPlace)
     case linkInPath(DestinationPlace)
     case linksNotSupported(DestinationPlace)
     /// Someone else edited, replaced or removed the file. It was left alone.
@@ -64,10 +68,10 @@ extension DestinationError {
     }
 }
 
-/// Metadata the copy does not have. The catalog still knows the time and the permissions.
+/// Metadata a copy does not have. The catalog still knows the time. Permissions are missing here, because
+/// a volume keeps them for all files or for none: see `DestinationStore.losesPermissions`.
 public enum MetadataLoss: Hashable, Sendable {
     case modificationTime
-    case permissions
     case extendedAttribute(String)
     /// Not even their names could be read.
     case allExtendedAttributes

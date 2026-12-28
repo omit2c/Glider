@@ -27,6 +27,9 @@ public struct RunReport: Sendable {
     /// Why nothing may be deleted, by source name.
     public internal(set) var deletionBlocks: [RelativePath: ChangePlan.DeletionBlock] = [:]
     public internal(set) var metadataLosses: [MetadataLoss: Loss] = [:]
+    /// The destination does not keep permissions. That concerns every file, so it is said only once.
+    /// Restoring takes them from the catalog.
+    public internal(set) var losesPermissions = false
     public internal(set) var suggestions: [FolderSuggestion] = []
 
     /// Names that the destination may treat as one. The omitted item comes first.
@@ -78,6 +81,10 @@ public struct RunReport: Sendable {
         /// The destination has something else at this path that the catalog does not know.
         case nameTaken(by: String)
         case nameNotAllowed
+        /// The name has more than 255 bytes, or the path as a whole is too long.
+        case nameTooLong
+        /// The destination would store it under another name, for example `CON` on an SMB share.
+        case nameReserved
         case linksNotSupported
         /// Something that may not be deleted has to make room first.
         case inTheWay
@@ -101,6 +108,8 @@ extension RunReport.Reason {
         case SourceError.failed(_, let errno): self = .unreadable(errno: errno)
         case DestinationError.nameTaken(_, let name): self = .nameTaken(by: name)
         case DestinationError.nameNotAllowed: self = .nameNotAllowed
+        case DestinationError.nameTooLong: self = .nameTooLong
+        case DestinationError.nameReserved: self = .nameReserved
         case DestinationError.linksNotSupported: self = .linksNotSupported
         case DestinationError.linkInPath, DestinationError.changedOutside: self = .destinationChanged
         case DestinationError.failed(.some, let errno): self = .notWritten(errno: errno)
@@ -118,6 +127,8 @@ extension RunReport.Reason {
         case .sameName(let other): "sameName:\(other)"
         case .nameTaken(let name): "nameTaken:\(name)"
         case .nameNotAllowed: "nameNotAllowed"
+        case .nameTooLong: "nameTooLong"
+        case .nameReserved: "nameReserved"
         case .linksNotSupported: "linksNotSupported"
         case .inTheWay: "inTheWay"
         case .insideOmittedFolder: "insideOmittedFolder"

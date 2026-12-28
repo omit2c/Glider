@@ -71,7 +71,7 @@ import Testing
         let cases: [(FileFacts, ChangePlan.Item.Change?)] = [
             (facts(), nil),
             (facts(size: 11), .changed),
-            (facts(modified: 0), .changed),
+            (facts(modified: 2_000), .changed),
             (facts(size: 11, offloaded: true), .changed),
             (facts(touched: 2, inode: 2, offloaded: true), nil),
             (facts(inode: 2), .verifyAtSource),
@@ -86,10 +86,41 @@ import Testing
         }
     }
 
+    @Test func toleratesTheTimesThatICloudShifts() {
+        let time: Int64 = 1_700_000_000_123_456_789
+        // 80 and -57 were measured after downloading a file again.
+        for shift: Int64 in [80, -57, 999, -999, 1_000, -1_000] {
+            let isSame = abs(shift) < 1_000
+            func change(_ now: FileFacts) -> ChangePlan.Item.Change? {
+                plan(known([entry("a", facts(modified: time))]), found("a", facts: now)).items.first?.change
+            }
+            #expect(change(facts(modified: time + shift, touched: 2, offloaded: true)) == (isSame ? nil : .changed), "\(shift)")
+            #expect(change(facts(modified: time + shift, touched: 2)) == (isSame ? .verifyAtSource : .changed), "\(shift)")
+            #expect(change(facts(modified: time + shift)) == (isSame ? nil : .changed), "\(shift)")
+            let folder = plan(known([entry("a/", facts(.folder, modified: time))]), found("a/", facts: facts(.folder, modified: time + shift)))
+            #expect(folder.items.isEmpty == isSame, "\(shift)")
+        }
+        #expect(!FileFacts.isSameSourceTime(.min, .max))
+    }
+
+    @Test func downloadingOrReleasingAFileDoesNotChangeIt() {
+        let time: Int64 = 1_700_000_000_123_456_789
+        let offloaded = facts(modified: time, touched: 1, offloaded: true)
+        for shift: Int64 in [80, -57] {
+            let local = facts(modified: time + shift, touched: 2)
+            #expect(local.isUnchanged(since: offloaded) && offloaded.isUnchanged(since: local))
+        }
+        #expect(!facts(modified: time + 1_000, touched: 2).isUnchanged(since: offloaded))
+        #expect(!facts(size: 11, modified: time, touched: 2).isUnchanged(since: offloaded))
+        #expect(!facts(modified: time, touched: 2, inode: 2).isUnchanged(since: offloaded))
+        // Between two local looks, a new status change time still counts.
+        #expect(!facts(modified: time, touched: 2).isUnchanged(since: facts(modified: time, touched: 1)))
+    }
+
     @Test func foldersChangeWithTimeOrPermissionsOnly() {
         let cases: [(FileFacts, ChangePlan.Item.Change?)] = [
             (facts(.folder, size: 99, touched: 5, inode: 5), nil),
-            (facts(.folder, modified: 2), .changed),
+            (facts(.folder, modified: 2_000), .changed),
             (facts(.folder, mode: 0o700), .changed),
         ]
         for (now, expected) in cases {

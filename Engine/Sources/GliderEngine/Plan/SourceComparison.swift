@@ -69,7 +69,7 @@ struct SourceComparison: Sendable {
     /// The table "Detecting changes" of the implementation plan. Returns nil if nothing changed.
     private static func change(from old: Catalog.Version, to facts: FileFacts) -> Item.Change? {
         guard old.kind == facts.kind else { return .kindChanged }
-        let sameTime = old.modifiedNanoseconds == facts.modifiedNanoseconds
+        let sameTime = FileFacts.isSameSourceTime(old.modifiedNanoseconds, facts.modifiedNanoseconds)
         if facts.kind == .folder { return sameTime && old.mode == facts.mode ? nil : .changed }
         guard sameTime, old.size == facts.size else { return .changed }
         if facts.isOffloaded { return nil }

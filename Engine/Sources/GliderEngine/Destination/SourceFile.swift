@@ -57,9 +57,9 @@ public final class SourceFile: Sendable {
     /// counts too, because it also reveals new extended attributes.
     func requireUnchanged(bytesRead: Int64) throws {
         var open = stat(), atPath = stat()
-        guard bytesRead == facts.size, fstat(descriptor, &open) == 0, FileFacts(open, kind: .file) == facts,
+        guard bytesRead == facts.size, fstat(descriptor, &open) == 0, FileFacts(open, kind: .file).isUnchanged(since: facts),
               fstatat(folder.descriptor, folder.relative, &atPath, AT_SYMLINK_NOFOLLOW_ANY) == 0,
-              atPath.st_dev == open.st_dev, FileFacts(atPath, kind: .file) == facts
+              atPath.st_dev == open.st_dev, FileFacts(atPath, kind: .file).isUnchanged(since: facts)
         else { throw SourceError.changed(path) }
     }
 

@@ -67,14 +67,32 @@ extension DestinationStore {
         try root.find(path(place), for: place)
     }
 
-    /// Refuses a path that fits into `Current` but would be too long once its file has to move to
-    /// `Versions` or `Deleted`.
-    private func path(_ place: DestinationPlace) throws -> RelativePath {
-        if case .current(let path) = place, path.bytes.count > Int(PATH_MAX) - 64 {
-            throw DestinationError.nameNotAllowed(place)
+    /// The path as it is sent to the destination. Throws without a request if the destination cannot keep
+    /// the name, so this also serves as a check before anything is copied.
+    @discardableResult
+    func path(_ place: DestinationPlace) throws -> RelativePath {
+        let path = try keepsNames ? place.path() : place.path().composed
+        // What fits into `Current` could still be too long once it has to move to `Versions` or `Deleted`.
+        if case .current = place, path.bytes.count > Int(PATH_MAX) - 56 { throw DestinationError.nameTooLong(place) }
+        if root.isNetwork {
+            for name in path.components {
+                if name.count > 255 { throw DestinationError.nameTooLong(place) }
+                if Self.isReserved(name) { throw DestinationError.nameReserved(place) }
+            }
         }
-        return try place.path()
+        return path
     }
+
+    /// Names that an SMB server accepts but stores as something else. Noticing it afterwards would take a
+    /// listing for every file.
+    private static func isReserved(_ name: ArraySlice<UInt8>) -> Bool {
+        let base = String(decoding: name.prefix { $0 != UInt8(ascii: ".") }, as: UTF8.self).uppercased()
+        if reservedNames.contains(base) { return true }
+        // macOS sends these private characters in place of ones like ":", which is what comes back.
+        return String(decoding: name, as: UTF8.self).unicodeScalars.contains { (0xF001...0xF029).contains($0.value) }
+    }
+
+    private static let reservedNames = Set(["CON", "PRN", "AUX", "NUL"] + (1...9).flatMap { ["COM\($0)", "LPT\($0)"] })
 
     // MARK: Folders
 
@@ -122,10 +140,12 @@ extension DestinationStore {
             try ensureFolder(parent, for: place)
             // mkdirat would follow a link on the way, so it starts from the opened parent.
             let folder = try root.folder(parent, for: place)
-            if mkdirat(folder.descriptor, Array(path.name).map(CChar.init(bitPattern:)) + [0], 0o755) != 0 {
-                let code = errno
-                // Another thread may have been faster.
-                guard code == EEXIST, try isFolder(path, for: place) else { throw root.error(code, place) }
+            if root.makeFolder(path, in: folder) != 0 {
+                guard errno == EEXIST else { throw root.error(errno, place) }
+                // Another thread may have been faster. If not, the name exists in a form that cannot be opened.
+                guard try isFolder(path, for: place) else {
+                    throw DestinationError.nameTaken(place, by: String(decoding: path.name, as: UTF8.self))
+                }
             }
         }
         _ = state.withLock { $0.folders.insert(path) }
@@ -134,7 +154,7 @@ extension DestinationStore {
     /// Throws if something else has the name, also a folder with another spelling: two folders of the
     /// source must not be merged silently.
     private func isFolder(_ path: RelativePath, for place: DestinationPlace) throws -> Bool {
-        let folder = openat(root.descriptor, path.cString, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        let folder = root.openFolder(path)
         guard folder >= 0 else {
             switch root.error(errno, place) {
             case .failed(_, errno: ENOENT): return false
@@ -144,8 +164,8 @@ extension DestinationStore {
             }
         }
         close(folder)
-        // Differences in Unicode form are left to `collisions(among:)`. Some file systems and servers
-        // change the form themselves, so here they prove nothing.
+        // Differences in Unicode form are left to the planner. Some file systems and servers change the
+        // form themselves, so here they prove nothing.
         if !isCaseSensitive, let name = root.nameOnDisk(path).map({ String(decoding: $0, as: UTF8.self) }) {
             let wanted = String(decoding: path.name, as: UTF8.self)
             if name != wanted, looseSpelling(name) == looseSpelling(wanted) { throw DestinationError.nameTaken(place, by: name) }

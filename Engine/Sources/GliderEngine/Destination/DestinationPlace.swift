@@ -1,6 +1,7 @@
 /// A spot inside a backup set. `run` is the folder name of a run.
 public enum DestinationPlace: Hashable, Sendable {
-    case staging(run: String, step: String)
+    /// Every worker has its own folder, because parallel work in one folder slows a server down.
+    case staging(run: String, worker: String, step: String)
     case current(RelativePath)
     case versions(run: String, RelativePath)
     case deleted(run: String, RelativePath)
@@ -8,8 +9,9 @@ public enum DestinationPlace: Hashable, Sendable {
     /// Relative to the backup set. Because this is a `RelativePath`, it cannot lead out of it.
     func path() throws -> RelativePath {
         switch self {
-        case .staging(let run, let step):
-            try RelativePath(".glider/staging").appending(Array(run.utf8)).appending(Array(step.utf8))
+        case .staging(let run, let worker, let step):
+            try RelativePath(".glider/staging").appending(Array(run.utf8)).appending(Array(worker.utf8))
+                .appending(Array(step.utf8))
         case .current(let path): try RelativePath("Current").appending(path)
         case .versions(let run, let path): try RelativePath("Versions").appending(Array(run.utf8)).appending(path)
         case .deleted(let run, let path): try RelativePath("Deleted").appending(Array(run.utf8)).appending(path)
@@ -28,15 +30,24 @@ public struct FoundItem: Hashable, Sendable {
     /// Right after writing, a network share may report the exact time from the cache and later only
     /// what the server stored. A coarser time therefore counts as equal if it is a round value.
     public func matches(_ known: Catalog.Version.Destination) -> Bool {
-        guard kind == .file || kind == .link, copy.size == known.size else { return false }
-        let found = copy.modifiedNanoseconds
-        let (difference, overflow) = found.subtractingReportingOverflow(known.modifiedNanoseconds)
-        guard !overflow else { return false }
-        return difference == 0 || Self.timeSteps.contains { found % $0 == 0 && difference.magnitude < $0 }
+        (kind == .file || kind == .link) && copy.size == known.size
+            && Self.isSameTime(copy.modifiedNanoseconds, as: known.modifiedNanoseconds)
     }
 
-    /// SMB stores 100 ns, exFAT 10 ms, HFS+ one second and FAT two.
-    private static let timeSteps: [Int64] = [100, 10_000_000, 1_000_000_000, 2_000_000_000]
+    static func isSameTime(_ found: Int64, as known: Int64) -> Bool {
+        let (difference, overflow) = inSteps(found).subtractingReportingOverflow(inSteps(known))
+        guard !overflow else { return false }
+        return difference == 0 || coarserSteps.contains { found % $0 == 0 && difference.magnitude < $0 }
+    }
+
+    /// Rounded down to the 100 ns that SMB stores.
+    static func inSteps(_ nanoseconds: Int64) -> Int64 {
+        let rest = nanoseconds % 100
+        return rest < 0 ? nanoseconds &- rest &- 100 : nanoseconds - rest   // before 1970
+    }
+
+    /// Some servers store microseconds or milliseconds, exFAT 10 ms, HFS+ one second and FAT two.
+    private static let coarserSteps: [Int64] = [1_000, 1_000_000, 10_000_000, 1_000_000_000, 2_000_000_000]
 }
 
 /// One rename inside the backup set. There is no state in between, so after a crash the files alone

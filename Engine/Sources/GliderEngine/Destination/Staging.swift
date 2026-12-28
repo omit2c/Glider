@@ -24,12 +24,12 @@ extension DestinationStore {
     /// `checkpoint` is called before each block and may throw to stop. `progress` gets the size of each
     /// block once it is written.
     public func stage(
-        _ source: SourceFile, run: String, step: String, checkpoint: () throws -> Void = {},
+        _ source: SourceFile, run: String, worker: String, step: String, checkpoint: () throws -> Void = {},
         progress: (Int) -> Void = { _ in }
     ) throws -> StagedCopy {
         try requireClaim()
-        let place = DestinationPlace.staging(run: run, step: step)
-        let path = try place.path()
+        let place = DestinationPlace.staging(run: run, worker: worker, step: step)
+        let path = try path(place)
         let file = try inFolder(of: path, for: place) {
             do { return try root.createFile(path, for: place) } catch POSIXError.EEXIST {
                 throw DestinationError.nameTaken(place, by: step)
@@ -37,17 +37,18 @@ extension DestinationStore {
         }
         var isOpen = true
         do {
+            // With cached writes, or with a time set before closing, an SMB server replaces the time about
+            // two seconds later. Local volumes do not, and there it would only slow down large files.
+            if root.isNetwork { root.uncache(file, at: path) }
             let (sha256, count) = try copyContents(source, to: file, for: place, checkpoint, progress)
-            var losses = try copyMetadata(source, to: file)
-            try source.requireUnchanged(bytesRead: count)
-            // Network file systems may report a failed write only here.
             isOpen = false
-            guard close(file) == 0 else { throw root.error(errno, place) }
+            try root.close(file, at: path, for: place)
+            var losses = try copyExtendedAttributes(source, to: path, for: place)
+            try source.requireUnchanged(bytesRead: count)
 
-            guard let found = try root.find(path, for: place), found.kind == .file, found.copy.size == count else {
-                throw DestinationError.failed(place, errno: EIO)
-            }
-            if !Self.isClose(found, to: source.facts) { losses.insert(.modificationTime) }
+            guard let found = try finish(path, like: source.facts, for: place), found.kind == .file, found.copy.size == count
+            else { throw DestinationError.failed(place, errno: EIO) }
+            if !Self.hasTime(of: source.facts, found) { losses.insert(.modificationTime) }
             return StagedCopy(
                 place: place, facts: source.facts, sha256: sha256, linkTarget: nil, destination: found.copy, losses: losses)
         } catch {
@@ -58,13 +59,15 @@ extension DestinationStore {
     }
 
     /// Stores a link itself, whatever it points to.
-    public func stageLink(_ path: RelativePath, in source: ScanSource, run: String, step: String) throws -> StagedCopy {
+    public func stageLink(
+        _ path: RelativePath, in source: ScanSource, run: String, worker: String, step: String
+    ) throws -> StagedCopy {
         try requireClaim()
         let (target, facts) = try SourceFile.link(path, in: source)
-        let place = DestinationPlace.staging(run: run, step: step)
-        let staged = try place.path()
+        let place = DestinationPlace.staging(run: run, worker: worker, step: step)
+        let staged = try self.path(place)
         try inFolder(of: staged, for: place) {
-            // Neither call can refuse links on the way, so both start from the opened folder.
+            // The call cannot refuse links on the way, so it starts from the opened folder.
             let folder = try root.folder(staged.parent!, for: place)
             let name = Array(step.utf8CString)
             guard symlinkat(target.map(CChar.init(bitPattern:)) + [0], folder.descriptor, name) == 0 else {
@@ -74,14 +77,13 @@ extension DestinationStore {
                 default: throw root.error(errno, place)
                 }
             }
-            _ = utimensat(folder.descriptor, name, Self.times(facts), AT_SYMLINK_NOFOLLOW)
         }
-        guard let found = try root.find(staged, for: place), found.kind == .link else {
+        guard let found = try finish(staged, like: facts, for: place), found.kind == .link else {
             throw DestinationError.linksNotSupported(place)
         }
         return StagedCopy(
             place: place, facts: facts, sha256: nil, linkTarget: target, destination: found.copy,
-            losses: Self.isClose(found, to: facts) ? [] : [.modificationTime])
+            losses: Self.hasTime(of: facts, found) ? [] : [.modificationTime])
     }
 
     /// Removes a copy that is not needed. It may be gone already.
@@ -95,8 +97,15 @@ extension DestinationStore {
     public func clearStaging(of run: String) throws {
         try requireClaim()
         let folder = try RelativePath(".glider/staging").appending(Array(run.utf8))
-        for name in try root.names(in: folder) ?? [] { try root.remove(folder.appending(Array(name.utf8))) }
-        _ = state.withLock { $0.folders.remove(folder) }
+        for name in try root.names(in: folder) ?? [] {
+            let item = try folder.appending(Array(name.utf8))
+            let isFolder = try root.find(item)?.kind == .folder
+            if isFolder {
+                for name in try root.names(in: item) ?? [] { try root.remove(item.appending(Array(name.utf8))) }
+            }
+            try root.remove(item, isFolder: isFolder)
+        }
+        state.withLock { known in known.folders = known.folders.filter { !$0.isInside(folder) } }
         try root.remove(folder, isFolder: true)
     }
 
@@ -105,7 +114,7 @@ extension DestinationStore {
     /// This is how a file is recognized that was moved but never recorded, because the connection broke
     /// off in between. Size and time have to match as well, and the exact name.
     public func holds(_ copy: StagedCopy, at place: DestinationPlace, checkpoint: () throws -> Void = {}) throws -> Bool {
-        let path = try place.path()
+        let path = try path(place)
         guard let found = try root.find(path, for: place) else { return false }
         if let name = root.nameOnDisk(path), String(decoding: name, as: UTF8.self) != String(decoding: path.name, as: UTF8.self) {
             return false
@@ -131,7 +140,7 @@ extension DestinationStore {
     ) throws -> (sha256: [UInt8], count: Int64) {
         // Most files are small. One byte more than expected shows at once if the file has grown.
         let size = Int(clamping: min(max(source.facts.size, 0) + 1, Self.blockSize))
-        let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: size, alignment: 16)
+        let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: size, alignment: Int(getpagesize()))
         defer { buffer.deallocate() }
         var hash = SHA256()
         var total: Int64 = 0
@@ -153,32 +162,45 @@ extension DestinationStore {
         }
     }
 
-    private static let blockSize: Int64 = 1 << 20
+    /// Each uncached write waits for the server, so larger blocks lose less time on a slow connection.
+    private static let blockSize: Int64 = 4 << 20
 
     // MARK: Metadata
 
-    /// The time comes last, because the other changes may touch it.
-    private func copyMetadata(_ source: SourceFile, to file: Int32) throws -> Set<MetadataLoss> {
-        var losses = try copyExtendedAttributes(source, to: file)
+    /// Sets time and permissions, which has to come last, and returns what the destination made of them.
+    private func finish(_ path: RelativePath, like facts: FileFacts, for place: DestinationPlace) throws -> FoundItem? {
         // The owner can always read the copy, or it could not be checked later. Set-user-ID and similar
         // bits stay out of a folder others may see. The catalog has the original permissions.
-        let mode = source.facts.mode & 0o777 | S_IRUSR
-        var info = stat()
-        if fchmod(file, mode) != 0 || fstat(file, &info) != 0 || info.st_mode & 0o777 != mode { losses.insert(.permissions) }
-        if futimens(file, Self.times(source.facts)) != 0 { losses.insert(.modificationTime) }
-        return losses
+        let mode = facts.kind == .link || losesPermissions ? nil : facts.mode & 0o777 | S_IRUSR
+        let time = FoundItem.inSteps(facts.modifiedNanoseconds)
+        if !root.setAttributes(of: path, modifiedNanoseconds: time, mode: mode), mode != nil {
+            _ = root.setAttributes(of: path, modifiedNanoseconds: time, mode: nil)
+        }
+        guard let info = try root.status(of: path, for: place) else { return nil }
+        if let mode, info.st_mode & 0o777 != mode { state.withLock { $0.losesPermissions = true } }
+        return FoundItem(info)
     }
 
-    private func copyExtendedAttributes(_ source: SourceFile, to file: Int32) throws -> Set<MetadataLoss> {
+    private static func hasTime(of facts: FileFacts, _ found: FoundItem) -> Bool {
+        FoundItem.isSameTime(found.copy.modifiedNanoseconds, as: facts.modifiedNanoseconds)
+    }
+
+    /// Opens the copy again, but only if there is something to set. Most files have no attributes.
+    private func copyExtendedAttributes(
+        _ source: SourceFile, to path: RelativePath, for place: DestinationPlace
+    ) throws -> Set<MetadataLoss> {
         let length = flistxattr(source.descriptor, nil, 0, 0)
         if length == 0 { return [] }
         var list = [CChar](repeating: 0, count: max(length, 0))
         guard length > 0, flistxattr(source.descriptor, &list, list.count, 0) == length else { return [.allExtendedAttributes] }
 
+        let names = list.split(separator: 0).map { String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }
+            .filter { !Self.isManagedBySystem($0) }
+        if names.isEmpty { return [] }
+        let file = try root.openFile(path, for: place)
+        defer { close(file) }
         var losses: Set<MetadataLoss> = []
-        for raw in list.split(separator: 0) {
-            let name = String(decoding: raw.map(UInt8.init(bitPattern:)), as: UTF8.self)
-            if Self.isManagedBySystem(name) { continue }
+        for name in names {
             let size = fgetxattr(source.descriptor, name, nil, 0, 0, 0)
             // Read in one piece. Only an unusually large resource fork gets near this limit.
             guard size >= 0, size <= 64 << 20 else {
@@ -204,21 +226,5 @@ extension DestinationStore {
         ]
         let prefixes = ["com.apple.system.", "com.apple.fileprovider.", "com.apple.icloud.", "com.apple.clouddocs."]
         return names.contains(name) || prefixes.contains { name.hasPrefix($0) }
-    }
-
-    /// Rounded down to what SMB can store. Otherwise the time would seem to change once the share
-    /// stops answering from its cache.
-    private static func times(_ facts: FileFacts) -> [timespec] {
-        var (seconds, part) = facts.modifiedNanoseconds.quotientAndRemainder(dividingBy: 1_000_000_000)
-        if part < 0 { (seconds, part) = (seconds - 1, part + 1_000_000_000) }   // before 1970
-        return [
-            timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
-            timespec(tv_sec: Int(seconds), tv_nsec: Int(part - part % 100)),
-        ]
-    }
-
-    private static func isClose(_ found: FoundItem, to facts: FileFacts) -> Bool {
-        let (difference, overflow) = found.copy.modifiedNanoseconds.subtractingReportingOverflow(facts.modifiedNanoseconds)
-        return !overflow && difference.magnitude < 2_000_000_000   // the coarsest file system, FAT
     }
 }

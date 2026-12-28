@@ -198,6 +198,22 @@ import Testing
         #expect(threads.withLock { $0 } == ["Glider copy", "Glider copy large"])
     }
 
+    @Test func eightSmallFilesAreCopiedAtOnceEachInItsOwnFolder() async throws {
+        for index in 0..<8 { try place.write("\(index)", to: "file \(index)") }
+        let arrived = Mutex<Set<RelativePath>>([]), folders = Mutex<Set<String>>([])
+        let staging = set().appending(path: ".glider/staging")
+        let report = await run { point in
+            guard case .reading(let path) = point else { return }
+            _ = arrived.withLock { $0.insert(path) }
+            for _ in 0..<2_000 where arrived.withLock({ $0.count }) < 8 { usleep(5_000) }
+            let found = FileManager.default.enumerator(atPath: staging.path)?.compactMap { $0 as? String } ?? []
+            folders.withLock { $0.formUnion(found.map { $0.split(separator: "/") }.filter { $0.count == 3 }.map { String($0[1]) }) }
+        }
+        #expect(report.status == .complete)
+        #expect(folders.withLock { $0 } == Set((1...8).map { "small-\($0)" }))
+        try await requireConsistency()
+    }
+
     @Test func aBookmarkFindsAMovedSource() async throws {
         try place.write("1", to: "one")
         saved.value.sources[0].folder.bookmark = try place.source.bookmarkData()
@@ -485,6 +501,28 @@ import Testing
 
     // MARK: Interruptions
 
+    @Test func aTimeShiftedByICloudIsNoChange() async throws {
+        let names = ["file", "Note.rtfd/a"], time = 1_700_000_000, part = 123_456_700
+        func setTime(_ name: String, _ shift: Int) {
+            let time = timespec(tv_sec: time, tv_nsec: part + shift)
+            utimensat(AT_FDCWD, place.source.appending(path: name).path, [time, time], 0)
+        }
+        for name in names {
+            try place.write("text", to: name)
+            setTime(name, 0)
+        }
+        #expect(await run().status == .complete)
+        for shift in [80, -57] {
+            for name in names { setTime(name, shift) }
+            let report = await run()
+            #expect(report.status == .complete)
+            #expect(report.copied.count == 0 && report.catalogUpdates == 2)
+            #expect(await run().catalogUpdates == 0)
+        }
+        for name in names { setTime(name, 1_000) }
+        #expect(await run().planned.changed.files == 2)
+    }
+
     @Test func aCanceledRunIsContinuedWithoutDuplicateWork() async throws {
         for index in 0..<60 { try place.write("contents \(index)", to: "folder \(index % 3)/file \(index)") }
         let task = Mutex<Task<RunReport, Never>?>(nil), published = Atomic(0)
@@ -569,6 +607,26 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: set(at: image.mount).appending(path: "Current").path).isEmpty)
     }
 
+    @Test func lostPermissionsAreReportedOnceAndNamesStayInTheCatalog() async throws {
+        let image = try SmallDiskImage(in: place.root, fileSystem: "ExFAT")
+        saved.value.destination.lastKnownPath = image.mount.path
+        let names = ["one", "two", "e\u{301}", "\u{E8}"]
+        for name in names { try place.write("text", to: name) }
+        let report = await run()
+        #expect(report.status == .complete)
+        #expect(report.losesPermissions)
+        #expect(report.metadataLosses.isEmpty)
+        #expect(try await Set(entries().map(\.path)) == Set(snapshot(place.source).keys))
+        #expect(await run().planned.unchanged.files == names.count)
+    }
+
+    /// No local volume refuses these names, so only the step from the error to the report is checked here.
+    @Test func namesTheDestinationCannotKeepAreOmissions() {
+        let place = DestinationPlace.current(path("S/CON"))
+        #expect(RunReport.Reason(DestinationError.nameTooLong(place))?.code == "nameTooLong")
+        #expect(RunReport.Reason(DestinationError.nameReserved(place))?.code == "nameReserved")
+    }
+
     @Test func aLostCatalogIsNotReplacedByAnEmptyOne() async throws {
         try place.write("1", to: "one")
         _ = await run()
@@ -616,11 +674,11 @@ private final class SmallDiskImage: Sendable {
     let mount: URL
     private let file: URL
 
-    init(in folder: URL) throws {
+    init(in folder: URL, fileSystem: String = "APFS") throws {
         file = folder.appending(path: "volume.dmg")
         mount = folder.appending(path: "volume")
         try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
-        try Self.hdiutil("create", "-size", "20m", "-fs", "APFS", "-volname", "GliderRun", "-type", "UDIF", file.path)
+        try Self.hdiutil("create", "-size", "20m", "-fs", fileSystem, "-volname", "GliderRun", "-type", "UDIF", file.path)
         try attach()
     }
     deinit { try? detach() }

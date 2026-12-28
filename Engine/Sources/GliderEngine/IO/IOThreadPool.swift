@@ -74,6 +74,9 @@ public final class IOThreadPool: Sendable {
 
 /// One piece of work, as seen from inside.
 public final class IOJob: @unchecked Sendable {
+    /// Number of the thread that runs this work. No two threads have the same number at the same time,
+    /// and a hung one keeps its number until it ends.
+    public fileprivate(set) var worker = 0
     fileprivate let stallLimit: UInt64?
     fileprivate let isCanceled = Atomic(false)
     fileprivate let lastSign = Atomic<UInt64>(0)
@@ -105,6 +108,7 @@ private final class IOThreadPoolCore: @unchecked Sendable {
     private let condition = NSCondition()
     private var target = 0
     private var threads = 0
+    private var workers: Set<Int> = []
     private var hung = 0
     private var waiting: [IOJob] = []
     private var running: [ObjectIdentifier: IOJob] = [:]
@@ -176,9 +180,13 @@ private final class IOThreadPoolCore: @unchecked Sendable {
     private func startMissingThreads() {
         while threads < target {
             threads += 1
+            // The lowest free number, so that resizing does not lead to ever new ones.
+            let worker = (1...).first { !workers.contains($0) }!
+            workers.insert(worker)
             let thread = Thread { [self] in
                 setup?()
-                while let job = next(), job.perform(job) {}
+                while let job = next(for: worker), job.perform(job) {}
+                _ = condition.withLock { workers.remove(worker) }
             }
             thread.name = name
             thread.qualityOfService = .utility
@@ -186,7 +194,7 @@ private final class IOThreadPoolCore: @unchecked Sendable {
         }
     }
 
-    private func next() -> IOJob? {
+    private func next(for worker: Int) -> IOJob? {
         condition.withLock {
             while true {
                 if threads > target {
@@ -198,6 +206,7 @@ private final class IOThreadPoolCore: @unchecked Sendable {
                 if !waiting.isEmpty {
                     let job = waiting.removeFirst()
                     job.lastSign.store(IOJob.now, ordering: .relaxed)
+                    job.worker = worker
                     running[ObjectIdentifier(job)] = job
                     if job.stallLimit != nil { startWatching() }
                     return job

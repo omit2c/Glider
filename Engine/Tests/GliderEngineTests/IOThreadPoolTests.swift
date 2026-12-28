@@ -43,6 +43,27 @@ import Testing
         for task in tasks { try await task.value }
     }
 
+    @Test func everyThreadHasItsOwnNumberAndNumbersAreUsedAgain() async throws {
+        let pool = IOThreadPool(name: "test", threads: 3)
+        for _ in 0..<3 {
+            let gate = Gate(), workers = Mutex<Set<Int>>([])
+            let tasks = (0..<3).map { _ in
+                Task { try await pool.run { job in
+                    _ = workers.withLock { $0.insert(job.worker) }
+                    gate.wait()
+                } }
+            }
+            try await eventually { pool.status.running == 3 && workers.withLock { $0.count } == 3 }
+            #expect(workers.withLock { $0 } == [1, 2, 3])
+            gate.open(3)
+            for task in tasks { try await task.value }
+            pool.resize(to: 1)
+            try await eventually { pool.status.threads == 1 }
+            try await Task.sleep(for: .milliseconds(20))   // until the surplus threads have ended
+            pool.resize(to: 3)
+        }
+    }
+
     @Test func canceledWaitingWorkNeverRuns() async throws {
         let pool = IOThreadPool(name: "test", threads: 1)
         let gate = Gate()

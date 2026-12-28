@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 @testable import GliderEngine
 
@@ -66,8 +67,8 @@ import Testing
     }
 
     /// A new backup set this Mac may write to.
-    private func makeStore(on folder: URL? = nil) throws -> DestinationStore {
-        let store = try DestinationStore.create(at: address(folder), avoiding: [place.source])
+    private func makeStore(on folder: URL? = nil, simulation: OpenFolder.Simulation? = nil) throws -> DestinationStore {
+        let store = try DestinationStore.create(at: address(folder), avoiding: [place.source], simulation: simulation)
         try store.claim(as: mac)
         return store
     }
@@ -93,7 +94,7 @@ import Testing
     /// Writes a source file and stages it.
     private func staged(_ text: String, name: String = "file", step: String = "1", in store: DestinationStore) throws -> StagedCopy {
         try write(text, to: place.source.appending(path: name))
-        return try store.stage(open(name), run: "R", step: step)
+        return try store.stage(open(name), run: "R", worker: "w", step: step)
     }
 
     private func publish(_ copy: StagedCopy, as target: String, in store: DestinationStore) throws {
@@ -105,7 +106,7 @@ import Testing
     @Test func createsTheLayoutAndOpensItAgain() throws {
         let store = try DestinationStore.create(at: address(), avoiding: [place.source])
         #expect(try names(in: "") == [".glider", "Current", "Deleted", "Versions"])
-        #expect(try names(in: ".glider") == ["backup-set.json", "staging"])
+        #expect(try names(in: ".glider") == ["backup-set.json", "name-\u{E9}", "staging"])
         #expect(store.backupSet.format == BackupSet.currentFormat)
         #expect(try DestinationStore.find(at: address()) == store.backupSet)
         let again = try DestinationStore.open(at: address(), expecting: store.backupSet.id, avoiding: [place.source])
@@ -272,14 +273,14 @@ import Testing
         }
         try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
 
-        let copy = try store.stage(open("file"), run: "R", step: "1")
+        let copy = try store.stage(open("file"), run: "R", worker: "w", step: "1")
         #expect(copy.sha256 == Array(SHA256.hash(data: Data(text.utf8))))
         #expect(copy.facts.size == Int64(text.utf8.count))
         #expect(copy.destination.size == copy.facts.size)
         #expect(copy.destination.modifiedNanoseconds == 1_600_000_000_000_000_000)
         #expect(copy.losses.isEmpty)
 
-        let result = place.set.appending(path: ".glider/staging/R/1").path
+        let result = place.set.appending(path: ".glider/staging/R/w/1").path
         var info = stat()
         #expect(lstat(result, &info) == 0)
         #expect(info.st_mode & 0o777 == 0o640)
@@ -297,7 +298,7 @@ import Testing
             let url = place.source.appending(path: "file")
             try write("text", to: url)
             #expect(utimensat(AT_FDCWD, url.path, [time, time], 0) == 0)
-            let copy = try store.stage(open("file"), run: "R", step: "\(index)")
+            let copy = try store.stage(open("file"), run: "R", worker: "w", step: "\(index)")
             #expect(copy.losses.isEmpty)
             let expected = Int64(time.tv_sec) * 1_000_000_000 + Int64(time.tv_nsec) / 100 * 100
             #expect(copy.destination.modifiedNanoseconds == expected)
@@ -308,10 +309,10 @@ import Testing
         let store = try makeStore()
         let first = try staged("first", in: store)
         #expect(throws: DestinationError.nameTaken(first.place, by: "1")) { try staged("second", in: store) }
-        #expect(read(".glider/staging/R/1") == "first")
+        #expect(read(".glider/staging/R/w/1") == "first")
         try store.discard(first)
         try store.discard(first)
-        #expect(try names(in: ".glider/staging/R").isEmpty)
+        #expect(try names(in: ".glider/staging/R/w").isEmpty)
     }
 
     @Test func noticesASourceThatChangesWhileCopied() throws {
@@ -327,28 +328,31 @@ import Testing
             try write(String(repeating: "x", count: 3_000_000), to: url)
             var checkpoints = 0
             #expect(throws: SourceError.changed(try path("S/file"))) {
-                try store.stage(open("file"), run: "R", step: "\(index)") {
+                try store.stage(open("file"), run: "R", worker: "w", step: "\(index)") {
                     checkpoints += 1
                     if checkpoints == 2 { try change() }
                 }
             }
         }
-        #expect(try names(in: ".glider/staging/R").isEmpty)
+        #expect(try names(in: ".glider/staging/R/w").isEmpty)
     }
 
     @Test func cancellationLeavesNothingBehind() throws {
         let store = try makeStore()
         try write("text", to: place.source.appending(path: "file"))
         #expect(throws: CancellationError.self) {
-            try store.stage(open("file"), run: "R", step: "1") { throw CancellationError() }
+            try store.stage(open("file"), run: "R", worker: "w", step: "1") { throw CancellationError() }
         }
-        #expect(try names(in: ".glider/staging/R").isEmpty)
+        #expect(try names(in: ".glider/staging/R/w").isEmpty)
     }
 
     @Test func clearsTheStagingAreaOfOneRun() throws {
         let store = try makeStore()
         _ = try staged("a", step: "1", in: store)
         _ = try staged("b", step: "2", in: store)
+        _ = try store.stage(open("file"), run: "R", worker: "other", step: "1")
+        try write("", to: place.set.appending(path: ".glider/staging/R/.DS_Store"))
+        #expect(try names(in: ".glider/staging/R") == [".DS_Store", "other", "w"])
         try store.clearStaging(of: "R")
         try store.clearStaging(of: "R")
         #expect(try names(in: ".glider/staging").isEmpty)
@@ -361,20 +365,20 @@ import Testing
         let store = try makeStore()
         let time = Date(timeIntervalSince1970: 1_700_000_000)
         try write("text", to: place.source.appending(path: "file"), modified: time)
-        try publish(store.stage(open("file"), run: "R", step: "1"), as: "S/file", in: store)
-        let again = try store.stage(open("file"), run: "R", step: "2")
+        try publish(store.stage(open("file"), run: "R", worker: "w", step: "1"), as: "S/file", in: store)
+        let again = try store.stage(open("file"), run: "R", worker: "w", step: "2")
         #expect(try store.holds(again, at: .current(path("S/file"))))
         #expect(try !store.holds(again, at: .current(path("S/FILE"))))
         #expect(try !store.holds(again, at: .current(path("S/other"))))
         // Same size and time, other contents.
         try write("TEXT", to: place.source.appending(path: "file"), modified: time)
-        let other = try store.stage(open("file"), run: "R", step: "3")
+        let other = try store.stage(open("file"), run: "R", worker: "w", step: "3")
         #expect(try !store.holds(other, at: .current(path("S/file"))))
 
         symlink("nowhere", place.source.appending(path: "link").path)
         let source = ScanSource(name: try path("S"), url: place.source)
-        try publish(store.stageLink(path("S/link"), in: source, run: "R", step: "4"), as: "S/link", in: store)
-        let link = try store.stageLink(path("S/link"), in: source, run: "R", step: "5")
+        try publish(store.stageLink(path("S/link"), in: source, run: "R", worker: "w", step: "4"), as: "S/link", in: store)
+        let link = try store.stageLink(path("S/link"), in: source, run: "R", worker: "w", step: "5")
         #expect(try store.holds(link, at: .current(path("S/link"))))
         #expect(try !store.holds(link, at: .current(path("S/file"))))
     }
@@ -384,7 +388,7 @@ import Testing
         let text = String(repeating: "x", count: 2_500_000)
         try write(text, to: place.source.appending(path: "file"))
         var copied = 0, read = 0
-        let copy = try store.stage(open("file"), run: "R", step: "1", progress: { copied += $0 })
+        let copy = try store.stage(open("file"), run: "R", worker: "w", step: "1", progress: { copied += $0 })
         #expect(try open("file").checksum(progress: { read += $0 }) == copy.sha256)
         #expect(copied == 2_500_000 && read == 2_500_000)
         #expect(throws: SourceError.changed(try path("S/file"))) {
@@ -416,7 +420,7 @@ import Testing
         let store = try makeStore()
         #expect(symlink("../does/not/exist", place.source.appending(path: "link").path) == 0)
         let source = ScanSource(name: try path("S"), url: place.source)
-        let copy = try store.stageLink(path("S/link"), in: source, run: "R", step: "1")
+        let copy = try store.stageLink(path("S/link"), in: source, run: "R", worker: "w", step: "1")
         #expect(copy.facts.kind == .link)
         #expect(copy.linkTarget == Array("../does/not/exist".utf8))
         try publish(copy, as: "S/link", in: store)
@@ -444,7 +448,7 @@ import Testing
         let store = try makeStore()
         try publish(staged("1", step: "1", in: store), as: "S/a/1", in: store)
         try FileManager.default.removeItem(at: place.set.appending(path: "Current/S"))
-        try FileManager.default.removeItem(at: place.set.appending(path: ".glider/staging/R"))
+        try FileManager.default.removeItem(at: place.set.appending(path: ".glider/staging/R/w"))
         try publish(staged("2", step: "2", in: store), as: "S/a/2", in: store)
         #expect(read("Current/S/a/2") == "2")
     }
@@ -530,7 +534,7 @@ import Testing
         // The same time and size do not make a folder a match.
         try store.createFolder(file)
         #expect(throws: DestinationError.self) { try store.perform(replacing) }
-        #expect(read(".glider/staging/R/2") == "second")
+        #expect(read(".glider/staging/R/w/2") == "second")
     }
 
     @Test func aNewPathNeverReplacesAnything() throws {
@@ -541,7 +545,7 @@ import Testing
         // A file stands where a folder is needed.
         #expect(throws: DestinationError.self) { try publish(copy, as: "S/file/below", in: store) }
         #expect(read("Current/S/file") == "foreign")
-        #expect(read(".glider/staging/R/1") == "mine")
+        #expect(read(".glider/staging/R/w/1") == "mine")
     }
 
     @Test func noticesNamesThatDifferOnlyInCaseOrUnicodeForm() throws {
@@ -579,10 +583,10 @@ import Testing
         try publish(copy, as: longest, in: store)
         #expect(read("Current/" + longest) == "text")
         let next = try staged("text", step: "2", in: store)
-        #expect(throws: DestinationError.nameNotAllowed(.current(try path(longest + "n")))) { try publish(next, as: longest + "n", in: store) }
+        #expect(throws: DestinationError.nameTooLong(.current(try path(longest + "n")))) { try publish(next, as: longest + "n", in: store) }
         // A path that fits in Current but not in Versions could never be replaced later.
         let deep = Array(repeating: String(repeating: "d", count: 99), count: 10).joined(separator: "/")
-        #expect(throws: DestinationError.nameNotAllowed(.current(try path(deep)))) { try publish(next, as: deep, in: store) }
+        #expect(throws: DestinationError.nameTooLong(.current(try path(deep)))) { try publish(next, as: deep, in: store) }
     }
 
     // MARK: Other volumes
@@ -594,11 +598,11 @@ import Testing
         try publish(first, as: "S/file", in: store)
         let free = try store.freeSpace()
         try write(String(repeating: "x", count: 30_000_000), to: place.source.appending(path: "big"))
-        #expect(throws: DestinationError.full) { try store.stage(open("big"), run: "R", step: "2") }
+        #expect(throws: DestinationError.full) { try store.stage(open("big"), run: "R", worker: "w", step: "2") }
 
         let set = image.mount.appending(path: "Backups/Test")
         #expect(read("Current/S/file", in: set) == "first")
-        #expect(try FileManager.default.contentsOfDirectory(atPath: set.appending(path: ".glider/staging/R").path).isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: set.appending(path: ".glider/staging/R/w").path).isEmpty)
         try store.flush()
         #expect(try store.freeSpace() > free / 2)
         try publish(staged("small", step: "3", in: store), as: "S/small", in: store)
@@ -612,7 +616,7 @@ import Testing
         try write(String(repeating: "x", count: 8_000_000), to: place.source.appending(path: "big"))
         var checkpoints = 0
         #expect(throws: DestinationError.connectionLost) {
-            try store.stage(open("big"), run: "R", step: "2") {
+            try store.stage(open("big"), run: "R", worker: "w", step: "2") {
                 checkpoints += 1
                 if checkpoints == 3 { try image.detach() }
             }
@@ -644,14 +648,140 @@ import Testing
         let url = place.source.appending(path: "file")
         try write("text", to: url)
         chmod(url.path, 0o640)
-        let copy = try store.stage(open("file"), run: "R", step: "1")
-        #expect(copy.losses == [.permissions])
+        let copy = try store.stage(open("file"), run: "R", worker: "w", step: "1")
+        #expect(copy.losses.isEmpty)
+        #expect(store.losesPermissions)
         try publish(copy, as: "S/file", in: store)
         // Without exclusive rename, the name must still be protected.
         let second = try staged("other", step: "2", in: store)
         #expect(throws: DestinationError.nameTaken(.current(file), by: "file")) { try publish(second, as: "S/file", in: store) }
         try store.perform(Move(from: .current(file), to: .versions(run: "R", file), copy: copy.destination))
         #expect(read("Versions/R/S/file", in: image.mount.appending(path: "Backups/Test")) == "text")
+    }
+
+    // MARK: Servers
+
+    /// What the store asks of a simulated server, in order.
+    private final class Requests: Sendable {
+        private let list = Mutex<[(OpenFolder.Simulation.Request, RelativePath)]>([])
+        func add(_ request: OpenFolder.Simulation.Request, _ path: RelativePath) { list.withLock { $0.append((request, path)) } }
+        /// Returns what came in since the last call.
+        func take() -> [(request: OpenFolder.Simulation.Request, path: RelativePath)] {
+            list.withLock { list in
+                defer { list = [] }
+                return list.map { ($0.0, $0.1) }
+            }
+        }
+    }
+
+    @Test func aServerThatTouchesFilesAfterwardsDoesNotChangeTheirTime() throws {
+        let requests = Requests(), set = place.set
+        let store = try makeStore(simulation: .init { request, path in
+            requests.add(request, path)
+            // The real server does this up to two seconds after closing, unless the time was set after that.
+            if request == .close { utimes(set.appending(path: path.description).path, nil) }
+            return request == .renameExclusively ? ENOTSUP : nil
+        })
+        try store.createFolder(path("S"))
+        let time = Date(timeIntervalSince1970: 1_600_000_000)
+        func copy(_ name: String) throws -> [OpenFolder.Simulation.Request] {
+            _ = requests.take()
+            let copy = try store.stage(open("file"), run: "R", worker: "w", step: name)
+            #expect(copy.losses.isEmpty)
+            #expect(copy.destination.modifiedNanoseconds == 1_600_000_000_000_000_000)
+            try publish(copy, as: "S/\(name)", in: store)
+            return requests.take().map(\.request)
+        }
+        try write("text", to: place.source.appending(path: "file"), modified: time)
+        // Asked once, when the backup set was created, and never again for a file.
+        #expect(requests.take().filter { $0.request == .renameExclusively }.count == 1)
+        _ = try copy("1")
+        #expect(try copy("2") == [.create, .uncache, .close, .setAttributes, .look, .look, .rename])
+        #expect(setxattr(place.source.appending(path: "file").path, "org.glider.test", "v", 1, 0, 0) == 0)
+        #expect(try copy("3") == [.create, .uncache, .close, .open, .setAttributes, .look, .look, .rename])
+
+        try write("foreign", to: set.appending(path: "Current/S/4"))
+        #expect(throws: DestinationError.nameTaken(.current(try path("S/4")), by: "4")) { try copy("4") }
+        #expect(read("Current/S/4") == "foreign")
+    }
+
+    @Test func permissionsAreNotSentToAVolumeThatLosesThem() throws {
+        let image = try DiskImage(in: place.root, fileSystem: "ExFAT", megabytes: 40)
+        let store = try makeStore(on: image.mount)
+        #expect(!store.losesPermissions)
+        for step in ["1", "2"] {
+            let copy = try staged("text", step: step, in: store)
+            #expect(copy.losses.isEmpty)
+            #expect(store.losesPermissions)
+        }
+    }
+
+    @Test func sendsOneFormOfANameToVolumesThatChangeIt() throws {
+        let decomposed = try path("S/cafe\u{301}/e\u{301}"), composed = Array("Current/S/caf\u{E9}/\u{E9}".utf8)
+        // Like an SMB share, HFS+ lists every name in decomposed form.
+        let image = try DiskImage(in: place.root, fileSystem: "HFS+", megabytes: 40)
+        let requests = Requests()
+        let store = try makeStore(on: image.mount, simulation: .init { request, path in
+            requests.add(request, path)
+            return nil
+        })
+        #expect(!store.keepsNames)
+        let copy = try staged("text", in: store)
+        let move = Move(from: copy.place, to: .current(decomposed), copy: copy.destination)
+        _ = requests.take()
+        try store.perform(move)
+        #expect(requests.take().last?.path.bytes == composed)
+        #expect(try store.state(of: move) == .done)
+        #expect(try store.look(at: .current(decomposed))?.copy == copy.destination)
+        #expect(try store.holds(copy, at: .current(decomposed)))
+        #expect(try DestinationStore.open(at: address(image.mount), expecting: store.backupSet.id, avoiding: []).keepsNames == false)
+    }
+
+    @Test func volumesThatKeepNamesGetTheOriginalBytes() throws {
+        let store = try makeStore()
+        #expect(store.keepsNames)
+        try publish(staged("text", in: store), as: "S/e\u{301}", in: store)
+        #expect(try names(in: "Current/S").map { Array($0.utf8) } == [Array("e\u{301}".utf8)])
+    }
+
+    @Test func aNameThatALookupMissesIsStillTaken() throws {
+        let image = try DiskImage(in: place.root, fileSystem: "HFS+", megabytes: 40)
+        let file = Array("Current/S/\u{E9}".utf8), folder = Array("Current/S/\u{E8}".utf8)
+        // The share denies files that someone created in decomposed form if asked for the composed one.
+        let store = try makeStore(on: image.mount, simulation: .init { request, path in
+            switch request {
+            case .renameExclusively: ENOTSUP
+            case .look where path.bytes == file, .openFolder where path.bytes == folder: ENOENT
+            default: nil
+            }
+        })
+        let set = image.mount.appending(path: "Backups/Test")
+        try write("foreign", to: set.appending(path: "Current/S/e\u{301}"))
+        try write("foreign", to: set.appending(path: "Current/S/e\u{300}/file"))
+        let copy = try staged("mine", in: store)
+        for name in ["S/\u{E9}", "S/\u{E8}/file"] {
+            let target = DestinationPlace.current(try path(name))
+            let error = #expect(throws: DestinationError.self) { try publish(copy, as: name, in: store) }
+            guard case .nameTaken(target, _)? = error else { Issue.record("\(String(describing: error))"); continue }
+        }
+        #expect(read("Current/S/\u{E9}", in: set) == "foreign")
+    }
+
+    @Test func refusesNamesAServerWouldChange() throws {
+        let server = try makeStore(simulation: .init { _, _ in nil })
+        let reserved = ["CON", "aux.txt", "Com1.tar.gz", "sub/nul/file", "lpt9", "a\u{F022}b"]
+        for name in reserved {
+            let target = DestinationPlace.current(try path("S/\(name)"))
+            #expect(throws: DestinationError.nameReserved(target)) { try server.path(target) }
+        }
+        for name in ["console", "com0", "a.con", "COM10", "nul-1", "a:b", "trailing. "] { try server.path(.current(path("S/\(name)"))) }
+        let long = DestinationPlace.current(try path("S/" + String(repeating: "\u{E9}", count: 128)))
+        #expect(throws: DestinationError.nameTooLong(long)) { try server.path(long) }
+
+        try FileManager.default.removeItem(at: place.destination.appending(path: "Backups"))
+        let local = try makeStore()
+        try publish(staged("text", in: local), as: "S/CON", in: local)
+        #expect(read("Current/S/CON") == "text")
     }
 
     @Test func toleratesOnlyCoarserTimes() {
@@ -663,7 +793,9 @@ import Testing
         #expect(matches(time))
         #expect(matches(1_700_000_001_000_000_000))   // whole seconds
         #expect(matches(1_700_000_002_000_000_000))   // two seconds, rounded up
+        #expect(matches(time + 99))
         #expect(!matches(time + 100))
+        #expect(!matches(time - 1))
         #expect(!matches(1_700_000_004_000_000_000))
     }
 
@@ -677,7 +809,7 @@ import Testing
                 group.addTask {
                     try await pool.run { job in
                         let copy = try store.stage(
-                            SourceFile(RelativePath("S/file"), in: source), run: "R", step: "\(index)", checkpoint: job.checkpoint)
+                            SourceFile(RelativePath("S/file"), in: source), run: "R", worker: "w", step: "\(index)", checkpoint: job.checkpoint)
                         let target = try RelativePath("S/a/\(index % 5)/b/\(index)")
                         try store.perform(Move(from: copy.place, to: .current(target), copy: copy.destination))
                     }

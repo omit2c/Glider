@@ -28,3 +28,24 @@ public struct FileFacts: Hashable, Sendable {
         self.isOffloaded = isOffloaded
     }
 }
+
+extension FileFacts {
+    /// Tells whether two looks at a source found the same modification time.
+    ///
+    /// Downloading from iCloud moved the time by up to 80 ns in our measurements, while the contents
+    /// stayed the same. Copies at the destination have their own, stricter rule in `FoundItem`.
+    static func isSameSourceTime(_ first: Int64, _ second: Int64) -> Bool {
+        let (difference, overflow) = first.subtractingReportingOverflow(second)
+        return !overflow && difference.magnitude < 1_000
+    }
+
+    /// True if nothing suggests that the item changed since an earlier look at it.
+    ///
+    /// Downloading or releasing a file always changes its status change time, so between an offloaded
+    /// and a local look that time proves nothing.
+    func isUnchanged(since earlier: FileFacts) -> Bool {
+        kind == earlier.kind && size == earlier.size && inode == earlier.inode && mode == earlier.mode
+            && Self.isSameSourceTime(modifiedNanoseconds, earlier.modifiedNanoseconds)
+            && (statusChangedNanoseconds == earlier.statusChangedNanoseconds || isOffloaded != earlier.isOffloaded)
+    }
+}
