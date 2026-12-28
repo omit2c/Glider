@@ -42,27 +42,35 @@ final class BackupFixture: Sendable {
         if let modified { try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path) }
     }
 
+    /// Also for a new letter case, which needs a step in between.
+    func rename(_ name: String, to new: String) throws {
+        try FileManager.default.moveItem(at: source.appending(path: name), to: source.appending(path: "in between"))
+        try FileManager.default.moveItem(at: source.appending(path: "in between"), to: source.appending(path: new))
+    }
+
     func remove(_ name: String) throws { try FileManager.default.removeItem(at: source.appending(path: name)) }
 
     // MARK: Runs
 
     func coordinator(
         approval: Approval? = nil, acceptingUnclear: Bool = false, batchSize: Int = 256, checksCompleted: Bool? = nil,
-        reconnects: [Duration] = [], save: (@Sendable (Preset) throws -> Void)? = nil,
+        stallLimit: Duration = RunCoordinator.stallLimit, reconnects: [Duration] = [], save: (@Sendable (Preset) throws -> Void)? = nil,
         hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
         RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: Writer(macID: "mac", macName: "Mac"),
             approvals: approval.map { [path("S"): $0] } ?? [:], acceptingUnclear: acceptingUnclear,
             patience: .init(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: reconnects), batchSize: batchSize,
-            checksCompleted: checksCompleted, save: save ?? { [self] in saved = $0 }, hook: hook)
+            checksCompleted: checksCompleted, stallLimit: stallLimit, save: save ?? { [self] in saved = $0 }, hook: hook)
     }
 
     func run(
         approval: Approval? = nil, acceptingUnclear: Bool = false, checksCompleted: Bool? = nil,
-        hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
+        stallLimit: Duration = RunCoordinator.stallLimit, hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) async -> RunReport {
-        await coordinator(approval: approval, acceptingUnclear: acceptingUnclear, checksCompleted: checksCompleted, hook: hook).run()
+        await coordinator(
+            approval: approval, acceptingUnclear: acceptingUnclear, checksCompleted: checksCompleted, stallLimit: stallLimit, hook: hook
+        ).run()
     }
 
     /// Runs the command line tool in small batches and lets it kill itself when it gets to a point for the

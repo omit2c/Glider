@@ -22,8 +22,8 @@ actor RunLedger {
     private var failure: (any Error)?
     /// Number of the last batch that is in the catalog.
     private(set) var recordedBatch = 0
-    /// True while the journal has a batch whose results are not in the catalog. If the run ends like this,
-    /// the next one has to recover it.
+    /// True while the journal has a batch whose results are not in the catalog, or a server may have lost
+    /// recorded ones. If the run ends like this, the next one has to recover it.
     private(set) var isUnresolved = false
 
     private var sourceIDs: [RelativePath: Catalog.Source.ID] = [:]
@@ -45,6 +45,14 @@ actor RunLedger {
         self.hook = hook
         report.run = run.id
         report.recovered = recovered
+    }
+
+    /// Publishes nothing more until `connect`. A server that was gone may have lost moves it had confirmed,
+    /// so with `isServer`, everything that was recorded has to be checked, by this run or by the next one.
+    func disconnect(isServer: Bool) async {
+        while isCommitting { await withCheckedContinuation { waiting.append($0) } }
+        publisher = nil
+        if isServer, recordedBatch > 0 { isUnresolved = true }
     }
 
     /// Starts over after the destination was gone. Everything in the catalog stays, everything else is
@@ -210,6 +218,7 @@ actor RunLedger {
                 error = failure
             }
         }
+        publisher = nil
         report.status = status(after: error)
         report.failure = report.status == .failed ? error : nil
         return report

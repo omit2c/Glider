@@ -27,6 +27,8 @@ struct CopyPhase: Sendable {
         let path: RelativePath
         let files: Int
         let bytes: Int64
+        /// How many copies the plan of the whole run wants to replace or remove here.
+        let affected: Int
         /// Reduced to what the catalog has of this package.
         let known: KnownSource
         /// Nothing may be deleted in the whole source, so not here either.
@@ -88,7 +90,7 @@ struct CopyPhase: Sendable {
                 if work.isLarge { large.append(work) } else { small.append(work) }
             }
             deletions.append((source, list.deletions))
-            let found = Self.packages(list.packages, in: source, mayDelete: part.deletionBlock == nil, &finder)
+            let found = self.packages(of: list, in: source, mayDelete: part.deletionBlock == nil, &finder)
             packages += found
             filesTotal += list.files.count + found.reduce(0) { $0 + $1.files }
             bytesTotal += list.files.reduce(0) { $0 + $1.contentSize } + found.reduce(0) { $0 + $1.bytes }
@@ -114,16 +116,18 @@ struct CopyPhase: Sendable {
     }
 
     /// Finds what the catalog has of each package. Its earlier spelling belongs to it, too, and a file
-    /// that had the name of the package.
-    private static func packages(
-        _ amounts: [RelativePath: Worklist.Amount], in source: Source, mayDelete: Bool, _ finder: inout PackageFinder
+    /// that had the name of the package. What leaves together with a folder above it is gone by then.
+    private func packages(
+        of list: Worklist, in source: Source, mayDelete: Bool, _ finder: inout PackageFinder
     ) -> [Package] {
+        let amounts = list.packages
         guard !amounts.isEmpty else { return [] }
         let name = source.scan.name
+        let cleared = Set(list.clearingFolders.flatMap { $0.clearFirst.map(\.id) })
         let roots = Set(amounts.keys.map { SearchText.fold($0.bytes) })
         func grouped(_ entries: [Catalog.Entry]) -> [[UInt8]: [Catalog.Entry]] {
             var groups: [[UInt8]: [Catalog.Entry]] = [:]
-            for entry in entries {
+            for entry in entries where !cleared.contains(entry.id) {
                 let package = finder.package(around: entry.path, isFolder: entry.version.kind == .folder)
                 let root = SearchText.fold((package ?? name.appending(entry.path)).bytes)
                 if roots.contains(root) { groups[root, default: []].append(entry) }
@@ -138,7 +142,8 @@ struct CopyPhase: Sendable {
             // It is there, or it would have been deleted as a whole. So nothing in it is no accident.
             known.mayBeEmpty = true
             return Package(
-                source: source, path: path, files: amount.files, bytes: amount.bytes, known: known, mayDelete: mayDelete)
+                source: source, path: path, files: amount.files, bytes: amount.bytes,
+                affected: amount.affected + (strategy == .incremental ? 0 : amount.deletions), known: known, mayDelete: mayDelete)
         }
     }
 
@@ -186,7 +191,7 @@ struct CopyPhase: Sendable {
                 await ledger.omit([.init(item: work.reportItem, reason: .insideOmittedFolder)])
             } else if work.item.change == .verifyAtSource, let facts = try await retrying({ try await verify(work, portion) }) {
                 await ledger.add([[touched(work, facts)]])
-            } else if work.item.change == .verifyAtSource, !work.source.protection.allowsAnotherReplacement() {
+            } else if work.item.change == .verifyAtSource, !work.source.protection.allows(more: 1) {
                 await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
             } else {
                 let copy = try await retrying { try await stage(work, portion) }
@@ -232,8 +237,20 @@ struct CopyPhase: Sendable {
 
     // MARK: Steps on a pool thread
 
+    /// A source that does not answer concerns only this file. Anything else that hangs is the destination.
+    private func reading<Value: Sendable>(
+        _ work: Work, _ body: @escaping @Sendable (IOJob, SourceWatch) throws -> Value
+    ) async throws -> Value {
+        let watch = SourceWatch()
+        do {
+            return try await pool(for: work).run(stallLimit: stallLimit) { try body($0, watch) }
+        } catch IOThreadPoolError.stalled where watch.isWaiting && !Task.isCancelled {
+            throw SourceError.failed(work.path, errno: ETIMEDOUT)
+        }
+    }
+
     private func stage(_ work: Work, _ portion: ProgressPortion) async throws -> StagedCopy {
-        try await pool(for: work).run(stallLimit: stallLimit) { job in
+        try await reading(work) { job, watch in
             try store.path(.current(work.path))   // before copying a file whose name cannot be kept
             let run = ledger.run.folderName, step = steps.next()
             let worker = "\(work.isLarge ? "large" : "small")-\(job.worker)"
@@ -241,8 +258,8 @@ struct CopyPhase: Sendable {
             if work.item.facts.kind == .link {
                 copy = try store.stageLink(work.path, in: work.source.scan, run: run, worker: worker, step: step)
             } else {
-                copy = try counting(work, portion, job) { checkpoint, read in
-                    let file = try SourceFile(work.path, in: work.source.scan)
+                copy = try counting(work, portion, job, watch) { checkpoint, read in
+                    let file = try SourceFile(work.path, in: work.source.scan, watch: watch)
                     return try store.stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint, progress: read)
                 }
             }
@@ -256,14 +273,14 @@ struct CopyPhase: Sendable {
     /// Returns what the source says about the item now, or nothing if it differs from the backup.
     private func verify(_ work: Work, _ portion: ProgressPortion) async throws -> FileFacts? {
         let old = work.item.previous!.version
-        return try await pool(for: work).run(stallLimit: stallLimit) { job in
+        return try await reading(work) { job, watch in
             if old.kind == .link {
                 let link = try SourceFile.link(work.path, in: work.source.scan)
                 return link.target == old.linkTarget && link.facts.hasSizeAndTime(of: old) ? link.facts : nil
             }
             do {
-                return try counting(work, portion, job) { checkpoint, read in
-                    let file = try SourceFile(work.path, in: work.source.scan)
+                return try counting(work, portion, job, watch) { checkpoint, read in
+                    let file = try SourceFile(work.path, in: work.source.scan, watch: watch)
                     guard file.facts.hasSizeAndTime(of: old), file.attributesChecksum() == old.attributesSHA256,
                           try file.checksum(checkpoint: checkpoint, progress: read) == old.sha256
                     else { throw Differs() }
@@ -275,13 +292,13 @@ struct CopyPhase: Sendable {
 
     /// Takes the progress back if the attempt fails.
     private func counting<Value>(
-        _ work: Work, _ portion: ProgressPortion, _ job: IOJob,
+        _ work: Work, _ portion: ProgressPortion, _ job: IOJob, _ watch: SourceWatch,
         _ body: (_ checkpoint: () throws -> Void, _ read: (Int) -> Void) throws -> Value
     ) throws -> Value {
         var count: Int64 = 0
         do {
             return try body({
-                try hook(.reading(work.path))
+                try watch.waiting { try hook(.reading(work.path)) }
                 try gate.checkpoint(job)
             }, {
                 count += Int64($0)
@@ -311,6 +328,7 @@ struct CopyPhase: Sendable {
         let item = RunReport.Item(source: package.source.scan.name, path: package.path.belowSource)
         var staged: [RelativePath: StagedCopy] = [:]
         var reason = RunReport.Reason.changedWhileCopying
+        var allowed = package.affected
 
         for delay in [nil] + retryDelays {
             if let delay { try await Task.sleep(for: delay) }
@@ -329,6 +347,15 @@ struct CopyPhase: Sendable {
             if list.changesExistingCopies, package.source.protection.isHeld {
                 reason = .awaitingConfirmation
                 break
+            }
+            // It may have changed a lot since the scan.
+            let affected = Protection.affected(before.plan.extent, strategy)
+            if affected > allowed {
+                guard package.source.protection.allows(more: affected - allowed) else {
+                    reason = .awaitingConfirmation
+                    break
+                }
+                allowed = affected
             }
             for (path, copy) in staged where before.facts[path].map(copy.facts.isUnchanged) != true {
                 staged[path] = nil
@@ -389,7 +416,7 @@ struct CopyPhase: Sendable {
         do {
             if work.item.change == .verifyAtSource {
                 if let facts = try await verify(work, portion) { return .touched(work, facts) }
-                guard work.source.protection.allowsAnotherReplacement() else { return .awaitingConfirmation }
+                guard work.source.protection.allows(more: 1) else { return .awaitingConfirmation }
             }
             return .staged(work, try await stage(work, portion))
         } catch SourceError.changed, SourceError.missing {

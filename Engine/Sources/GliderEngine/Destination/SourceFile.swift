@@ -1,5 +1,19 @@
 import CryptoKit
 import Foundation
+import Synchronization
+
+/// Tells whether a call is waiting for the source right now. If it never returns, the source is to blame
+/// and not the destination.
+final class SourceWatch: Sendable {
+    private let state = Atomic(false)
+    var isWaiting: Bool { state.load(ordering: .relaxed) }
+
+    func waiting<Value>(_ work: () throws -> Value) rethrows -> Value {
+        state.store(true, ordering: .relaxed)
+        defer { state.store(false, ordering: .relaxed) }
+        return try work()
+    }
+}
 
 /// A source file that is open for reading. Links are never followed, neither at the end of the path
 /// nor on the way there.
@@ -9,12 +23,21 @@ public final class SourceFile: Sendable {
     public let facts: FileFacts
     let descriptor: Int32
     private let folder: SourceFolder
+    private let watch: SourceWatch
 
-    public init(_ path: RelativePath, in source: ScanSource) throws {
-        folder = try SourceFolder(source, for: path)
+    public convenience init(_ path: RelativePath, in source: ScanSource) throws {
+        try self.init(path, in: source, watch: SourceWatch())
+    }
+
+    init(_ path: RelativePath, in source: ScanSource, watch: SourceWatch) throws {
+        let folder = try watch.waiting { try SourceFolder(source, for: path) }
+        self.folder = folder
         self.path = path
+        self.watch = watch
         // Without O_NONBLOCK, a pipe that took the file's place would block forever.
-        descriptor = openat(folder.descriptor, folder.relative, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        descriptor = watch.waiting {
+            openat(folder.descriptor, folder.relative, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        }
         guard descriptor >= 0 else { throw SourceError(errno, path) }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
@@ -34,7 +57,7 @@ public final class SourceFile: Sendable {
     /// Returns 0 at the end of the file.
     func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
         while true {
-            let count = Darwin.read(descriptor, buffer.baseAddress, buffer.count)
+            let count = watch.waiting { Darwin.read(descriptor, buffer.baseAddress, buffer.count) }
             if count >= 0 { return count }
             if errno != EINTR { throw SourceError(errno, path) }
         }

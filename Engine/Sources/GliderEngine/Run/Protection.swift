@@ -30,22 +30,26 @@ final class Protection: Sendable {
     private let affected: Mutex<Int>
 
     init(_ plan: ChangePlan.Source, strategy: Strategy, approval: Approval) {
-        let extent = plan.extent
-        // With an incremental preset, copies of deleted files stay where they are.
-        let removals = strategy == .incremental ? extent.clearances : extent.removals
-        let affected = removals.count + extent.replacements.count + extent.kindChanges.count
-        previous = extent.previous.count
+        let affected = Self.affected(plan.extent, strategy)
+        previous = plan.extent.previous.count
         approved = approval.affected
         self.affected = Mutex(affected)
         let isElsewhere = plan.deletionBlock == .sourceReplaced && affected > 0
-        isHeld = isElsewhere || Self.exceedsLimits(affected - approval.affected, of: extent.previous.count)
+        isHeld = isElsewhere || Self.exceedsLimits(affected - approval.affected, of: plan.extent.previous.count)
     }
 
-    func allowsAnotherReplacement() -> Bool {
+    static func affected(_ extent: ChangePlan.Extent, _ strategy: Strategy) -> Int {
+        // With an incremental preset, copies of deleted files stay where they are.
+        let removals = strategy == .incremental ? extent.clearances : extent.removals
+        return removals.count + extent.replacements.count + extent.kindChanges.count
+    }
+
+    /// Asks for changes that the plan did not have yet, and counts them if they are allowed.
+    func allows(more count: Int) -> Bool {
         if isHeld { return false }
         return affected.withLock { affected in
-            guard !Self.exceedsLimits(affected + 1 - approved, of: previous) else { return false }
-            affected += 1
+            guard !Self.exceedsLimits(affected + count - approved, of: previous) else { return false }
+            affected += count
             return true
         }
     }

@@ -129,16 +129,22 @@ struct StepOutcome: Sendable {
 ///
 /// All calls block and belong on an `IOThreadPool`. An error means that the state is unknown. Problems
 /// with a single item are part of the outcome instead.
+///
+/// A step can take long, because it may have to read a large file back or empty a large folder. So all of
+/// them get a `checkpoint`, which shows that they are still moving.
 struct StepRunner: Sendable {
     let store: DestinationStore
     let run: Catalog.Run
+    /// Held by every call that still runs, also by one that was given up. So no later run can start while
+    /// an old move may still take effect.
+    let lock: RunLock?
     let hook: @Sendable (RunPoint) throws -> Void
 
     // MARK: Normally
 
-    func carryOut(_ step: Step) throws -> StepOutcome {
+    func carryOut(_ step: Step, checkpoint: () throws -> Void) throws -> StepOutcome {
         var outcome = StepOutcome()
-        let isClear = try clear(step, &outcome)
+        let isClear = try clear(step, &outcome, checkpoint)
         switch step.content {
         case .none: break
         case .catalogOnly(let change): outcome.changes.append(change)
@@ -157,15 +163,24 @@ struct StepRunner: Sendable {
         return outcome
     }
 
-    /// Returns false if something could not leave.
-    private func clear(_ step: Step, _ outcome: inout StepOutcome) throws -> Bool {
+    /// Returns false if something could not leave. Repeating it changes nothing.
+    ///
+    /// `isPublished` says that the new copy is at its path already. Then everything had left before.
+    private func clear(
+        _ step: Step, _ outcome: inout StepOutcome, isPublished: Bool = false, _ checkpoint: () throws -> Void
+    ) throws -> Bool {
         var isClear = true
         for departure in step.clears {
+            try checkpoint()
             let path = full(departure.path, step)
             var location = location(departure.target)
             if departure.kind == .folder {
                 // Whatever is left in it is unknown to the catalog. A new item at this path will notice.
-                if departure.target != .current { _ = try store.removeFolder(path) }
+                if departure.target != .current, let failed = try reason({ _ = try store.removeFolder(path) }) {
+                    outcome.problems.append((departure.path, failed))
+                    isClear = false
+                    continue
+                }
             } else if departure.target != .current {
                 do {
                     try store.perform(Move(from: .current(path), to: place(departure.target, path), copy: departure.copy!))
@@ -175,10 +190,15 @@ struct StepRunner: Sendable {
                 } catch {
                     guard let reason = RunReport.Reason(error) else { throw error }
                     // It may have left before an interruption, with the new item at its path already.
-                    guard try matches(place(departure.target, path), departure.copy) else {
-                        outcome.problems.append((departure.path, reason))
-                        isClear = false
-                        continue
+                    if try !matches(place(departure.target, path), departure.copy) {
+                        guard isPublished, reason == .destinationChanged else {
+                            outcome.problems.append((departure.path, reason))
+                            isClear = false
+                            continue
+                        }
+                        // What is there now is the new item, so this copy was missing before.
+                        outcome.missing.append(departure.path)
+                        location = .removed
                     }
                 }
                 try hook(.cleared(path))
@@ -246,9 +266,9 @@ struct StepRunner: Sendable {
     ///
     /// A copy whose step had not begun is only used after reading it back, because a power failure may
     /// have left it damaged. Once a step has begun, the destination had confirmed the copy.
-    func recover(_ step: Step, acceptingUnclear: Bool) throws -> StepOutcome? {
+    func recover(_ step: Step, acceptingUnclear: Bool, checkpoint: () throws -> Void) throws -> StepOutcome? {
         try hook(.recovering(full(step.path, step)))
-        guard case .copy(let copy) = step.content else { return try carryOut(step) }
+        guard case .copy(let copy) = step.content else { return try carryOut(step, checkpoint: checkpoint) }
         let path = full(step.path, step), target = DestinationPlace.current(path)
         let old = copy.previous.flatMap(\.copy)
         let hasBegun = try step.clears.contains { departure in
@@ -258,18 +278,25 @@ struct StepRunner: Sendable {
         let isArchived = try copy.previous?.target == .versions && matches(place(.versions, path), old)
 
         if try matches(copy.staged, copy.version.destination) {
-            if try hasBegun || isArchived || store.holds(copy.version, at: copy.staged) { return try carryOut(step) }
+            if try hasBegun || isArchived || store.holds(copy.version, at: copy.staged, checkpoint: checkpoint) {
+                return try carryOut(step, checkpoint: checkpoint)
+            }
             return StepOutcome()
         }
 
         // The staged copy is gone: it was published, or an earlier recovery has cleaned up.
+        func looksOld(_ current: FoundItem?) -> Bool { old.map { current?.matches($0) == true } ?? (current == nil) }
+        func isPublished(_ current: FoundItem?) throws -> Bool {
+            guard current?.matches(copy.version.destination!) == true else { return false }
+            // Old and new copy can have the same size and time.
+            return try !looksOld(current) || isArchived || store.holds(copy.version, at: target, checkpoint: checkpoint)
+        }
         var outcome = StepOutcome()
-        if hasBegun { _ = try clear(step, &outcome) }
+        // The catalog has to learn of everything that made room, also of folders, which leave no trace.
+        let wasPublished = try !step.clears.isEmpty && isPublished(store.look(at: target))
+        if hasBegun || wasPublished { _ = try clear(step, &outcome, isPublished: wasPublished, checkpoint) }
         let current = try store.look(at: target)
-        let looksOld = old.map { current?.matches($0) == true } ?? (current == nil)
-        if current.map({ $0.matches(copy.version.destination!) }) == true,
-           // Old and new copy can have the same size and time.
-           try !looksOld || isArchived || store.holds(copy.version, at: target) {
+        if try isPublished(current) {
             if let previous = copy.previous {
                 if previous.target == .versions, !isArchived { outcome.missing.append(step.path) }
                 outcome.changes.append(.replaced(copy.version, previous: isArchived ? location(.versions) : .removed))
@@ -282,7 +309,7 @@ struct StepRunner: Sendable {
             try unarchive(previous, path)
             return outcome
         }
-        if looksOld { return outcome }
+        if looksOld(current) { return outcome }
         guard acceptingUnclear else { return nil }
         // Whatever is there now stays. The catalog forgets the copy that it had at this path.
         if let previous = copy.previous, let change = previous.change(isArchived ? location(.versions) : .removed) {
@@ -293,11 +320,16 @@ struct StepRunner: Sendable {
 
     /// Checks a step whose result is already in the catalog. A server that lost its power may have
     /// forgotten moves it had confirmed. If the staged copy is there again, the moves are repeated.
-    func confirm(_ step: Step, acceptingUnclear: Bool) throws -> StepOutcome? {
-        guard case .copy(let copy) = step.content else { return StepOutcome() }
+    ///
+    /// `known` is what the catalog has at this path now. The step may have failed, and then there is
+    /// nothing to confirm.
+    func confirm(
+        _ step: Step, known: Catalog.Version?, acceptingUnclear: Bool, checkpoint: () throws -> Void
+    ) throws -> StepOutcome? {
+        guard case .copy(let copy) = step.content, let known, known.isSameCopy(as: copy.version) else { return StepOutcome() }
         if try matches(.current(full(step.path, step)), copy.version.destination) { return StepOutcome() }
         if try matches(copy.staged, copy.version.destination) {
-            let repeated = try carryOut(step)
+            let repeated = try carryOut(step, checkpoint: checkpoint)
             if repeated.problems.isEmpty { return StepOutcome() }
         }
         return acceptingUnclear ? StepOutcome(changes: [.deleted(step.path, to: .removed)]) : nil
@@ -334,5 +366,12 @@ struct StepRunner: Sendable {
             guard let reason = RunReport.Reason(error) else { throw error }
             return reason
         }
+    }
+}
+
+extension Catalog.Version {
+    /// Compares only what a later look at the source cannot change.
+    fileprivate func isSameCopy(as other: Self) -> Bool {
+        kind == other.kind && destination == other.destination && sha256 == other.sha256 && linkTarget == other.linkTarget
     }
 }

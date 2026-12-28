@@ -26,7 +26,7 @@ struct StepPublisher: Sendable {
             var results: [(step: Step, outcome: StepOutcome)] = []
             for group in sequence {
                 results += try await concurrently(group) { step in
-                    (step, try await moves.run(stallLimit: stallLimit) { _ in try runner.carryOut(step) })
+                    (step, try await moves.run(stallLimit: stallLimit) { try runner.carryOut(step, checkpoint: $0.checkpoint) })
                 }
             }
             return results

@@ -180,7 +180,13 @@ public actor Catalog {
                     WHERE inside.source_id = entry.source_id AND inside.parent = ? AND inside.area = 0 AND inside.end_run IS NULL
                   ))
                 """, [run, location.area, location.run, source, parent, name, path.bytes])
-            guard try changed == 1 || openEntry(at: path, source: source) != nil else { throw CatalogError.nothingInCurrent(path) }
+            if changed == 1 { break }
+            // Saying it twice changes nothing.
+            let isKnown = try database.exists("""
+                SELECT 1 FROM entry WHERE source_id = ? AND parent = ? AND name = ? AND (
+                  area = 0 AND end_run IS NULL OR end_run = ? AND area = ? AND area_run IS ?)
+                """, [source, parent, name, run, location.area, location.run])
+            guard isKnown else { throw CatalogError.nothingInCurrent(path) }
 
         case .moved(let entry, let location):
             try moveEntry(entry, to: location)

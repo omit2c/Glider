@@ -5,10 +5,14 @@ struct Worklist {
     struct Amount {
         var files = 0
         var bytes: Int64 = 0
+        /// Copies that are replaced or have to make room.
+        var affected = 0
+        var deletions = 0
 
         mutating func add(_ item: Item) {
             if item.facts.kind != .folder { files += 1 }
             bytes += item.contentSize
+            affected += item.affected
         }
     }
 
@@ -76,7 +80,7 @@ struct Worklist {
         let gone = Set(plan.deletions.lazy.filter { $0.version.kind == .folder }.map { source.appending($0.path) })
         for entry in plan.deletions {
             if let root = package(entry.path, entry.version.kind == .folder), !gone.contains(root) {
-                packages[root, default: Amount()].files += 0
+                packages[root, default: Amount()].deletions += 1
             } else if isHeld {
                 omit(entry.path, .awaitingConfirmation)
             } else {
@@ -112,5 +116,11 @@ struct Worklist {
 extension ChangePlan.Item {
     /// Nothing at the destination is affected, not even a copy that was kept after a deletion.
     var isPlainlyNew: Bool { change == .new && clearFirst.isEmpty && (previous == nil || facts.kind == .folder) }
+    /// How many copies are replaced or have to make room, counted like `ChangePlan.Extent`.
+    fileprivate var affected: Int {
+        let cleared = clearFirst.count { $0.path != path }
+        guard let previous, change != .verifyAtSource else { return cleared }
+        return previous.version.kind == .folder && facts.kind == .folder ? cleared : cleared + 1
+    }
     var contentSize: Int64 { facts.kind == .file ? facts.size : 0 }
 }

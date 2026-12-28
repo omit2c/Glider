@@ -101,6 +101,21 @@ import Testing
         #expect(await backup.run().copied.count == 0)
     }
 
+    /// The package leaves together with the folder and is new afterwards.
+    @Test(arguments: Strategy.allCases) func aFolderWithAPackageThatChangesItsLetterCase(_ strategy: Strategy) async throws {
+        let backup = try BackupFixture(strategy)
+        for name in ["keep", "Docs/Note.rtfd/page", "Docs/plain"] { try backup.write(name, to: name) }
+        _ = await backup.run()
+        try backup.rename("Docs", to: "DOCS")
+        let report = await backup.run()
+        #expect(report.status == .complete, "\(String(describing: report.failure)) \(report.omissions)")
+        #expect(try backup.current() == backup.contents(of: backup.source))
+        #expect(try backup.archived("Deleted")["Docs/Note.rtfd/page"] == "file Docs/Note.rtfd/page")
+        #expect(try await backup.state(of: 1)["Docs/Note.rtfd/page"] == "file Docs/Note.rtfd/page")
+        try await backup.requireConsistency()
+        #expect(await backup.run().copied.count == 0)
+    }
+
     @Test(arguments: Strategy.allCases) func aPackageThatIsDeleted(_ strategy: Strategy) async throws {
         let backup = try BackupFixture(strategy)
         try backup.write("1", to: "docs/Note.rtfd/page")
@@ -261,6 +276,24 @@ import Testing
         #expect(try backup.current()["Note.rtfd/b"] == nil)
     }
 
+    /// The plan knew of one change, and the rest happened while the package was being copied.
+    @Test func aPackageThatChangesALotMeanwhileIsHeld() async throws {
+        let backup = try BackupFixture(.mirror)
+        for index in 0..<40 { try backup.write("old", to: "Note.rtfd/\(index)") }
+        _ = await backup.run()
+        try backup.write("changed", to: "Note.rtfd/0")
+        let before = try backup.current(), isDone = Mutex(false)
+        let report = await backup.run { point in
+            guard case .staged = point, !isDone.withLock({ let old = $0; $0 = true; return old }) else { return }
+            for index in 1..<20 { try backup.write("overwritten", to: "Note.rtfd/\(index)") }
+            for index in 20..<39 { try backup.remove("Note.rtfd/\(index)") }
+        }
+        #expect(report.omissions.map(\.reason) == [.awaitingConfirmation])
+        #expect(try backup.current() == before)
+        #expect(await backup.run(approval: Approval(affected: 39)).status == .complete)
+        #expect(try backup.current() == backup.contents(of: backup.source))
+    }
+
     @Test func anEmptySourceDeletesNothingUntilConfirmed() async throws {
         let backup = try await start(.mirror, files: 3)
         for index in 0..<3 { try backup.remove("\(index)") }
@@ -355,6 +388,22 @@ import Testing
         let last = await backup.run()
         #expect(last.status == .complete)
         #expect(try backup.current() == backup.contents(of: backup.source))
+    }
+
+    @Test func aFolderThatCannotBeRemovedStopsNothingElse() async throws {
+        let backup = try BackupFixture(.mirror)
+        for name in ["keep", "gone/a"] { try backup.write("x", to: name) }
+        _ = await backup.run()
+        try backup.remove("gone")
+        try backup.write("more", to: "more")
+        let folder = backup.set.appending(path: "Current/S/gone").path
+        #expect(chflags(folder, UInt32(UF_IMMUTABLE)) == 0)
+        let report = await backup.run()
+        #expect(chflags(folder, 0) == 0)
+        #expect(report.status == .omissions, "\(String(describing: report.failure))")
+        #expect(try backup.current()["more"] == "file more")
+        #expect(await backup.run().status == .complete)
+        #expect(try backup.current() == ["keep": "file x", "more": "file more"])
     }
 
     @Test func aFolderKeepsItsEntryWhileAStrangeCopyIsInIt() async throws {

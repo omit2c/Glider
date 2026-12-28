@@ -115,7 +115,11 @@ extension DestinationStore {
         let full = try self.path(place)
         _ = state.withLock { $0.folders.remove(full) }
         if try removeEmpty(full, place) { return true }
-        guard try root.names(in: full) == [".DS_Store"] else { return false }
+        do {
+            guard try root.names(in: full) == [".DS_Store"] else { return false }
+        } catch DestinationError.failed(nil, let code) {
+            throw DestinationError.failed(place, errno: code)
+        }
         try root.remove(full.appending(Array(".DS_Store".utf8)), for: place)
         return try removeEmpty(full, place)
     }

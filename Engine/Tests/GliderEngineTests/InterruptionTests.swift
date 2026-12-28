@@ -189,6 +189,186 @@ import Testing
         #expect(await backup.run().failure as? RunFailure == .outdatedCatalog)
     }
 
+    /// A folder leaves no trace, so only the step itself says that it was there.
+    @Test(arguments: Strategy.allCases, ["published:1", "journaled:1", "moved:1"])
+    func anEmptyFolderThatBecomesAFile(_ strategy: Strategy, _ point: String) async throws {
+        let backup = try BackupFixture(strategy)
+        try backup.write("k", to: "keep")
+        try FileManager.default.createDirectory(at: backup.source.appending(path: "x/y"), withIntermediateDirectories: true)
+        _ = await backup.run()
+        try backup.remove("x")
+        try backup.write("now a file", to: "x")
+        try await backup.runUntilKilled(at: point)
+        let report = await backup.run()
+        #expect(report.status == .complete, "\(String(describing: report.failure))")
+        #expect(try backup.current() == ["keep": "file k", "x": "file now a file"])
+        try await backup.requireConsistency()
+    }
+
+    /// The copy that had to make room was gone already, and the new one has nearly the same name.
+    @Test func aMissingCopyDoesNotBlockItsSuccessor() async throws {
+        let backup = try BackupFixture(.mirror)
+        for name in ["keep", "Case.txt"] { try backup.write("old", to: name) }
+        _ = await backup.run()
+        try FileManager.default.removeItem(at: backup.set.appending(path: "Current/S/Case.txt"))
+        try backup.remove("Case.txt")
+        try backup.write("new, longer", to: "CASE.txt")
+        try await backup.runUntilKilled(at: "published:1")
+        #expect(await backup.run().status == .complete)
+        #expect(try backup.current() == ["keep": "file old", "CASE.txt": "file new, longer"])
+        try await backup.requireConsistency()
+    }
+
+    // MARK: Servers
+
+    @Test func aStepThatHadFailedIsNotConfirmed() async throws {
+        let backup = try BackupFixture(.mirror)
+        try backup.write("k", to: "keep")
+        _ = await backup.run()
+        let stranger = backup.set.appending(path: "Current/S/new")
+        try Data("stranger".utf8).write(to: stranger)
+        try backup.write("mine", to: "new")
+        try await backup.runUntilKilled(at: "recorded:1")
+        let report = await backup.run(checksCompleted: true)
+        #expect(report.status == .omissions)
+        #expect(report.omissions.map(\.item.fullPath) == [path("S/new")])
+        #expect(try backup.current()["new"] == "file stranger")
+        try FileManager.default.removeItem(at: stranger)
+        #expect(await backup.run(checksCompleted: true).status == .complete)
+        try await backup.requireConsistency()
+    }
+
+    /// Repeating the step now would succeed, but the catalog has recorded that it did not.
+    @Test func aStepWhoseObstacleIsGoneIsNotRepeatedBehindTheCatalog() async throws {
+        let backup = try BackupFixture(.versioned)
+        try backup.write("old", to: "file")
+        _ = await backup.run()
+        try backup.write("new, longer", to: "file")
+        let copy = backup.set.appending(path: "Current/S/file").path
+        #expect(chflags(copy, UInt32(UF_IMMUTABLE)) == 0)
+        try await backup.runUntilKilled(at: "recorded:1")
+        #expect(chflags(copy, 0) == 0)
+        #expect(await backup.run(checksCompleted: true).status == .complete)
+        #expect(try backup.current() == ["file": "file new, longer"])
+        #expect(try await backup.state(of: 1) == ["file": "file old"])
+        try await backup.requireConsistency()
+    }
+
+    /// Whether the server comes back during the run or not, nobody may forget that a file is missing.
+    @Test(arguments: [0, 1]) func aFileThatAServerLostIsNotForgotten(_ reconnects: Int) async throws {
+        let backup = try BackupFixture(.mirror)
+        try backup.write("a", to: "a")
+        let isDone = Mutex(false)
+        let report = await backup.coordinator(
+            checksCompleted: true, reconnects: Array(repeating: .milliseconds(10), count: reconnects),
+            hook: { point in
+                guard case .recorded = point, !isDone.withLock({ let old = $0; $0 = true; return old }) else { return }
+                try FileManager.default.removeItem(at: backup.set.appending(path: "Current/S/a"))
+                throw DestinationError.connectionLost
+            }
+        ).run()
+        #expect(report.status == .failed)
+        for _ in 0..<2 {
+            let locked = await backup.run(checksCompleted: true)
+            #expect(locked.failure as? RunFailure == .unclearAfterInterruption([path("S/a")]))
+        }
+        #expect(await backup.run(acceptingUnclear: true, checksCompleted: true).status == .complete)
+        #expect(try backup.current() == ["a": "file a"])
+        try await backup.requireConsistency()
+    }
+
+    // MARK: Calls that hang
+
+    /// One step hangs after it has archived the old version, and another one loses the connection.
+    private func hang(_ backup: BackupFixture, _ go: DispatchSemaphore) throws -> @Sendable (RunPoint) throws -> Void {
+        for name in ["a", "b"] { try backup.write("new, \(name)", to: name) }
+        let isHanging = Mutex(false), isFirst = Mutex(true)
+        return { point in
+            switch point {
+            case .archived(path("S/a")) where isFirst.withLock({ $0 }):
+                isHanging.withLock { $0 = true }
+                go.wait()
+            case .archived(path("S/b")) where isFirst.withLock({ $0 }):
+                while !isHanging.withLock({ $0 }) { usleep(1_000) }
+                isFirst.withLock { $0 = false }
+                throw DestinationError.connectionLost
+            default: break
+            }
+        }
+    }
+
+    @Test func theRecoveryWaitsForMovesThatStillHang() async throws {
+        let backup = try BackupFixture(.versioned)
+        for name in ["a", "b"] { try backup.write("old", to: name) }
+        _ = await backup.run()
+        let go = DispatchSemaphore(value: 0), isFree = Mutex(false)
+        let hook = try hang(backup, go)
+        Task.detached {
+            try? await Task.sleep(for: .seconds(7))
+            isFree.withLock { $0 = true }
+            go.signal()
+        }
+        let report = await backup.coordinator(reconnects: Array(repeating: .milliseconds(100), count: 600), hook: { point in
+            if case .recovering = point { #expect(isFree.withLock { $0 }) }
+            try hook(point)
+        }).run()
+        #expect(report.status == .complete, "\(String(describing: report.failure))")
+        #expect(try backup.current() == ["a": "file new, a", "b": "file new, b"])
+        #expect(try await backup.state(of: 1) == ["a": "file old", "b": "file old"])
+        try await backup.requireConsistency()
+    }
+
+    @Test func theNextRunWaitsForMovesThatStillHang() async throws {
+        let backup = try BackupFixture(.versioned)
+        for name in ["a", "b"] { try backup.write("old", to: name) }
+        _ = await backup.run()
+        let go = DispatchSemaphore(value: 0)
+        #expect(await backup.run(hook: try hang(backup, go)).status == .failed)
+        #expect(await backup.run().failure as? RunFailure == .alreadyRunning)
+        go.signal()
+        var report = await backup.run()
+        for _ in 0..<200 where report.failure as? RunFailure == .alreadyRunning {
+            try await Task.sleep(for: .milliseconds(20))
+            report = await backup.run()
+        }
+        #expect(report.status == .complete, "\(String(describing: report.failure))")
+        #expect(try backup.current() == ["a": "file new, a", "b": "file new, b"])
+        #expect(try await backup.state(of: 1) == ["a": "file old", "b": "file old"])
+        try await backup.requireConsistency()
+    }
+
+    @Test func aSourceFileThatHangsIsLeftOut() async throws {
+        let backup = try BackupFixture(.mirror)
+        for name in ["fine", "hangs"] { try backup.write("text", to: name) }
+        let go = DispatchSemaphore(value: 0)
+        defer { go.signal() }
+        let report = await backup.run(stallLimit: .seconds(8)) { if case .reading(path("S/hangs")) = $0 { go.wait() } }
+        #expect(report.status == .omissions, "\(String(describing: report.failure))")
+        #expect(report.omissions.map(\.reason) == [.unreadable(errno: ETIMEDOUT)])
+        #expect(try backup.current() == ["fine": "file text"])
+    }
+
+    /// Reading a large file back takes longer than a single call may, so every block has to show a sign of life.
+    @Test func aLongRecoveryIsNotTakenForAHungOne() async throws {
+        let backup = try BackupFixture(.mirror)
+        try backup.write(String(repeating: "0123456789abcdef", count: 1 << 19), to: "big")   // 8 MB
+        try await backup.runUntilKilled(at: "journaled:1")
+        let store = try DestinationStore.open(
+            at: DestinationAddress(
+                folder: URL(filePath: backup.saved.destination.lastKnownPath), subfolder: path(#require(backup.saved.destinationSubfolder)),
+                volume: #require(backup.saved.destinationVolume)),
+            expecting: #require(backup.saved.backupSetID), avoiding: [])
+        try store.claim(as: Writer(macID: "mac", macName: "Mac"))
+        let run = try #require(try await backup.catalog().latestRun())
+        let step = try #require(try Journal.batches(of: run, in: store).last?.steps.last)
+        var signs = 0
+        let outcome = try StepRunner(store: store, run: run, lock: nil, hook: { _ in })
+            .recover(step, acceptingUnclear: false, checkpoint: { signs += 1 })
+        #expect(outcome?.changes.count == 1)
+        #expect(signs >= 8)
+        #expect(try backup.current().keys.sorted() == ["big"])
+    }
+
     // MARK: First run
 
     private struct NotSaved: Error {}

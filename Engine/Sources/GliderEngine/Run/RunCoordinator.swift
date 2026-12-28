@@ -31,17 +31,21 @@ public final class RunCoordinator: Sendable {
     private let patience: Patience
     private let batchSize: Int
     private let checksCompleted: Bool?
+    private let stallLimit: Duration
     private let save: @Sendable (Preset) throws -> Void
     private let hook: @Sendable (RunPoint) throws -> Void
     private let meter = ProgressMeter()
     private let gate = PauseGate()
     private let steps = StepCounter()
     private let activeLedger = Mutex<RunLedger?>(nil)
+    private let lock = Mutex<RunLock?>(nil)
+    /// The threads that change what is already at the destination, of the current connection.
+    private let moves = Mutex<IOThreadPool?>(nil)
     /// For everything besides copying, such as flushing while the workers continue.
     private let control = IOThreadPool(name: "Glider control", threads: 1, setup: OffloadedItems.neverDownload)
 
     /// Generous, because a single call may have to wait until a slow server has written its cache.
-    private static let stallLimit = Duration.seconds(600)
+    package static let stallLimit = Duration.seconds(600)
 
     /// - `catalogFolder` has to be on a local disk. It holds one catalog per backup set.
     /// - `approvals` are what the user has confirmed for this run, by the folder name of the source.
@@ -64,7 +68,7 @@ public final class RunCoordinator: Sendable {
     package init(
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience, batchSize: Int,
-        checksCompleted: Bool? = nil, save: @escaping @Sendable (Preset) throws -> Void,
+        checksCompleted: Bool? = nil, stallLimit: Duration = stallLimit, save: @escaping @Sendable (Preset) throws -> Void,
         hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
         self.preset = Mutex(preset)
@@ -76,6 +80,7 @@ public final class RunCoordinator: Sendable {
         self.patience = patience
         self.batchSize = batchSize
         self.checksCompleted = checksCompleted
+        self.stallLimit = stallLimit
         self.save = save
         self.hook = hook
     }
@@ -141,13 +146,12 @@ public final class RunCoordinator: Sendable {
         var ledger: RunLedger?
         var store: DestinationStore?
         var failure: (any Error)?
-        var lock: RunLock?
         do {
             var places = try await locate()
             var catalog = try existingCatalog()
             var recovered: Catalog.Run.ID?
             if let catalog {
-                lock = try RunLock(catalogFile(currentPreset.backupSetID!).appendingPathExtension("lock"))
+                try lockSet(currentPreset.backupSetID!)
                 try await requireSuitableStrategy(catalog)
                 if let open = try await catalog.latestRun(), open.status == .running {
                     store = try await openStore(places)
@@ -160,7 +164,7 @@ public final class RunCoordinator: Sendable {
             if store == nil { store = try await openStore(places) }
             if ledger == nil {
                 let id = store!.backupSet.id
-                lock = try RunLock(catalogFile(id).appendingPathExtension("lock"))
+                try lockSet(id)
                 catalog = try Catalog(at: catalogFile(id))
                 ledger = try await makeLedger(catalog!, recovered: nil)
             }
@@ -172,13 +176,14 @@ public final class RunCoordinator: Sendable {
         meter.change { $0.phase = .finishing }
 
         guard let ledger else {
+            unlockSet()
             var report = RunReport()
             report.status = failure is CancellationError ? .canceled : .failed
             report.failure = report.status == .failed ? failure : nil
             return report
         }
         // In a task of its own, because the end must not be cut short by a cancellation.
-        return await Task { [failure, store, lock] in
+        return await Task { [failure, store] in
             var report = await ledger.finish(after: failure)
             report.losesPermissions = store?.losesPermissions ?? false
             if let store, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
@@ -189,10 +194,28 @@ public final class RunCoordinator: Sendable {
                     try store.releaseClaim()
                 }
             }
-            withExtendedLifetime(lock) {}
+            activeLedger.withLock { $0 = nil }
+            unlockSet()
             return report
         }.value
     }
+
+    private func lockSet(_ id: UUID) throws {
+        let new = try RunLock(catalogFile(id).appendingPathExtension("lock"))
+        lock.withLock { $0 = new }
+    }
+
+    /// While a call hangs that may still move a file, it keeps the lock, and the next run has to wait.
+    private func unlockSet() {
+        let isQuiet = !hasHungCalls
+        moves.withLock { $0 = nil }
+        lock.withLock { lock in
+            if isQuiet { lock?.release() }
+            lock = nil
+        }
+    }
+
+    private var hasHungCalls: Bool { control.status.hung > 0 || (moves.withLock { $0?.status.hung } ?? 0) > 0 }
 
     private func makeLedger(_ catalog: Catalog, recovered: Catalog.Run.ID?) async throws -> RunLedger {
         let preset = currentPreset
@@ -225,9 +248,11 @@ public final class RunCoordinator: Sendable {
 
     private func recovery(_ store: DestinationStore, _ catalog: Catalog) -> RunRecovery {
         RunRecovery(
-            store: store, catalog: catalog, control: control, stallLimit: Self.stallLimit, acceptingUnclear: acceptingUnclear,
-            checksCompleted: checksCompleted ?? store.root.isNetwork, hook: hook)
+            store: store, catalog: catalog, control: control, stallLimit: stallLimit, acceptingUnclear: acceptingUnclear,
+            checksCompleted: isServer(store), lock: lock.withLock { $0 }, hook: hook)
     }
+
+    private func isServer(_ store: DestinationStore) -> Bool { checksCompleted ?? store.root.isNetwork }
 
     /// Copies, and starts over whenever the destination was gone and has come back. Source, destination and
     /// everything that was published before are checked again each time.
@@ -241,6 +266,7 @@ public final class RunCoordinator: Sendable {
                 try await copy(places, to: store!, ledger, catalog, isFirst: isFirst)
                 return
             } catch where Self.mayComeBack(error) {
+                await ledger.disconnect(isServer: isServer(store!))
                 if await ledger.recordedBatch > lastBatch { delays = patience.reconnects[...] }
                 lastBatch = await ledger.recordedBatch
                 isFirst = false
@@ -250,6 +276,8 @@ public final class RunCoordinator: Sendable {
                     meter.change { $0.phase = .waitingForDestination }
                     try await Task.sleep(for: delay)
                     do {
+                        // A move that takes effect after the recovery would undo it or overwrite a version.
+                        if hasHungCalls { throw IOThreadPoolError.stalled }
                         places = try await locate()
                         store = try await openStore(places)
                         break
@@ -289,10 +317,12 @@ public final class RunCoordinator: Sendable {
             IOThreadPool(name: name, threads: min(threads, 32), setup: OffloadedItems.neverDownload)
         }
         let copies = preset.concurrency.smallCopies ?? ConcurrencyLimits.small.start
+        let movePool = pool("Glider moves", copies)
+        moves.withLock { $0 = movePool }
         let journal = try await onControl { try Journal(for: ledger.run, in: store) }
         try await ledger.connect(StepPublisher(
-            store: store, journal: journal, runner: StepRunner(store: store, run: ledger.run, hook: hook),
-            moves: pool("Glider moves", copies), control: control, stallLimit: Self.stallLimit, hook: hook))
+            store: store, journal: journal, runner: StepRunner(store: store, run: ledger.run, lock: lock.withLock { $0 }, hook: hook),
+            moves: movePool, control: control, stallLimit: stallLimit, hook: hook))
 
         var known: [KnownSource] = []
         for source in places.sources {
@@ -314,7 +344,7 @@ public final class RunCoordinator: Sendable {
             store: store, ledger: ledger, meter: meter, matcher: matcher, cloudMode: preset.cloudMode, strategy: preset.strategy,
             smallFiles: pool("Glider copy", copies),
             largeFiles: pool("Glider copy large", preset.concurrency.largeCopies ?? ConcurrencyLimits.large.start),
-            stallLimit: Self.stallLimit, retryDelays: patience.retries, gate: gate, steps: steps, hook: hook)
+            stallLimit: stallLimit, retryDelays: patience.retries, gate: gate, steps: steps, hook: hook)
         try await phase.run(plan, of: sources)
     }
 
@@ -337,7 +367,7 @@ public final class RunCoordinator: Sendable {
     // MARK: Parts
 
     private func onControl<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
-        try await control.run(stallLimit: Self.stallLimit) { _ in try work() }
+        try await control.run(stallLimit: stallLimit) { _ in try work() }
     }
 
     private func locate() async throws -> RunPlaces {
