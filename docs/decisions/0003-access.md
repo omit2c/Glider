@@ -42,4 +42,4 @@ All 196 iCloud containers report a display name, so the name does not tell visib
 ## Open
 
 - Whether a hidden container loses the flag once files are added. Until this is known, Glider checks the flag again before every run.
-- What NetFS returns when the login is missing or wrong
+- What NetFS returns when the login is missing or wrong. `ShareError` treats `EAUTH`, `EACCES`, `ECANCELED`, -128 and the login errors from `NetFS.h` as a missing login. Until this is measured, another number would show up as an unreachable server

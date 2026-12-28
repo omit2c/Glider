@@ -10,18 +10,22 @@ import SwiftUI
             MainWindow()
                 .environment(delegate.app)
                 .environment(delegate.navigation)
+                .environment(delegate.services)
         }
         .defaultSize(width: 980, height: 700)
+        // `MenuBarLabel` opens it, unless macOS has opened Glider at login.
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
         .commands { AppCommands(app: delegate.app, navigation: delegate.navigation) }
 
         Settings {
-            SettingsView().environment(delegate.app)
+            SettingsView().environment(delegate.app).environment(delegate.services)
         }
 
         MenuBarExtra {
             MenuBarMenu(app: delegate.app, navigation: delegate.navigation)
         } label: {
-            MenuBarLabel(app: delegate.app)
+            MenuBarLabel(app: delegate.app, navigation: delegate.navigation)
         }
     }
 }
@@ -29,6 +33,7 @@ import SwiftUI
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     let app: AppModel
     let navigation = Navigation()
+    let services: AutomationServices
 
     override init() {
         var folder = AppModel.defaultFolder
@@ -37,14 +42,37 @@ import SwiftUI
         if let path = ProcessInfo.processInfo.environment["GLIDER_FOLDER"] { folder = URL(filePath: path) }
         #endif
         app = AppModel(folder: folder, describe: Texts.error)
+        let monitor = SystemMonitor(), notifications = Notifications()
+        let autopilot = Autopilot(app, state: { await monitor.state() }, notify: { notifications.show($1, about: $0) })
+        services = AutomationServices(autopilot, monitor, notifications)
+        navigation.autopilot = autopilot
         super.init()
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Has to be set before macOS hands out the click that has opened Glider.
+        services.notifications.start()
+        services.notifications.open = { [navigation] id in
+            navigation.selection = id
+            navigation.tab = .overview
+            navigation.showWindow()
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if LoginItem.hasOpenedGlider { NSApp.setActivationPolicy(.accessory) } else { navigation.showWindow() }
         Task {
             await app.load()
             navigation.selection = navigation.selection ?? app.presets.first?.id
+            services.monitor.start { [services] in services.autopilot.handle($0) }
+            services.autopilot.start()
         }
+    }
+
+    /// Somebody has opened Glider again while it was only in the menu bar.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { navigation.showWindow() }
+        return true
     }
 
     /// Backups go on without the window.
@@ -53,6 +81,7 @@ import SwiftUI
     /// Lets a running backup save its progress first. A destination that does not answer cannot hold this up for
     /// long, because the next run copes with an interruption.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        services.autopilot.stop()
         guard app.isWorking else { return .terminateNow }
         Task {
             await app.stopAll()
@@ -64,7 +93,7 @@ import SwiftUI
 
 /// What the window shows. The menus can change it, too.
 @MainActor @Observable final class Navigation {
-    enum Tab: Hashable { case overview, restore, exclusions }
+    enum Tab: Hashable, CaseIterable { case overview, restore, exclusions, automation }
 
     enum Sheet: Identifiable {
         case newPreset
@@ -89,10 +118,33 @@ import SwiftUI
     var selection: Preset.ID?
     var tab = Tab.overview
     var sheet: Sheet?
+    /// A backup that the user wants although a condition is not met.
+    var skipping: (model: PresetModel, condition: Autopilot.Waiting)?
+    @ObservationIgnored var autopilot: Autopilot?
+
+    /// Only a view can open a window, so the menu bar item lends its way to do that.
+    @ObservationIgnored var openWindow: (() -> Void)? { didSet { if isWindowWanted { showWindow() } } }
+    @ObservationIgnored private var isWindowWanted = false
+
+    func showWindow() {
+        guard let openWindow else { return isWindowWanted = true }
+        isWindowWanted = false
+        NSApp.setActivationPolicy(.regular)
+        openWindow()
+        NSApp.activate()
+    }
 
     /// The first backup starts from a preview, so nobody copies the wrong folders for hours.
     func backUp(_ model: PresetModel, in app: AppModel) {
-        if model.hasBackup { app.startBackup(model) } else { preview(model, in: app) }
+        guard model.hasBackup else {
+            preview(model, in: app)
+            return showWindow()
+        }
+        Task {
+            guard let condition = await autopilot?.unmetCondition(of: model) else { return app.startBackup(model) }
+            skipping = (model, condition)
+            showWindow()
+        }
     }
 
     func preview(_ model: PresetModel, in app: AppModel, approving hold: PresetModel.Hold? = nil) {
@@ -134,7 +186,7 @@ struct AppCommands: Commands {
                 .disabled(model?.isBusy ?? true)
         }
         CommandGroup(before: .sidebar) {
-            ForEach(Array([Navigation.Tab.overview, .restore, .exclusions].enumerated()), id: \.offset) { index, tab in
+            ForEach(Array(Navigation.Tab.allCases.enumerated()), id: \.offset) { index, tab in
                 Button(tab.title) { navigation.tab = tab }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                     .disabled(model == nil)
@@ -150,6 +202,7 @@ extension Navigation.Tab {
         case .overview: "Overview"
         case .restore: "Restore"
         case .exclusions: "Exclusions"
+        case .automation: "Automation"
         }
     }
 }

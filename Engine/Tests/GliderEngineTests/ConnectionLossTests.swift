@@ -85,6 +85,25 @@ import Testing
         try await requireEverything(setup, "\(point)")
     }
 
+    /// Nobody else brings the share back, and it comes back in another place.
+    @Test func theRunConnectsTheDestinationItself() async throws {
+        let setup = try await start()
+        let side = setup.place.root.appending(path: "side")
+        try FileManager.default.createDirectory(at: side, withIntermediateDirectories: true)
+        let tries = Mutex(0)
+        let coordinator = setup.backup.coordinator(batchSize: 6, reconnects: Self.patiently, connect: { _ in
+            guard tries.withLock({ $0 += 1; return $0 }) == 2 else { return nil }
+            try? setup.image.attach(at: side)
+            return try? FolderReference(to: side)
+        }, hook: at("published:3") { try setup.image.detach() })
+        let report = await coordinator.run()
+        #expect(report.status == .complete, "\(String(describing: report.failure)) \(report.omissions)")
+        #expect(tries.withLock { $0 } == 2)
+        try setup.image.detach()
+        try setup.image.attach()
+        try await requireEverything(setup)
+    }
+
     @Test(arguments: [60, 100_000]) func aLineOfTheJournalThatArrivedOnlyInPartIsForgotten(_ missing: Int) async throws {
         let setup = try await start()
         let coordinator = setup.backup.coordinator(

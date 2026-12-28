@@ -14,6 +14,7 @@ struct PresetView: View {
             case .overview: OverviewTab(model: model)
             case .restore: RestoreTab(model: model)
             case .exclusions: ExclusionsTab(model: model)
+            case .automation: AutomationTab(model: model)
             }
         }
         .navigationTitle(model.preset.name)
@@ -21,7 +22,7 @@ struct PresetView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("View", selection: $navigation.tab) {
-                    ForEach([Navigation.Tab.overview, .restore, .exclusions], id: \.self) { Text($0.title).tag($0) }
+                    ForEach(Navigation.Tab.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -84,6 +85,7 @@ private struct StatusSection: View {
         LabeledContent("Last complete backup") {
             Text(model.lastComplete.map { Texts.recent($0.startedAt) } ?? String(localized: "None yet"))
         }
+        if model.preset.automation?.hasTrigger == true { NextBackup(model: model) }
     }
 
     private var sources: String { model.preset.sources.map(\.folderName).formatted(.list(type: .and)) }

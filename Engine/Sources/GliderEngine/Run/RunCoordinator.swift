@@ -41,6 +41,7 @@ public final class RunCoordinator: Sendable {
     private let stallLimit: Duration
     private let cloud: CloudSession
     private let save: @Sendable (Preset) throws -> Void
+    private let connect: @Sendable (Preset) async -> FolderReference?
     private let hook: @Sendable (RunPoint) throws -> Void
     private let meter = ProgressMeter()
     private let gate = PauseGate()
@@ -62,14 +63,17 @@ public final class RunCoordinator: Sendable {
     ///   explain. Without it, `RunFailure.unclearAfterInterruption` names them, and nothing is changed.
     /// - `save` has to store the preset for good. The first run calls it with the place and the
     ///   identifier of the new backup set before it copies anything.
+    /// - `connect` tries to bring back a destination that was lost, each time before the run looks for it. It
+    ///   returns another reference if the folder is in a new place.
     public convenience init(
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience = Patience(),
-        cloud: any CloudAccess = ICloudAccess(), save: @escaping @Sendable (Preset) throws -> Void
+        cloud: any CloudAccess = ICloudAccess(), connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil },
+        save: @escaping @Sendable (Preset) throws -> Void
     ) {
         self.init(
             preset: preset, profiles: profiles, catalogFolder: catalogFolder, writer: writer, approvals: approvals,
-            acceptingUnclear: acceptingUnclear, patience: patience, batchSize: 256, cloud: cloud, save: save, hook: { _ in })
+            acceptingUnclear: acceptingUnclear, patience: patience, batchSize: 256, cloud: cloud, connect: connect, save: save, hook: { _ in })
     }
 
     /// `checksCompleted` says whether to distrust what the destination had confirmed before an
@@ -78,7 +82,7 @@ public final class RunCoordinator: Sendable {
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience, batchSize: Int,
         checksCompleted: Bool? = nil, stallLimit: Duration = stallLimit, cloud: any CloudAccess = ICloudAccess(),
-        save: @escaping @Sendable (Preset) throws -> Void,
+        connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: @escaping @Sendable (Preset) throws -> Void,
         hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
         self.preset = Mutex(preset)
@@ -93,6 +97,7 @@ public final class RunCoordinator: Sendable {
         self.checksCompleted = checksCompleted
         self.stallLimit = stallLimit
         self.cloud = CloudSession(access: cloud, mode: preset.cloudMode)
+        self.connect = connect
         self.save = save
         self.hook = hook
     }
@@ -370,6 +375,7 @@ public final class RunCoordinator: Sendable {
             do {
                 // A move that takes effect after the recovery would undo it or overwrite a version.
                 if hasHungCalls { throw IOThreadPoolError.stalled }
+                if let folder = await connect(currentPreset) { preset.withLock { $0.destination = folder } }
                 let places = try await locate()
                 return try await (places, openStore(places))
             } catch where Self.isAnotherSet(error) {

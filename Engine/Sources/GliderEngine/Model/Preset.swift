@@ -50,6 +50,9 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
     @PathsAsText public var ignoredSuggestions: [RelativePath] = []
     /// "All of iCloud Drive": folders of apps become sources as soon as Finder shows them.
     public var includesCloudApps: Bool?
+    public var automation: Automation?
+    /// How to connect the destination if it is on a server. Learned as soon as it is there.
+    public var destinationShare: ShareAddress?
 
     public init(id: UUID = UUID(), name: String, sources: [Source], destination: FolderReference, strategy: Strategy) {
         self.id = id
@@ -137,6 +140,7 @@ extension Preset {
         case invalidConcurrency
         /// Budget or reserve.
         case invalidDownloadLimit
+        case invalidAutomation
     }
 
     public var problems: [Problem] {
@@ -159,6 +163,7 @@ extension Preset {
         if limits.contains(where: { $0.map { $0 < 1 } ?? false }) { found.append(.invalidConcurrency) }
         if let budget = downloadBudget, budget < 1 { found.append(.invalidDownloadLimit) }
         if let reserve = freeSpaceReserve, reserve < 0 { found.append(.invalidDownloadLimit) }
+        if automation?.isValid == false { found.append(.invalidAutomation) }
         return found
     }
 

@@ -62,7 +62,7 @@ import Observation
         case .original(let preset): try await Blocking.run { RestoreTarget.original(of: preset) }
         }
         self.target = target
-        let service = try await RestoreService(app.location(of: model.preset))
+        let service = try await RestoreService(app.location(of: model))
         self.service = service
         let plan = try await service.plan(selection, to: target)
         guard !Task.isCancelled else { return }

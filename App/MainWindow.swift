@@ -60,6 +60,16 @@ struct MainWindow: View {
                 ? "The backups at the destination stay. You can connect them again later."
                 : "There are no backups of this preset yet.")
         }
+        .confirmationDialog(
+            "Back up anyway?", isPresented: Binding { navigation.skipping != nil } set: { if !$0 { navigation.skipping = nil } },
+            presenting: navigation.skipping?.model
+        ) { model in
+            Button("Back Up Anyway") { app.startBackup(model) }
+        } message: { _ in
+            if let condition = navigation.skipping?.condition {
+                Text("\(Texts.condition(condition)) This one time, Glider can back up in spite of that.")
+            }
+        }
         .alert("Something went wrong", isPresented: Binding { app.problem != nil } set: { if !$0 { app.problem = nil } }) {
         } message: {
             Text(app.problem.map(Texts.error) ?? "")

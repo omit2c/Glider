@@ -100,6 +100,40 @@ enum Texts {
         case .invalidRetention: String(localized: "Earlier versions have to be kept for at least one day.")
         case .invalidConcurrency: String(localized: "At least one file has to be copied at a time.")
         case .invalidDownloadLimit: String(localized: "The limits for downloads are not valid.")
+        case .invalidAutomation: String(localized: "The schedule is not valid.")
+        }
+    }
+
+    // MARK: Automation
+
+    static func waiting(_ waiting: Autopilot.Waiting) -> String {
+        switch waiting {
+        case .mainsPower: String(localized: "Waiting for mains power")
+        case .network: String(localized: "Waiting for an allowed network")
+        case .wifiPermission: String(localized: "Glider may not see the name of the Wi-Fi network")
+        case .destination: String(localized: "Waiting for the destination")
+        case .login: String(localized: "The server asks for a login")
+        case .space(let free, let needed): String(localized: "Waiting for space at the destination, \(bytes(free)) of \(bytes(needed)) are free")
+        }
+    }
+
+    /// As a sentence, for a condition that the user may skip.
+    static func condition(_ waiting: Autopilot.Waiting) -> String {
+        switch waiting {
+        case .mainsPower: String(localized: "This preset waits for mains power, and the Mac runs on its battery.")
+        case .network: String(localized: "This preset waits for one of its networks, and the Mac is not in any of them.")
+        case .wifiPermission: String(localized: "This preset waits for one of its networks, and macOS does not tell Glider which one this is.")
+        case .destination, .login, .space: self.waiting(waiting) + "."
+        }
+    }
+
+    @MainActor static func notice(_ notice: Autopilot.Notice, about model: PresetModel) -> String {
+        switch notice {
+        case .failed: model.failure.map(error) ?? String(localized: "The last backup failed")
+        case .decision: String(localized: "Many files changed or are gone. Glider needs your decision before it changes the backup.")
+        case .filesMissing: String(localized: "\(model.openOmissions.count) files are missing in the last backup")
+        case .login: String(localized: "The server asks for a login. Open Glider to enter it.")
+        case .overdue: String(localized: "There has been no backup for more than 10 days, because the destination was not there.")
         }
     }
 
@@ -230,6 +264,7 @@ enum Texts {
     @Sendable nonisolated static func error(_ error: any Error) -> String {
         switch error {
         case let error as RunFailure: runFailure(error)
+        case let error as ShareError: share(error)
         case let error as DestinationError: destination(error)
         case let error as PresetError: preset(error)
         case let error as CatalogImportError: catalogImport(error)
@@ -256,6 +291,14 @@ enum Texts {
         case .unclearAfterInterruption(let paths):
             String(localized: "A backup was interrupted, and Glider cannot tell what happened to \(paths.count) files at the destination. Nothing was changed.")
         case .outdatedCatalog: String(localized: "The backup was changed by another Mac. Its record has to be read from the destination first.")
+        }
+    }
+
+    private static func share(_ error: ShareError) -> String {
+        switch error {
+        case .loginNeeded: String(localized: "The server asks for a login. Back up again to enter it, and let macOS save it in the keychain.")
+        case .noSuchShare: String(localized: "The server is there, but the shared folder is not.")
+        case .unreachable: String(localized: "The server cannot be reached.")
         }
     }
 

@@ -16,8 +16,13 @@ import Observation
     public private(set) var isPaused = false
     public var canPause: Bool { pauseWork != nil && !isStopping }
 
+    @ObservationIgnored private var isWorking = false
     @ObservationIgnored private let pauseWork: (@Sendable (Bool) async -> Void)?
     @ObservationIgnored private var stopWork: (@Sendable () -> Void)?
+    @ObservationIgnored var phaseChanged: (() -> Void)?
+    /// Keeps an idle Mac from falling asleep as long as there is work to do.
+    @ObservationIgnored private var activity: (any NSObjectProtocol)?
+    var keepsAwake: Bool { activity != nil }
 
     /// `pause` gets true to pause and false to go on.
     init(_ kind: Kind, pause: (@Sendable (Bool) async -> Void)? = nil) {
@@ -26,8 +31,13 @@ import Observation
     }
 
     func update(_ progress: RunProgress, at now: ContinuousClock.Instant = .now) {
+        let isNewPhase = self.progress.phase != progress.phase
         self.progress = progress
         estimate.add(progress, at: now)
+        if isNewPhase {
+            stayAwake()
+            phaseChanged?()
+        }
     }
 
     /// Runs the work in a task that `stop` can cancel, and shows its progress meanwhile.
@@ -37,10 +47,14 @@ import Observation
         let task = Task { await work() }
         stopWork = { task.cancel() }
         if isStopping { task.cancel() }
+        isWorking = true
+        stayAwake()
         let watcher = Task { for await value in progress { update(value) } }
         let value = await task.value
         watcher.cancel()
         stopWork = nil
+        isWorking = false
+        stayAwake()
         return value
     }
 
@@ -50,7 +64,19 @@ import Observation
     private func setPaused(_ value: Bool) {
         guard let pauseWork, isPaused != value, !isStopping else { return }
         isPaused = value
+        stayAwake()
         Task { await pauseWork(value) }
+    }
+
+    /// Not while paused or without a destination, which could take hours.
+    private func stayAwake() {
+        let isNeeded = isWorking && !isPaused && progress.phase != .waitingForDestination
+        if isNeeded, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Glider is copying files")
+        } else if !isNeeded, let old = activity {
+            ProcessInfo.processInfo.endActivity(old)
+            activity = nil
+        }
     }
 
     /// Ends the job in a controlled way, which can take a moment.

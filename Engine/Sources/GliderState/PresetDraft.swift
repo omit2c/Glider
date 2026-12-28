@@ -72,6 +72,7 @@ public struct PresetDraft: Sendable {
     public mutating func setDestination(_ folder: URL) throws {
         let reference = try FolderReference(to: folder)
         preset.destination = reference
+        preset.destinationShare = ShareAddress(of: folder)
         if let original, original.destination.lastKnownPath == reference.lastKnownPath {
             preset.destinationVolume = original.destinationVolume
         } else {

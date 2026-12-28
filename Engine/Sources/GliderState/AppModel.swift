@@ -17,20 +17,32 @@ import Observation
     @ObservationIgnored private let describe: (any Error) -> String
     @ObservationIgnored private var macID: String?
     @ObservationIgnored private var queue: [BackupRequest] = []
-    @ObservationIgnored private var isBackingUp = false
+    @ObservationIgnored var running: [PresetModel] = []
+    @ObservationIgnored let destinations: any DestinationAccess
+    /// For the autopilot: a preset was changed or has nothing to do any more.
+    @ObservationIgnored var changed: ((_ byUser: Bool) -> Void)?
+    @ObservationIgnored var backupEnded: ((PresetModel, _ isAutomatic: Bool) -> Void)?
 
     private struct BackupRequest {
         let model: PresetModel
         let approvals: [RelativePath: Approval]
         let acceptingUnclear: Bool
+        let isAutomatic: Bool
     }
 
     public nonisolated static var defaultFolder: URL { URL.applicationSupportDirectory.appending(path: "Glider") }
 
     /// `describe` turns an error into a text for the user.
-    public init(
+    public convenience init(
         folder: URL = defaultFolder, cloud: any CloudAccess = ICloudAccess(), describe: @escaping (any Error) -> String = { "\($0)" }
     ) {
+        self.init(folder: folder, cloud: cloud, destinations: Destinations(), describe: describe)
+    }
+
+    init(
+        folder: URL, cloud: any CloudAccess = ICloudAccess(), destinations: any DestinationAccess, describe: @escaping (any Error) -> String = { "\($0)" }
+    ) {
+        self.destinations = destinations
         files = AppFiles(folder: folder)
         presetFiles = PresetFiles(files.presets)
         self.cloud = cloud
@@ -65,6 +77,7 @@ import Observation
     @discardableResult
     public func save(_ preset: Preset) throws -> PresetModel {
         try presetFiles.save(preset)
+        defer { changed?(true) }
         if let model = model(preset.id) {
             let isOtherSet = model.preset.backupSetID != preset.backupSetID
             model.preset = preset
@@ -90,7 +103,18 @@ import Observation
         do {
             try presetFiles.save(preset)
             model.preset = preset
+            changed?(false)
         } catch { problem = error }
+    }
+
+    /// A new schedule counts from now, so that it has not missed anything yet.
+    public func setAutomation(_ automation: Automation, of model: PresetModel) {
+        change(model) {
+            let isNew = automation.schedule != $0.automation?.schedule
+            $0.automation = automation
+            if isNew { $0.automation?.since = .now }
+        }
+        changed?(true)
     }
 
     /// Starts a backup set of its own.
@@ -110,6 +134,8 @@ import Observation
         copy.suggestions = old.suggestions
         copy.ignoredSuggestions = old.ignoredSuggestions
         copy.includesCloudApps = old.includesCloudApps
+        copy.automation = old.automation
+        copy.destinationShare = old.destinationShare
         return try save(copy)
     }
 
@@ -190,38 +216,51 @@ import Observation
 
     // MARK: Backup
 
-    /// One preset backs up at a time, with many files in parallel. Others wait for their turn.
+    /// One preset backs up at a time, with many files in parallel. Others wait for their turn, but not for a
+    /// destination that is away.
     public func startBackup(
-        _ model: PresetModel, approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false
+        _ model: PresetModel, approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, isAutomatic: Bool = false
     ) {
         guard !model.isBusy, !model.preset.sources.isEmpty else { return }
         model.isQueued = true
-        queue.append(BackupRequest(model: model, approvals: approvals, acceptingUnclear: acceptingUnclear))
+        queue.append(BackupRequest(model: model, approvals: approvals, acceptingUnclear: acceptingUnclear, isAutomatic: isAutomatic))
         startNext()
     }
 
-    private func startNext() {
-        guard !isBackingUp, !queue.isEmpty else { return }
-        let request = queue.removeFirst()
-        isBackingUp = true
+    func startNext() {
+        guard running.allSatisfy({ $0.job?.progress.phase == .waitingForDestination }),
+              let index = queue.firstIndex(where: { request in !running.contains { sharesDestination($0, request.model) } }) else { return }
+        let request = queue.remove(at: index)
+        running.append(request.model)
         request.model.isQueued = false
+        request.model.waiting = nil
         Task {
             await backUp(request)
-            isBackingUp = false
+            running.removeAll { $0 === request.model }
             startNext()
+            backupEnded?(request.model, request.isAutomatic)
         }
         // Set right away, so that nothing else can start for this preset.
         request.model.job = request.model.job ?? Job(.backup)
     }
 
+    private func sharesDestination(_ one: PresetModel, _ other: PresetModel) -> Bool {
+        one.preset.destinationVolume == other.preset.destinationVolume
+            || one.preset.destination.lastKnownPath == other.preset.destination.lastKnownPath
+    }
+
     private func backUp(_ request: BackupRequest) async {
         let model = request.model
         do {
-            let preset = try await upToDate(model)
+            let preset = try await upToDate(model, asksForLogin: !request.isAutomatic)
+            if let needed = preset.automation?.minimumFreeSpace, let free = await destinations.freeSpace(preset), free < needed {
+                throw RunFailure.notEnoughSpace(needed: needed, free: free)
+            }
             let coordinator = try coordinator(for: preset, model, approvals: request.approvals, acceptingUnclear: request.acceptingUnclear)
             let wasStopped = model.job?.isStopping == true
             let job = Job(.backup) { if $0 { await coordinator.pause() } else { coordinator.resume() } }
             if wasStopped { job.stop() }
+            job.phaseChanged = { [weak self] in self?.startNext() }
             model.job = job
             (model.failure, model.cleanupReport) = (nil, nil)
             let report = await job.run(coordinator.progress) { await coordinator.run() }
@@ -235,8 +274,20 @@ import Observation
         model.job = nil
     }
 
+    /// Connects the server of the destination if that is needed and possible. Fails if it is not there then.
+    func connect(_ model: PresetModel, asksForLogin: Bool) async throws {
+        guard let folder = try await destinations.connect(model.preset, asksForLogin: asksForLogin) else { return }
+        change(model) { $0.destination = folder }
+    }
+
+    /// Everything else that is wrong with the destination comes out later, with more to say about it.
+    private func connectIfPossible(_ model: PresetModel, asksForLogin: Bool) async throws {
+        do { try await connect(model, asksForLogin: asksForLogin) } catch let error as ShareError { throw error } catch {}
+    }
+
     /// Follows folders that were moved, and finds new folders of apps in iCloud Drive.
-    func upToDate(_ model: PresetModel) async throws -> Preset {
+    func upToDate(_ model: PresetModel, asksForLogin: Bool = true) async throws -> Preset {
+        try await connectIfPossible(model, asksForLogin: asksForLogin)
         let old = model.preset
         let new = try await Blocking.run {
             var preset = old
@@ -244,6 +295,10 @@ import Observation
                 if let folder = preset.sources[index].folder.refreshed() { preset.sources[index].folder = folder }
             }
             if let folder = preset.destination.refreshed() { preset.destination = folder }
+            let folder = preset.destination.locate()
+            if preset.destinationVolume != nil, (try? VolumeIdentity(of: folder)) == preset.destinationVolume, let share = ShareAddress(of: folder) {
+                preset.destinationShare = share
+            }
             if preset.includesCloudApps == true { try preset.addSources(for: CloudFolder.visible()) }
             return preset
         }
@@ -252,6 +307,7 @@ import Observation
         change(model) {
             $0.sources = new.sources
             $0.destination = new.destination
+            $0.destinationShare = new.destinationShare
         }
         return model.preset
     }
@@ -262,6 +318,7 @@ import Observation
         try RunCoordinator(
             preset: preset, profiles: profiles, catalogFolder: files.catalogs, writer: writer(), approvals: approvals,
             acceptingUnclear: acceptingUnclear, cloud: cloud,
+            connect: { [destinations] in (try? await destinations.connect($0, asksForLogin: false)) ?? nil },
             save: { [presetFiles] preset in
                 let saved = try presetFiles.savePlace(from: preset)
                 Task { @MainActor in
@@ -338,12 +395,13 @@ import Observation
 
     // MARK: Cleanup and check
 
-    func location(of preset: Preset) async throws -> BackupSetLocation {
-        try await Blocking.run { [folder = files.catalogs] in try BackupSetLocation(preset, catalogFolder: folder) }
+    func location(of model: PresetModel) async throws -> BackupSetLocation {
+        try await connectIfPossible(model, asksForLogin: true)
+        return try await Blocking.run { [folder = files.catalogs, preset = model.preset] in try BackupSetLocation(preset, catalogFolder: folder) }
     }
 
     private func cleanupService(_ model: PresetModel) async throws -> CleanupService {
-        try await CleanupService(location(of: model.preset), writer: writer())
+        try await CleanupService(location(of: model), writer: writer())
     }
 
     /// What a cleanup would delete. Shown before the user confirms it.
@@ -372,7 +430,7 @@ import Observation
 
     public func startCheck(of model: PresetModel) {
         start(.check, for: model) { [self] in
-            let check = try await IntegrityCheck(location(of: model.preset))
+            let check = try await IntegrityCheck(location(of: model))
             let job = Job(.check) { if $0 { check.pause() } else { check.resume() } }
             if model.job?.isStopping == true { job.stop() }
             model.job = job
@@ -388,6 +446,7 @@ import Observation
             do { try await work() } catch { model.failure = error }
             await refresh(model)
             model.job = nil
+            changed?(false)
         }
     }
 
@@ -397,7 +456,7 @@ import Observation
     /// seen about the other Mac.
     public func startImport(for model: PresetModel, takingOver seen: WriterRecord? = nil) {
         start(.catalogImport, for: model) { [self] in
-            let location = try await location(of: model.preset), writer = try writer()
+            let location = try await location(of: model), writer = try writer()
             _ = try await CatalogImport(location, writer: writer, takingOver: seen, replacingCatalog: true).run()
         }
     }
@@ -448,6 +507,7 @@ public struct FoundBackup: Sendable, Identifiable {
             preset.backupSetID = location.id
             preset.destinationVolume = volume
             preset.destinationSubfolder = subfolder
+            preset.destinationShare = ShareAddress(of: folder)
             found[location.id] = FoundBackup(name: name, location: location, preset: preset)
             order.append(location.id)
         }

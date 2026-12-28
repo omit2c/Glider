@@ -9,6 +9,10 @@ import Observation
     public internal(set) var job: Job?
     /// Another backup has to finish first.
     public internal(set) var isQueued = false
+    /// Why a backup that is due by itself has not started.
+    public internal(set) var waiting: Autopilot.Waiting?
+    /// When the schedule asks for the next one.
+    public internal(set) var nextStart: Date?
 
     public internal(set) var attempt: Attempt?
     /// Only for backups since the app was started.

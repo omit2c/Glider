@@ -2,11 +2,14 @@ import GliderState
 import SwiftUI
 
 struct MenuBarLabel: View {
+    @Environment(\.openWindow) private var openWindow
     let app: AppModel
+    let navigation: Navigation
 
     var body: some View {
         let state = MenuBarState(app)
         Image(systemName: state.symbol).accessibilityLabel(Text("Glider, \(Text(state.text))"))
+            .onAppear { navigation.openWindow = { openWindow(id: "main") } }
     }
 }
 
@@ -38,7 +41,6 @@ struct MenuBarLabel: View {
 }
 
 struct MenuBarMenu: View {
-    @Environment(\.openWindow) private var openWindow
     let app: AppModel
     let navigation: Navigation
 
@@ -46,6 +48,11 @@ struct MenuBarMenu: View {
         ForEach(app.presets) { model in
             Section(model.preset.name) {
                 Text(Texts.summary(of: model))
+                if !model.isBusy {
+                    if let waiting = model.waiting { Text("Next backup: \(Texts.waiting(waiting))") } else if let next = model.nextStart {
+                        Text("Next backup: \(Texts.recent(next, inSentence: true))")
+                    }
+                }
                 if let job = model.job {
                     if job.isPaused {
                         Button("Resume") { job.resume() }
@@ -60,28 +67,19 @@ struct MenuBarMenu: View {
                         Button("Show Details…") {
                             navigation.selection = model.id
                             navigation.tab = .overview
-                            showWindow()
+                            navigation.showWindow()
                         }
                     }
-                    Button("Back Up Now") {
-                        navigation.backUp(model, in: app)
-                        if !model.hasBackup { showWindow() }
-                    }
+                    Button("Back Up Now") { navigation.backUp(model, in: app) }
                     .disabled(model.preset.sources.isEmpty)
                 }
             }
         }
         if app.presets.isEmpty { Text("No presets yet") }
         Divider()
-        Button("Open Glider") { showWindow() }
+        Button("Open Glider") { navigation.showWindow() }
         SettingsLink { Text("Settings…") }
         Divider()
         Button("Quit Glider") { NSApp.terminate(nil) }.keyboardShortcut("q")
-    }
-
-    private func showWindow() {
-        NSApp.setActivationPolicy(.regular)
-        openWindow(id: "main")
-        NSApp.activate()
     }
 }

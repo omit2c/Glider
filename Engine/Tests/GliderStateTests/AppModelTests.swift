@@ -1,5 +1,5 @@
 import Foundation
-import GliderEngine
+@testable import GliderEngine
 import Testing
 @testable import GliderState
 
@@ -90,6 +90,31 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         await fixture.wait(second)
         #expect(first.status == .complete && second.status == .complete && third.status == .neverRun)
         #expect(first.preset.backupSetID != second.preset.backupSetID)
+    }
+
+    @Test func aDestinationThatIsAwayDoesNotHoldUpOthers() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        let away = try fixture.addPreset(), same = try app.duplicate(away, name: "Same"), other = try app.duplicate(away, name: "Other")
+        // A long backup to a server.
+        for model in [away, same] {
+            model.preset.destination.lastKnownPath = "/Volumes/server"
+            model.preset.destinationVolume = .network(share: "server")
+        }
+        let job = Job(.backup)
+        away.job = job
+        app.running = [away]
+        job.phaseChanged = { app.startNext() }
+        app.startBackup(same)
+        app.startBackup(other)
+        #expect(same.isQueued && other.isQueued)
+        var progress = RunProgress()
+        progress.phase = .waitingForDestination
+        job.update(progress)
+        #expect(same.isQueued && other.job != nil)
+        await fixture.wait(other)
+        #expect(other.status == .complete && same.isQueued)
+        app.stop(same)
     }
 
     @Test func aStoppedBackupSaysSo() async throws {

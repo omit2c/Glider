@@ -1,13 +1,50 @@
 import GliderEngine
 import GliderState
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
     var body: some View {
         TabView {
+            Tab("General", systemImage: "gearshape") { GeneralSettings() }
             Tab("Profiles", systemImage: "line.3.horizontal.decrease.circle") { ProfileSettings() }
         }
         .frame(width: 640, height: 460)
+    }
+}
+
+private struct GeneralSettings: View {
+    @Environment(AutomationServices.self) private var services
+
+    var body: some View {
+        let loginItem = services.loginItem
+        Form {
+            Section {
+                Toggle("Open Glider at login", isOn: Binding { loginItem.isOn } set: { loginItem.set($0) })
+                if loginItem.status == .requiresApproval {
+                    LabeledContent("macOS has turned this off for Glider.") {
+                        Button("Open System Settings") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                }
+                if let failure = loginItem.failure { Text(failure).foregroundStyle(.secondary) }
+            } footer: {
+                Text("Glider then waits in the menu bar without a window. It only backs up while it is open.")
+            }
+            if services.notifications.isDenied {
+                Section {
+                    LabeledContent("Glider may not show notifications, so failures are only visible in the menu bar.") {
+                        Button("Open System Settings") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task {
+            loginItem.refresh()
+            await services.notifications.refresh()
+        }
     }
 }
 
