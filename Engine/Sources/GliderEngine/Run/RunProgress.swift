@@ -25,6 +25,10 @@ public struct RunProgress: Hashable, Sendable {
     /// Contents read during the last seconds.
     public internal(set) var bytesPerSecond: Double = 0
     public internal(set) var errors = 0
+    /// How many files under 64 MB may be copied at once right now. Empty until copying begins.
+    public internal(set) var smallCopies: Int?
+    /// The same for files from 64 MB.
+    public internal(set) var largeCopies: Int?
 }
 
 /// Counts the work of all threads and publishes the numbers four times a second. Only the newest

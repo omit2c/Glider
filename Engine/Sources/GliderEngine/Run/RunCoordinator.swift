@@ -37,6 +37,7 @@ public final class RunCoordinator: Sendable {
     private let meter = ProgressMeter()
     private let gate = PauseGate()
     private let steps = StepCounter()
+    let tuner: CopyTuner
     private let activeLedger = Mutex<RunLedger?>(nil)
     private let lock = Mutex<RunLock?>(nil)
     /// The threads that change what is already at the destination, of the current connection.
@@ -72,6 +73,7 @@ public final class RunCoordinator: Sendable {
         hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
         self.preset = Mutex(preset)
+        tuner = CopyTuner(preset.concurrency)
         matcher = preset.matcher(profiles: profiles)
         self.catalogFolder = catalogFolder
         self.writer = writer
@@ -314,15 +316,17 @@ public final class RunCoordinator: Sendable {
 
         let preset = currentPreset
         func pool(_ name: String, _ threads: Int) -> IOThreadPool {
-            IOThreadPool(name: name, threads: min(threads, 32), setup: OffloadedItems.neverDownload)
+            IOThreadPool(name: name, threads: threads, setup: OffloadedItems.neverDownload)
         }
-        let copies = preset.concurrency.smallCopies ?? ConcurrencyLimits.small.start
-        let movePool = pool("Glider moves", copies)
-        moves.withLock { $0 = movePool }
+        let counts = tuner.counts
+        let pools = CopyTuner.Pools(
+            small: pool("Glider copy", counts.small), large: pool("Glider copy large", counts.large),
+            moves: pool("Glider moves", counts.small))
+        moves.withLock { $0 = pools.moves }
         let journal = try await onControl { try Journal(for: ledger.run, in: store) }
         try await ledger.connect(StepPublisher(
             store: store, journal: journal, runner: StepRunner(store: store, run: ledger.run, lock: lock.withLock { $0 }, hook: hook),
-            moves: movePool, control: control, stallLimit: stallLimit, hook: hook))
+            moves: pools.moves, control: control, stallLimit: stallLimit, hook: hook))
 
         var known: [KnownSource] = []
         for source in places.sources {
@@ -342,10 +346,15 @@ public final class RunCoordinator: Sendable {
 
         let phase = CopyPhase(
             store: store, ledger: ledger, meter: meter, matcher: matcher, cloudMode: preset.cloudMode, strategy: preset.strategy,
-            smallFiles: pool("Glider copy", copies),
-            largeFiles: pool("Glider copy large", preset.concurrency.largeCopies ?? ConcurrencyLimits.large.start),
-            stallLimit: stallLimit, retryDelays: patience.retries, gate: gate, steps: steps, hook: hook)
-        try await phase.run(plan, of: sources)
+            smallFiles: pools.small, largeFiles: pools.large, stallLimit: stallLimit, retryDelays: patience.retries,
+            gate: gate, steps: steps, tuner: tuner, hook: hook)
+        tuner.report(to: meter)
+        let tuning = Task { [tuner, gate, meter] in await tuner.run(pools, gate, meter) }
+        defer { tuning.cancel() }
+        do { try await phase.run(plan, of: sources) } catch where Self.mayComeBack(error) {
+            tuner.connectionFailed()
+            throw error
+        }
     }
 
     /// A versioned preset keeps the old copy. The others give its space back, and a volume that gets too

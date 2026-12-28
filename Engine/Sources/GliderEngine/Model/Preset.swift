@@ -92,13 +92,14 @@ public struct Retention: Codable, Hashable, Sendable {
     public init(days: Int? = nil) { self.days = days }
 }
 
-/// Upper limits for simultaneous work. An empty value leaves the number to Glider.
+/// How much work may be done at the same time. An empty value leaves the number to Glider, any other one
+/// stays the same during the whole run.
 public struct ConcurrencyLimits: Codable, Hashable, Sendable {
     public var smallCopies: Int?
     public var largeCopies: Int?
     public var downloads: Int?
 
-    /// Used without a limit from the user, measured over SMB. The maximum is for the automatic mode.
+    /// Used without a number from the user, measured over SMB. The automatic mode goes from 1 to the maximum.
     static let small = (start: 8, maximum: 16)
     static let large = (start: 1, maximum: 2)
 

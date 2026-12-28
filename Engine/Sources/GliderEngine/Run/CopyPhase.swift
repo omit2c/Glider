@@ -47,13 +47,15 @@ struct CopyPhase: Sendable {
     let retryDelays: [Duration]
     let gate: PauseGate
     let steps: StepCounter
+    let tuner: CopyTuner
     let hook: @Sendable (RunPoint) throws -> Void
     private let failedFolders = FailedFolders()
 
     init(
         store: DestinationStore, ledger: RunLedger, meter: ProgressMeter, matcher: RuleMatcher, cloudMode: CloudMode,
         strategy: Strategy, smallFiles: IOThreadPool, largeFiles: IOThreadPool, stallLimit: Duration,
-        retryDelays: [Duration], gate: PauseGate, steps: StepCounter, hook: @escaping @Sendable (RunPoint) throws -> Void
+        retryDelays: [Duration], gate: PauseGate, steps: StepCounter, tuner: CopyTuner,
+        hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
         self.store = store
         self.ledger = ledger
@@ -67,6 +69,7 @@ struct CopyPhase: Sendable {
         self.retryDelays = retryDelays
         self.gate = gate
         self.steps = steps
+        self.tuner = tuner
         self.hook = hook
     }
 
@@ -170,6 +173,7 @@ struct CopyPhase: Sendable {
             } else {
                 // Right away, because the files that go into it are published in any order.
                 try await smallFiles.run(stallLimit: stallLimit) { _ in try store.createFolder(work.path) }
+                tuner.small.finishedFile()
                 await ledger.add([[Step(folder: work.item, of: work.source.scan.name, strategy)]])
             }
         } catch {
@@ -254,15 +258,20 @@ struct CopyPhase: Sendable {
             try store.path(.current(work.path))   // before copying a file whose name cannot be kept
             let run = ledger.run.folderName, step = steps.next()
             let worker = "\(work.isLarge ? "large" : "small")-\(job.worker)"
+            let counter = work.isLarge ? tuner.large : tuner.small
             let copy: StagedCopy
             if work.item.facts.kind == .link {
                 copy = try store.stageLink(work.path, in: work.source.scan, run: run, worker: worker, step: step)
             } else {
                 copy = try counting(work, portion, job, watch) { checkpoint, read in
                     let file = try SourceFile(work.path, in: work.source.scan, watch: watch)
-                    return try store.stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint, progress: read)
+                    return try store.stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint) {
+                        read($0)
+                        counter.wrote($0)
+                    }
                 }
             }
+            counter.finishedFile()
             try hook(.staged(work.path))
             return copy
         }
@@ -273,7 +282,10 @@ struct CopyPhase: Sendable {
     /// Returns what the source says about the item now, or nothing if it differs from the backup.
     private func verify(_ work: Work, _ portion: ProgressPortion) async throws -> FileFacts? {
         let old = work.item.previous!.version
+        // Reads only the source, which can be a hundred times as fast as copying.
+        let counter = work.isLarge ? tuner.large : tuner.small
         return try await reading(work) { job, watch in
+            counter.didSomethingElse()
             if old.kind == .link {
                 let link = try SourceFile.link(work.path, in: work.source.scan)
                 return link.target == old.linkTarget && link.facts.hasSizeAndTime(of: old) ? link.facts : nil
@@ -282,7 +294,10 @@ struct CopyPhase: Sendable {
                 return try counting(work, portion, job, watch) { checkpoint, read in
                     let file = try SourceFile(work.path, in: work.source.scan, watch: watch)
                     guard file.facts.hasSizeAndTime(of: old), file.attributesChecksum() == old.attributesSHA256,
-                          try file.checksum(checkpoint: checkpoint, progress: read) == old.sha256
+                          try file.checksum(checkpoint: checkpoint, progress: {
+                              read($0)
+                              counter.didSomethingElse()
+                          }) == old.sha256
                     else { throw Differs() }
                     return file.facts
                 }
