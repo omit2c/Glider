@@ -169,6 +169,21 @@ import Observation
         presets.filter { $0.preset.profileIDs.contains(profile) }
     }
 
+    /// Whoever turns on a profile wants its rules, so all of them start turned on. A choice made before stays, and so
+    /// do the rules if another preset uses them, because its backup would change without anybody noticing.
+    public func setProfile(_ id: RuleProfile.ID, isOn: Bool, in model: PresetModel) {
+        if isOn, presets(using: id).isEmpty, let index = profiles.firstIndex(where: { $0.id == id }),
+           !profiles[index].rules.contains(where: \.isEnabled) {
+            var new = profiles
+            for rule in new[index].rules.indices { new[index].rules[rule].isEnabled = true }
+            save(new)
+        }
+        change(model) {
+            $0.profileIDs.removeAll { $0 == id }
+            if isOn { $0.profileIDs.append(id) }
+        }
+    }
+
     public func exclude(_ path: RelativePath, in model: PresetModel) {
         change(model) { $0.exclude(path) }
     }

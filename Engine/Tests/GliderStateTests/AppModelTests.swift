@@ -293,6 +293,40 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(connected.status == .complete && connected.report?.copied.count == 0)
     }
 
+    @Test func aProfileStartsWithAllItsRules() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("a", to: "a.txt")
+        try fixture.write("b", to: "node_modules/b.js")
+        let model = try fixture.addPreset()
+        app.setProfile("development", isOn: true, in: model)
+        #expect(app.profiles[0].rules.allSatisfy { $0.isEnabled })
+        #expect(app.profiles.dropFirst().allSatisfy { $0.rules.allSatisfy { !$0.isEnabled } })
+        await fixture.backUp(model)
+        #expect(try fixture.current(model) == ["a.txt"])
+
+        // A choice stays, also if the profile is turned off and on again.
+        var profiles = app.profiles
+        profiles[0].rules[1].isEnabled = false
+        app.save(profiles)
+        app.setProfile("development", isOn: false, in: model)
+        #expect(model.preset.profileIDs.isEmpty)
+        app.setProfile("development", isOn: true, in: model)
+        #expect(model.preset.profileIDs == ["development"])
+        #expect(app.profiles == profiles)
+    }
+
+    @Test func aProfileDoesNotChangeForAnotherPreset() throws {
+        let fixture = try AppFixture(), app = fixture.app
+        let first = try fixture.addPreset()
+        var draft = try fixture.draft()
+        draft.preset.name = "Other"
+        let second = try app.save(draft.result(besides: app.presets.map(\.preset)))
+        app.change(first) { $0.profileIDs = ["development"] }
+        app.setProfile("development", isOn: true, in: second)
+        #expect(second.preset.profileIDs == ["development"])
+        #expect(app.profiles == RuleProfile.builtIn)
+    }
+
     @Test func savedProfilesKeepNewRules() throws {
         let fixture = try AppFixture(), app = fixture.app
         var profiles = app.profiles

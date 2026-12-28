@@ -62,10 +62,7 @@ struct ExclusionsTab: View {
                 Toggle(isOn: Binding {
                     model.preset.profileIDs.contains(profile.id)
                 } set: { isOn in
-                    app.change(model) {
-                        $0.profileIDs.removeAll { $0 == profile.id }
-                        if isOn { $0.profileIDs.append(profile.id) }
-                    }
+                    app.setProfile(profile.id, isOn: isOn, in: model)
                 }) {
                     Text(profile.name)
                     if !model.preset.profileIDs.contains(profile.id) {

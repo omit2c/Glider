@@ -1,5 +1,5 @@
 extension RuleProfile {
-    /// Proposals only: every rule is off until the user turns it on.
+    /// Proposals only: every rule is off until the user turns on its profile.
     public static let builtIn = [development, xcode, python, temporaryFiles, macOS]
 
     public static let development = profile("development", "Development", folders: [
