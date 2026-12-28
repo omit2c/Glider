@@ -1,0 +1,106 @@
+import Foundation
+import Synchronization
+
+public struct RunProgress: Hashable, Sendable {
+    public enum Phase: String, Hashable, Sendable { case preparing, scanning, copying, finishing }
+
+    public internal(set) var phase = Phase.preparing
+    /// What the scan has seen so far.
+    public internal(set) var itemsFound = 0
+    /// Files and links that were copied, compared or omitted.
+    public internal(set) var filesDone = 0
+    public internal(set) var bytesDone: Int64 = 0
+    /// Unknown until the scan has finished.
+    public internal(set) var filesTotal: Int?
+    public internal(set) var bytesTotal: Int64?
+    /// Contents read during the last seconds.
+    public internal(set) var bytesPerSecond: Double = 0
+    public internal(set) var errors = 0
+}
+
+/// Counts the work of all threads and publishes the numbers four times a second. Only the newest
+/// value waits for the reader, so a slow one misses values but holds up nobody.
+final class ProgressMeter: Sendable {
+    let stream: AsyncStream<RunProgress>
+    private let continuation: AsyncStream<RunProgress>.Continuation
+    private let state = Mutex(State())
+
+    private struct State {
+        var progress = RunProgress()
+        /// Unlike `bytesDone`, this never jumps when an item is omitted or starts over.
+        var bytesRead: Int64 = 0
+        var samples: [(time: ContinuousClock.Instant, bytesRead: Int64)] = []
+        var ticker: Task<Void, Never>?
+    }
+
+    init() { (stream, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1)) }
+
+    func start() {
+        let ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.publish()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        state.withLock { $0.ticker = ticker }
+    }
+
+    func stop() {
+        state.withLock { $0.ticker }?.cancel()
+        publish()
+        continuation.finish()
+    }
+
+    func change(_ body: (inout RunProgress) -> Void) { state.withLock { body(&$0.progress) } }
+
+    func read(_ count: Int) {
+        state.withLock {
+            $0.bytesRead += Int64(count)
+            $0.progress.bytesDone += Int64(count)
+        }
+    }
+
+    private func publish() {
+        let now = ContinuousClock.now
+        continuation.yield(state.withLock { state in
+            state.samples.append((now, state.bytesRead))
+            state.samples.removeAll { now - $0.time > .seconds(5) }
+            let first = state.samples[0], seconds = (now - first.time) / .seconds(1)
+            state.progress.bytesPerSecond = seconds > 0 ? Double(state.bytesRead - first.bytesRead) / seconds : 0
+            return state.progress
+        })
+    }
+}
+
+/// The part of the progress that belongs to one file or package. In the end it counts exactly as much
+/// as planned, however often the work started over.
+final class ProgressPortion: Sendable {
+    private let files: Int
+    private let bytes: Int64
+    private let counted = Atomic<Int64>(0)
+    private let meter: ProgressMeter
+
+    init(files: Int, bytes: Int64, of meter: ProgressMeter) {
+        self.files = files
+        self.bytes = bytes
+        self.meter = meter
+    }
+
+    func read(_ count: Int) {
+        counted.add(Int64(count), ordering: .relaxed)
+        meter.read(count)
+    }
+
+    func takeBack(_ count: Int64) {
+        counted.subtract(count, ordering: .relaxed)
+        meter.change { $0.bytesDone -= count }
+    }
+
+    func finish() {
+        let missing = bytes - counted.load(ordering: .relaxed)
+        meter.change {
+            $0.bytesDone += missing
+            $0.filesDone += files
+        }
+    }
+}

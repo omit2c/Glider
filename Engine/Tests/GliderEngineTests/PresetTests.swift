@@ -39,6 +39,9 @@ import Testing
         preset.exceptions = [try RelativePath("Desktop/build/cafe\u{301}")]
         preset.cloudMode = .localOnly
         preset.concurrency = ConcurrencyLimits(smallCopies: 8, downloads: 2)
+        preset.destinationVolume = .network(share: "backups")
+        preset.destinationSubfolder = "Glider Backups/Projects"
+        preset.backupSetID = UUID()
         preset.suggestions.files = 7
         preset.suggestions.folderNames = ["out"]
         try store.save(preset)
@@ -141,6 +144,22 @@ import Testing
         preset.retention.days = 0
         preset.concurrency.largeCopies = 0
         #expect(preset.problems == [.invalidRetention, .invalidConcurrency])
+    }
+
+    @Test(arguments: [("Work/Home: a ", "Work-Home- a"), ("Projects", "Projects"), ("..", nil), ("", nil)])
+    func suggestsASafeSubfolder(name: String, expected: String?) {
+        var preset = preset([])
+        preset.name = name
+        #expect(preset.suggestedSubfolder == "Glider Backups/" + (expected ?? preset.id.uuidString))
+        preset.destinationSubfolder = preset.suggestedSubfolder
+        #expect(preset.problems.isEmpty)
+    }
+
+    @Test(arguments: ["", "/a", "a/../b", "a//b", ".glider"])
+    func unsafeSubfolders(name: String) {
+        var preset = preset([])
+        preset.destinationSubfolder = name
+        #expect(preset.problems == [.unsafeSubfolder])
     }
 
     @Test func rulesOfChosenProfilesAndOwnRulesApplyTogether() throws {

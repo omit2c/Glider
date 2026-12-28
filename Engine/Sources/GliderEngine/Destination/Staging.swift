@@ -21,9 +21,11 @@ public struct StagedCopy: Hashable, Sendable {
 extension DestinationStore {
     /// Copies a file into the staging area. If anything goes wrong, the unfinished copy is removed.
     ///
-    /// `checkpoint` is called before each block and may throw to stop.
+    /// `checkpoint` is called before each block and may throw to stop. `progress` gets the size of each
+    /// block once it is written.
     public func stage(
-        _ source: SourceFile, run: String, step: String, checkpoint: () throws -> Void = {}
+        _ source: SourceFile, run: String, step: String, checkpoint: () throws -> Void = {},
+        progress: (Int) -> Void = { _ in }
     ) throws -> StagedCopy {
         try requireClaim()
         let place = DestinationPlace.staging(run: run, step: step)
@@ -35,7 +37,7 @@ extension DestinationStore {
         }
         var isOpen = true
         do {
-            let (sha256, count) = try copyContents(source, to: file, for: place, checkpoint)
+            let (sha256, count) = try copyContents(source, to: file, for: place, checkpoint, progress)
             var losses = try copyMetadata(source, to: file)
             try source.requireUnchanged(bytesRead: count)
             // Network file systems may report a failed write only here.
@@ -89,10 +91,43 @@ extension DestinationStore {
         try root.remove(copy.place.path(), for: copy.place)
     }
 
+    /// Removes everything a run left in the staging area.
+    public func clearStaging(of run: String) throws {
+        try requireClaim()
+        let folder = try RelativePath(".glider/staging").appending(Array(run.utf8))
+        for name in try root.names(in: folder) ?? [] { try root.remove(folder.appending(Array(name.utf8))) }
+        _ = state.withLock { $0.folders.remove(folder) }
+        try root.remove(folder, isFolder: true)
+    }
+
+    /// Reads the item at a place back and tells whether it is the same as a staged copy.
+    ///
+    /// This is how a file is recognized that was moved but never recorded, because the connection broke
+    /// off in between. Size and time have to match as well, and the exact name.
+    public func holds(_ copy: StagedCopy, at place: DestinationPlace, checkpoint: () throws -> Void = {}) throws -> Bool {
+        let path = try place.path()
+        guard let found = try root.find(path, for: place) else { return false }
+        if let name = root.nameOnDisk(path), String(decoding: name, as: UTF8.self) != String(decoding: path.name, as: UTF8.self) {
+            return false
+        }
+        if let target = copy.linkTarget { return try found.kind == .link && root.readLink(path, for: place) == target }
+        guard found.kind == .file, found.matches(copy.destination) else { return false }
+        let file = try root.openFile(path, for: place)
+        defer { close(file) }
+        return try Checksum.sha256(checkpoint: checkpoint) { buffer in
+            while true {
+                let count = Darwin.read(file, buffer.baseAddress, buffer.count)
+                if count >= 0 { return count }
+                if errno != EINTR { throw root.error(errno, place) }
+            }
+        } == copy.sha256
+    }
+
     // MARK: Contents
 
     private func copyContents(
-        _ source: SourceFile, to file: Int32, for place: DestinationPlace, _ checkpoint: () throws -> Void
+        _ source: SourceFile, to file: Int32, for place: DestinationPlace, _ checkpoint: () throws -> Void,
+        _ progress: (Int) -> Void
     ) throws -> (sha256: [UInt8], count: Int64) {
         // Most files are small. One byte more than expected shows at once if the file has grown.
         let size = Int(clamping: min(max(source.facts.size, 0) + 1, Self.blockSize))
@@ -114,6 +149,7 @@ extension DestinationStore {
                 let result = write(file, block.baseAddress! + written, count - written)
                 if result >= 0 { written += result } else if errno != EINTR { throw root.error(errno, place) }
             }
+            progress(count)
         }
     }
 

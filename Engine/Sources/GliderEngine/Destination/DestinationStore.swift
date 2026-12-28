@@ -109,8 +109,8 @@ public final class DestinationStore: Sendable {
     }
 
     /// The backup set at an address, for example to connect a preset to it again.
-    public static func find(at address: DestinationAddress) throws -> BackupSet? {
-        guard let root = try openSet(address, in: openBase(address, avoiding: [])) else { return nil }
+    public static func find(at address: DestinationAddress, avoiding sources: [URL] = []) throws -> BackupSet? {
+        guard let root = try openSet(address, in: openBase(address, avoiding: sources)) else { return nil }
         return try readIdentity(root)
     }
 

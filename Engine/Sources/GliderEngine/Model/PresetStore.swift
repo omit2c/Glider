@@ -68,13 +68,18 @@ public struct PresetStore: Sendable {
 
     /// Refuses to replace a file that Glider cannot read.
     public func save(_ preset: Preset) throws {
-        guard preset.problems.isEmpty else { throw PresetError.invalid(preset.problems) }
         let file = file(for: preset.id)
         if FileManager.default.fileExists(atPath: file.path) { _ = try stored(in: file) }
+        try Self.write(preset, to: file)
+    }
+
+    /// Writes one preset to any place, replacing what is there.
+    public static func write(_ preset: Preset, to file: URL) throws {
+        guard preset.problems.isEmpty else { throw PresetError.invalid(preset.problems) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(Document(format: Self.format, preset: preset))
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let data = try encoder.encode(Document(format: format, preset: preset))
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file, options: .atomic)
     }
 

@@ -39,6 +39,20 @@ public final class SourceFile: Sendable {
         }
     }
 
+    /// Reads the whole file without copying it. `checkpoint` is called before each block.
+    public func checksum(checkpoint: () throws -> Void = {}, progress: (Int) -> Void = { _ in }) throws -> [UInt8] {
+        var total: Int64 = 0
+        let sha256 = try Checksum.sha256(checkpoint: checkpoint) { buffer in
+            let count = try read(into: buffer)
+            total += Int64(count)
+            guard total <= facts.size else { throw SourceError.changed(path) }
+            progress(count)
+            return count
+        }
+        try requireUnchanged(bytesRead: total)
+        return sha256
+    }
+
     /// Throws unless the open file is unchanged and still the one at its path. The status change time
     /// counts too, because it also reveals new extended attributes.
     func requireUnchanged(bytesRead: Int64) throws {

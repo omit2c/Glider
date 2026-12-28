@@ -188,10 +188,11 @@ import Testing
         let run = try await run { _ in try [.added(file("A"))] }
         let next = try await catalog.beginRun().id
         try await catalog.record(
-            [.sourceTouched(path("A"), inode: 9, statusChangedNanoseconds: 10)], source: source, run: next)
+            [.sourceTouched(path("A"), inode: 9, statusChangedNanoseconds: 10, mode: 0o600)], source: source, run: next)
         let entry = try #require(try await catalog.openEntry(at: path("A"), source: source))
         #expect(entry.version.sourceInode == 9)
         #expect(entry.version.sourceStatusChangedNanoseconds == 10)
+        #expect(entry.version.mode == 0o600)
         #expect(entry.firstRun == run)
     }
 
@@ -323,6 +324,14 @@ import Testing
         let again = try await catalog.registerSource(folderName: "Documents", volumeID: "other", rootID: nil)
         #expect(again == Catalog.Source(id: source, folderName: "Documents", volumeID: "V", rootID: "R"))
         #expect(try await catalog.sources() == [again])
+    }
+
+    @Test func aSourceThatWasMissingGetsItsIdentityLater() async throws {
+        let missing = try await catalog.registerSource(folderName: "Later", volumeID: nil, rootID: nil)
+        #expect(missing.rootID == nil)
+        let found = try await catalog.registerSource(folderName: "Later", volumeID: "V", rootID: "R")
+        #expect(found == Catalog.Source(id: missing.id, folderName: "Later", volumeID: "V", rootID: "R"))
+        #expect(try await catalog.registerSource(folderName: "Later", volumeID: "V", rootID: "other") == found)
     }
 
     @Test func refusesNewerFormatsAndForeignDatabases() throws {

@@ -22,6 +22,13 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var sources: [Source]
     public var destination: FolderReference
+    /// The volume of the destination when the user chose it. Without it, the first run accepts whatever
+    /// is at the path, which could be the empty mount point of a missing drive.
+    public var destinationVolume: VolumeIdentity?
+    /// The folder of this preset below the destination. The first run picks one if it is empty.
+    public var destinationSubfolder: String?
+    /// Known after the first run. Another destination needs an empty value or that of its own set.
+    public var backupSetID: UUID?
     public var strategy: Strategy
     public var retention = Retention()
     public var profileIDs: [RuleProfile.ID] = []
@@ -100,6 +107,7 @@ public struct ConcurrencyLimits: Codable, Hashable, Sendable {
 extension Preset {
     public enum Problem: Hashable, Sendable {
         case unsafeFolderName(Source.ID)
+        case unsafeSubfolder
         /// The same name, or one that differs only in letter case or Unicode form.
         case sameFolderName(Source.ID, Source.ID)
         /// The inner source would be backed up twice. Both are the same folder if their paths are equal.
@@ -119,10 +127,21 @@ extension Preset {
         let anyName = try! RelativePath("source")
         let folders = sources.map { ScanSource(name: anyName, url: URL(filePath: $0.folder.lastKnownPath)) }
         found += SourceOverlap.find(in: folders).map { .overlap(outer: sources[$0.outer].id, inner: sources[$0.inner].id) }
+        if let subfolder = destinationSubfolder,
+           !subfolder.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ Self.isSafe(folderName: String($0)) }) {
+            found.append(.unsafeSubfolder)
+        }
         if let days = retention.days, days < 1 { found.append(.invalidRetention) }
         let limits = [concurrency.smallCopies, concurrency.largeCopies, concurrency.downloads]
         if limits.contains(where: { $0.map { $0 < 1 } ?? false }) { found.append(.invalidConcurrency) }
         return found
+    }
+
+    /// `Glider Backups` and the name of the preset, as far as it can be a folder name.
+    public var suggestedSubfolder: String {
+        let name = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return "Glider Backups/" + (Self.isSafe(folderName: name) ? name : id.uuidString)
     }
 
     /// Stricter than for files inside a source, because Glider picks this name and it has to work on

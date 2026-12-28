@@ -36,11 +36,14 @@ public actor Catalog {
     // MARK: Sources
 
     /// Returns the stored source if the name is known. Its identity is not updated, so the caller can
-    /// notice that a different folder is there now.
+    /// notice that a different folder is there now. Only a source that was missing so far gets one.
     public func registerSource(folderName: String, volumeID: String?, rootID: String?) throws -> Source {
         try database.run(
-            "INSERT INTO source (folder_name, volume_id, root_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
-            [folderName, volumeID, rootID])
+            """
+            INSERT INTO source (folder_name, volume_id, root_id) VALUES (?, ?, ?)
+            ON CONFLICT (folder_name) DO UPDATE SET volume_id = excluded.volume_id, root_id = excluded.root_id
+            WHERE volume_id IS NULL AND root_id IS NULL
+            """, [folderName, volumeID, rootID])
         return try database.query(
             "SELECT \(Source.columns) FROM source WHERE folder_name = ?", [folderName], map: Source.init)[0]
     }
@@ -153,12 +156,12 @@ public actor Catalog {
         case .moved(let entry, let location):
             try moveEntry(entry, to: location)
 
-        case .sourceTouched(let path, let inode, let statusChanged):
+        case .sourceTouched(let path, let inode, let statusChanged, let mode):
             let (parent, name) = Self.split(path)
             let changed = try database.run("""
-                UPDATE entry SET source_inode = ?, source_ctime_ns = ?
+                UPDATE entry SET source_inode = ?, source_ctime_ns = ?, mode = ?
                 WHERE source_id = ? AND parent = ? AND name = ? AND area = 0 AND end_run IS NULL
-                """, [Int64(bitPattern: inode), statusChanged, source, parent, name])
+                """, [Int64(bitPattern: inode), statusChanged, Int64(mode), source, parent, name])
             guard changed == 1 else { throw CatalogError.nothingInCurrent(path) }
         }
     }

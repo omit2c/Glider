@@ -345,6 +345,55 @@ import Testing
         #expect(try names(in: ".glider/staging/R").isEmpty)
     }
 
+    @Test func clearsTheStagingAreaOfOneRun() throws {
+        let store = try makeStore()
+        _ = try staged("a", step: "1", in: store)
+        _ = try staged("b", step: "2", in: store)
+        try store.clearStaging(of: "R")
+        try store.clearStaging(of: "R")
+        #expect(try names(in: ".glider/staging").isEmpty)
+        // The folder comes back when it is needed again.
+        try publish(staged("c", step: "3", in: store), as: "S/file", in: store)
+        #expect(read("Current/S/file") == "c")
+    }
+
+    @Test func recognizesACopyThatIsAlreadyInPlace() throws {
+        let store = try makeStore()
+        let time = Date(timeIntervalSince1970: 1_700_000_000)
+        try write("text", to: place.source.appending(path: "file"), modified: time)
+        try publish(store.stage(open("file"), run: "R", step: "1"), as: "S/file", in: store)
+        let again = try store.stage(open("file"), run: "R", step: "2")
+        #expect(try store.holds(again, at: .current(path("S/file"))))
+        #expect(try !store.holds(again, at: .current(path("S/FILE"))))
+        #expect(try !store.holds(again, at: .current(path("S/other"))))
+        // Same size and time, other contents.
+        try write("TEXT", to: place.source.appending(path: "file"), modified: time)
+        let other = try store.stage(open("file"), run: "R", step: "3")
+        #expect(try !store.holds(other, at: .current(path("S/file"))))
+
+        symlink("nowhere", place.source.appending(path: "link").path)
+        let source = ScanSource(name: try path("S"), url: place.source)
+        try publish(store.stageLink(path("S/link"), in: source, run: "R", step: "4"), as: "S/link", in: store)
+        let link = try store.stageLink(path("S/link"), in: source, run: "R", step: "5")
+        #expect(try store.holds(link, at: .current(path("S/link"))))
+        #expect(try !store.holds(link, at: .current(path("S/file"))))
+    }
+
+    @Test func checksumAndProgressCoverTheWholeFile() throws {
+        let store = try makeStore()
+        let text = String(repeating: "x", count: 2_500_000)
+        try write(text, to: place.source.appending(path: "file"))
+        var copied = 0, read = 0
+        let copy = try store.stage(open("file"), run: "R", step: "1", progress: { copied += $0 })
+        #expect(try open("file").checksum(progress: { read += $0 }) == copy.sha256)
+        #expect(copied == 2_500_000 && read == 2_500_000)
+        #expect(throws: SourceError.changed(try path("S/file"))) {
+            let file = try open("file")
+            try write("other", to: place.source.appending(path: "file"))
+            _ = try file.checksum()
+        }
+    }
+
     @Test func sourceErrorsAreNotDestinationErrors() throws {
         #expect(throws: SourceError.missing(try path("S/gone"))) { try open("gone") }
         let locked = place.source.appending(path: "locked")

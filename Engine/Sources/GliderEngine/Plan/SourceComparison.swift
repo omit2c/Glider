@@ -287,9 +287,7 @@ private struct Scope {
             case .outside(let reason): return .outside(reason)
             }
         }
-        // Two valid paths joined by a slash are a valid path.
-        let scanned = try! RelativePath(validating: source.bytes + [RelativePath.slash] + path.bytes)
-        let decision = matcher.decision(for: scanned, isFolder: isFolder, parent: above)
+        let decision = matcher.decision(for: source.appending(path), isFolder: isFolder, parent: above)
         return decision == .exclude ? .outside(.skipped(.excluded)) : .inside(decision)
     }
 }

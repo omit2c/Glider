@@ -66,8 +66,8 @@ public struct KnownSource: Sendable {
     /// The folder name at the destination.
     public let name: RelativePath
     let isSameFolder: Bool
-    let open: [Catalog.Entry]
-    let retained: [Catalog.Entry]
+    var open: [Catalog.Entry]
+    var retained: [Catalog.Entry]
 
     /// A source that was never backed up.
     public init(name: RelativePath) {

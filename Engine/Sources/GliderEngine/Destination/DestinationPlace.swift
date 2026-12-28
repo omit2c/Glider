@@ -10,14 +10,10 @@ public enum DestinationPlace: Hashable, Sendable {
         switch self {
         case .staging(let run, let step):
             try RelativePath(".glider/staging").appending(Array(run.utf8)).appending(Array(step.utf8))
-        case .current(let path): try Self.join(RelativePath("Current"), path)
-        case .versions(let run, let path): try Self.join(RelativePath("Versions").appending(Array(run.utf8)), path)
-        case .deleted(let run, let path): try Self.join(RelativePath("Deleted").appending(Array(run.utf8)), path)
+        case .current(let path): try RelativePath("Current").appending(path)
+        case .versions(let run, let path): try RelativePath("Versions").appending(Array(run.utf8)).appending(path)
+        case .deleted(let run, let path): try RelativePath("Deleted").appending(Array(run.utf8)).appending(path)
         }
-    }
-
-    private static func join(_ folder: RelativePath, _ path: RelativePath) throws -> RelativePath {
-        try RelativePath(validating: folder.bytes + [RelativePath.slash] + path.bytes)
     }
 }
 

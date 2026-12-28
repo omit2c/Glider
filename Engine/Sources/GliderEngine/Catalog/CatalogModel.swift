@@ -108,8 +108,9 @@ extension Catalog {
         case deleted(RelativePath, to: Location)
         /// The copy of an ended entry went somewhere else.
         case moved(Entry.ID, to: Location)
-        /// Inode or status change time are new, the contents are not.
-        case sourceTouched(RelativePath, inode: UInt64, statusChangedNanoseconds: Int64)
+        /// Inode, status change time or permissions are new, the contents are not. This makes no new
+        /// version, so earlier states show the new permissions, too.
+        case sourceTouched(RelativePath, inode: UInt64, statusChangedNanoseconds: Int64, mode: UInt16)
     }
 
     /// An item a run could not back up.

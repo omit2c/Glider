@@ -39,6 +39,11 @@ public struct RelativePath: Hashable, Sendable {
         return try RelativePath(validating: bytes + [Self.slash] + name)
     }
 
+    /// Two valid paths joined by a slash are a valid path.
+    public func appending(_ path: RelativePath) -> RelativePath {
+        RelativePath(trusted: bytes + [Self.slash] + path.bytes)
+    }
+
     /// True for the folder itself and everything below it. `ab` is not inside `a`.
     public func isInside(_ folder: RelativePath) -> Bool {
         guard bytes.starts(with: folder.bytes) else { return false }

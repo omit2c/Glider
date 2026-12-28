@@ -1,0 +1,139 @@
+import Foundation
+
+/// What became of one run.
+public struct RunReport: Sendable {
+    /// Empty if the run ended before the catalog knew of it.
+    public internal(set) var run: Catalog.Run.ID?
+    public internal(set) var status = Catalog.Run.Status.running
+    /// Why the run failed.
+    public internal(set) var failure: (any Error)?
+
+    /// What the scan found, before anything was copied.
+    public internal(set) var planned = ChangePlan.Summary()
+    /// New in `Current` and recorded in the catalog.
+    public internal(set) var copied = ChangePlan.Total()
+    /// Items whose contents are the same, while their time, permissions or identity are not. Only the
+    /// catalog was updated.
+    public internal(set) var catalogUpdates = 0
+
+    /// Everything that belongs to the backup but is not backed up as it is now. Sorted by path.
+    public internal(set) var omissions: [Omission] = []
+    /// Left out by the scan, without items excluded by a rule. Does not make a run incomplete.
+    public internal(set) var skipped: [Item: SkipReason] = [:]
+    /// Still backed up, but no longer part of the backup.
+    public internal(set) var outOfScope: [Item] = []
+    /// Not found, but not proven to be gone either.
+    public internal(set) var unconfirmed: [Item] = []
+    /// Why nothing may be deleted, by source name.
+    public internal(set) var deletionBlocks: [RelativePath: ChangePlan.DeletionBlock] = [:]
+    public internal(set) var metadataLosses: [MetadataLoss: Loss] = [:]
+    public internal(set) var suggestions: [FolderSuggestion] = []
+
+    /// Names that the destination may treat as one. The omitted item comes first.
+    public var nameCollisions: [(omitted: Item, kept: Item)] {
+        omissions.compactMap { omission in
+            guard case .sameName(let other) = omission.reason else { return nil }
+            return (omission.item, Item(source: omission.item.source, path: other))
+        }
+    }
+
+    public struct Item: Hashable, Sendable {
+        /// The folder name of the source at the destination.
+        public var source: RelativePath
+        /// Relative to the source. Empty for the source itself.
+        public var path: RelativePath?
+
+        /// Starts with the name of the source, as in `Current`.
+        public var fullPath: RelativePath { path.map(source.appending) ?? source }
+    }
+
+    /// The same loss usually affects every file of a destination, so only some of them are named.
+    public struct Loss: Hashable, Sendable {
+        static let maximumExamples = 20
+        public internal(set) var count = 0
+        public internal(set) var examples: [Item] = []
+
+        mutating func add(_ item: Item) {
+            count += 1
+            if examples.count < Self.maximumExamples { examples.append(item) }
+        }
+    }
+
+    public struct Omission: Hashable, Sendable {
+        public var item: Item
+        public var reason: Reason
+    }
+
+    public enum Reason: Hashable, Sendable {
+        /// The contents exist only in iCloud.
+        case onlineOnly
+        /// It changed during every attempt. For a file package, something in it did.
+        case changedWhileCopying
+        /// Gone since the scan.
+        case vanished
+        case unreadable(errno: Int32)
+
+        /// Another item of the source has a name the destination may treat as the same.
+        case sameName(as: RelativePath)
+        /// The destination has something else at this path that the catalog does not know.
+        case nameTaken(by: String)
+        case nameNotAllowed
+        case linksNotSupported
+        /// Something that may not be deleted has to make room first.
+        case inTheWay
+        case insideOmittedFolder
+        /// Someone changed the destination, for example by putting a link in the path.
+        case destinationChanged
+        case notWritten(errno: Int32)
+
+        case notYetSupported(Step)
+        public enum Step: String, Sendable { case replacement, changeOfKind, deletion }
+    }
+}
+
+extension RunReport.Reason {
+    /// Returns nothing for errors that do not concern this item alone.
+    init?(_ error: any Error) {
+        switch error {
+        case SourceError.missing: self = .vanished
+        case SourceError.changed: self = .changedWhileCopying
+        case SourceError.offloaded: self = .onlineOnly
+        case SourceError.failed(_, let errno): self = .unreadable(errno: errno)
+        case DestinationError.nameTaken(_, let name): self = .nameTaken(by: name)
+        case DestinationError.nameNotAllowed: self = .nameNotAllowed
+        case DestinationError.linksNotSupported: self = .linksNotSupported
+        case DestinationError.linkInPath, DestinationError.changedOutside: self = .destinationChanged
+        case DestinationError.failed(.some, let errno): self = .notWritten(errno: errno)
+        default: return nil
+        }
+    }
+
+    /// Stored in the catalog, so existing texts must not change.
+    public var code: String {
+        switch self {
+        case .onlineOnly: "onlineOnly"
+        case .changedWhileCopying: "changedWhileCopying"
+        case .vanished: "vanished"
+        case .unreadable(let errno): "unreadable:\(errno)"
+        case .sameName(let other): "sameName:\(other)"
+        case .nameTaken(let name): "nameTaken:\(name)"
+        case .nameNotAllowed: "nameNotAllowed"
+        case .linksNotSupported: "linksNotSupported"
+        case .inTheWay: "inTheWay"
+        case .insideOmittedFolder: "insideOmittedFolder"
+        case .destinationChanged: "destinationChanged"
+        case .notWritten(let errno): "notWritten:\(errno)"
+        case .notYetSupported(let step): "notYetSupported:\(step.rawValue)"
+        }
+    }
+}
+
+/// Reasons for a failed run besides `DestinationError`, `CatalogError` and `IOThreadPoolError`.
+public enum RunFailure: Error, Hashable {
+    case invalidPreset([Preset.Problem])
+    /// The preset has a backup set, but this Mac has no catalog for it.
+    case missingCatalog
+    case notEnoughSpace(needed: Int64, free: Int64)
+    /// New files were backed up, but the state is not complete enough for time travel.
+    case incompleteScan
+}

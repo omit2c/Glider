@@ -101,6 +101,22 @@ final class OpenFolder: Sendable {
         return try OpenFolder(descriptor: folder)
     }
 
+    func openFile(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> Int32 {
+        let file = openat(descriptor, path.cString, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { throw error(errno, place) }
+        return file
+    }
+
+    func readLink(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> [UInt8] {
+        let link = openat(descriptor, path.cString, O_RDONLY | O_SYMLINK | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        guard link >= 0 else { throw error(errno, place) }
+        defer { close(link) }
+        var target = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        let count = freadlink(link, &target, target.count)
+        guard count >= 0 else { throw error(errno, place) }
+        return target.prefix(count).map(UInt8.init(bitPattern:))
+    }
+
     /// Fails with `POSIXError.EEXIST` if the name is taken.
     func createFile(_ path: RelativePath, for place: DestinationPlace? = nil) throws -> Int32 {
         let file = openat(descriptor, path.cString, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW_ANY | O_CLOEXEC, 0o644)
@@ -133,8 +149,9 @@ final class OpenFolder: Sendable {
     }
 
     /// Does nothing if the item is gone already.
-    func remove(_ path: RelativePath, for place: DestinationPlace? = nil) throws {
-        guard unlinkat(descriptor, path.cString, AT_SYMLINK_NOFOLLOW_ANY) != 0 else { return }
+    func remove(_ path: RelativePath, isFolder: Bool = false, for place: DestinationPlace? = nil) throws {
+        let options = AT_SYMLINK_NOFOLLOW_ANY | (isFolder ? AT_REMOVEDIR : 0)
+        guard unlinkat(descriptor, path.cString, options) != 0 else { return }
         let error = error(errno, place)
         if case .failed(_, errno: ENOENT) = error { return }
         throw error
