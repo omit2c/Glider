@@ -1,6 +1,6 @@
 # Releasing Glider
 
-Publishing needs the maintainer's go-ahead. The update itself, the archive and the export have been tried on one Mac, see [0006](decisions/0006-updates.md). The notarization and the upload have not been tried yet.
+Publishing needs the maintainer's go-ahead. The update itself, the archive and the export have been tried on one Mac, see [0006](decisions/0006-updates.md). The notarization has not been tried yet, and 0.1 goes without it.
 
 ## Once
 
@@ -13,7 +13,7 @@ Publishing needs the maintainer's go-ahead. The update itself, the archive and t
   ```
 
   Anyone who has this key and the Developer ID certificate can send updates to every Mac with Glider. If the key is lost, a new one works only as long as the certificate stays the same. Never replace both in one release.
-- `notarytool` has a stored login, here called `glider`: `xcrun notarytool store-credentials glider`.
+- For the notarization, `notarytool` has a stored login, here called `glider`: `xcrun notarytool store-credentials glider`. This needs an active membership in the Apple Developer Program with all agreements accepted. Otherwise Apple answers with error 403.
 
 ## For each release
 
@@ -35,7 +35,7 @@ Publishing needs the maintainer's go-ahead. The update itself, the archive and t
    /usr/libexec/PlistBuddy -c "Print :SUFeedURL" build/release/Glider.app/Contents/Info.plist
    ```
 
-4. Notarize the app with `notarytool submit --keychain-profile glider --wait` and attach the result with `stapler staple`.
+4. Notarize the app with `notarytool submit --keychain-profile glider --wait` and attach the result with `stapler staple`. Without this step, the app still works, but macOS blocks its first start. The README, the guide and the release notes then have to say how to allow it.
 5. Pack it into a folder of its own, together with the release notes under the same name: `ditto -c -k --keepParent Glider.app updates/Glider-0.2.zip` and `updates/Glider-0.2.md`.
 6. Write the signed update list:
 

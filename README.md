@@ -22,10 +22,13 @@ The [user guide](docs/guide.md) explains all of it.
 You need macOS 15 or later. Glider was only used on a Mac with Apple silicon and macOS 27.3 so far. The download also contains a version for Intel Macs, which nobody has tried yet.
 
 1. Download the zip file from the [latest release](https://github.com/omit2c/Glider/releases/latest) and open it.
-2. Move Glider to your Applications folder and open it.
-3. Follow [The first backup](docs/guide.md#the-first-backup).
+2. Move Glider to your Applications folder and open it. macOS blocks this the first time. Click **Done**, not **Move to Trash**.
+3. Open **System Settings**, then **Privacy & Security**. Scroll down to the message about Glider, click **Open Anyway** and confirm. You only do this once.
+4. Follow [The first backup](docs/guide.md#the-first-backup).
 
-The download is signed and notarized by Apple. Glider asks before it looks for updates, and installs none without your click.
+macOS blocks Glider because this release is signed with a Developer ID, but not notarized. That means Apple has not checked it for malware. If you do not want to allow it, [build Glider yourself](#build). Only allow a copy that comes from the releases of this repository. Its checksum is on the release page, and `shasum -a 256 Glider-0.1.zip` shows the one of your download.
+
+Glider asks before it looks for updates, and installs none without your click.
 
 ## Before you rely on it
 

@@ -6,7 +6,7 @@ Glider needs macOS 15 or later. It is in English and German and follows the lang
 
 **This is the first release. Keep another backup as well.** The [README](../README.md#before-you-rely-on-it) lists what was tested and what the limits are.
 
-To install it, download the zip file from the [latest release](https://github.com/omit2c/Glider/releases/latest), open it and move Glider to your Applications folder.
+To install it, download the zip file from the [latest release](https://github.com/omit2c/Glider/releases/latest), open it and move Glider to your Applications folder. macOS blocks the first start, because this release is not notarized by Apple. [Install](../README.md#install) in the README shows how to allow it.
 
 ![A preset in Glider](images/overview.png)
 
