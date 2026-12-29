@@ -191,6 +191,20 @@ public actor Catalog {
         case .moved(let entry, let location):
             try moveEntry(entry, to: location)
 
+        case .repaired(let version):
+            let (parent, name) = Self.split(version.path)
+            let changed = try database.run("""
+                UPDATE entry SET dest_size = ?, dest_mtime_ns = ?
+                WHERE source_id = ? AND parent = ? AND name = ? AND area = 0 AND end_run IS NULL AND sha256 IS ? AND link_target IS ?
+                """, [
+                    version.destination?.size, version.destination?.modifiedNanoseconds, source, parent, name, version.sha256, version.linkTarget,
+                ])
+            guard changed == 1 else { throw CatalogError.nothingInCurrent(version.path) }
+            try apply(.sourceTouched(
+                version.path, inode: version.sourceInode, statusChangedNanoseconds: version.sourceStatusChangedNanoseconds,
+                mode: version.mode, createdNanoseconds: version.createdNanoseconds, finderFlags: version.finderFlags), source: source, run: run)
+            try settleOmission(of: version.path, source: source, run: run)
+
         case .sourceTouched(let path, let inode, let statusChanged, let mode, let created, let flags):
             let (parent, name) = Self.split(path)
             let changed = try database.run("""
@@ -221,9 +235,12 @@ public actor Catalog {
                 version.destination?.modifiedNanoseconds, run, version.attributesSHA256, endRun, location.area,
                 location.run, version.createdNanoseconds, version.finderFlags.map { Int64($0.rawValue) },
             ])
-        // A retry that succeeded settles the earlier omission.
-        try database.run(
-            "DELETE FROM omission WHERE run_id = ? AND source_id = ? AND path = ?", [run, source, version.path.bytes])
+        try settleOmission(of: version.path, source: source, run: run)
+    }
+
+    /// A retry that succeeded settles the earlier omission.
+    private func settleOmission(of path: RelativePath, source: Source.ID, run: Run.ID) throws {
+        try database.run("DELETE FROM omission WHERE run_id = ? AND source_id = ? AND path = ?", [run, source, path.bytes])
     }
 
     /// Removed contents are gone for good, so such entries cannot move again.

@@ -53,6 +53,7 @@ struct StepPublisher: Sendable {
                 // Only the time or the permissions of a folder have changed.
                 if version.kind == .folder { break }
                 meter.log(.placed(previous: previous), step.source.appending(version.path))
+            case .repaired(let version): meter.log(.repaired, step.source.appending(version.path))
             case .deleted(let path, let location): meter.log(.deleted(location), step.source.appending(path))
             case .moved, .sourceTouched: break
             }

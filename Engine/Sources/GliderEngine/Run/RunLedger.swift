@@ -33,6 +33,8 @@ actor RunLedger {
     private var sourceIDs: [RelativePath: Catalog.Source.ID] = [:]
     private var omissions: [RunReport.Item: RunReport.Reason] = [:]
     private var isScanComplete = false
+    /// What this run did about copies that were damaged or missing, by the entry they belong to.
+    private(set) var repairs: [Catalog.Entry.ID: CheckRecord.Repair] = [:]
     private var report = RunReport()
 
     /// Fails if an earlier run was never finished, or another one is under way. `accepted` are the full
@@ -122,6 +124,9 @@ actor RunLedger {
         let count = self.omissions.count
         meter.change { $0.errors = count }
     }
+
+    /// Someone has changed the damaged copy, so it is not up to Glider to replace it.
+    func refuseRepair(of entry: Catalog.Entry.ID) { repairs[entry] = .refused }
 
     func hasOmitted(_ item: RunReport.Item) -> Bool { omissions[item] != nil }
 
@@ -220,6 +225,10 @@ actor RunLedger {
                 if case .catalogOnly = step.content { break }
                 report.copied.add(version.kind, size: version.size)
                 if version.kind != .folder { report.replaced.add(version.kind, size: version.size) }
+            case .repaired(let version):
+                report.copied.add(version.kind, size: version.size)
+                if outcome.missing.isEmpty { report.repairedCopies.append(item(version.path)) }
+                if case .copy(let copy) = step.content, let previous = copy.previous { repairs[previous.entry] = .done }
             case .deleted(let path, _):
                 if let gone = step.clears.first(where: { $0.path == path }) {
                     report.deleted.add(gone.kind, size: gone.copy?.size ?? 0)

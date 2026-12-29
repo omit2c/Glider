@@ -5,7 +5,7 @@ import Observation
 /// What a backup would do now. Changes neither the source nor the destination.
 @MainActor @Observable public final class PreviewModel: Identifiable {
     public enum Category: Hashable, Sendable, CaseIterable {
-        case new, changed, toVerify, removed, onlineOnly, excluded, outOfScope, unconfirmed, blocked, unreadable
+        case new, changed, toVerify, toRepair, removed, onlineOnly, excluded, outOfScope, unconfirmed, blocked, unreadable
     }
 
     public struct Row: Hashable, Sendable, Identifiable {
@@ -103,6 +103,7 @@ import Observation
                 case .new: .new
                 case .changed, .kindChanged: .changed
                 case .verifyAtSource: .toVerify
+                case .repair: .toRepair
                 }
                 let path = source.name.appending(item.path), isFolder = item.facts.kind == .folder
                 // A folder with another time is nothing to look at.

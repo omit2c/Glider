@@ -136,6 +136,7 @@ public final class RunCoordinator: Sendable {
                 let approval = approvals[source.scan.name] ?? Approval()
                 known[index].mayBeEmpty = approval.allowsEmptySource
                 if approval.allowsNewFolder, source.identity != nil { known[index].isSameFolder = true }
+                known[index].damaged = damagedCopies(isPreview: true)
             }
         }
         return try await plan(places, known)
@@ -235,6 +236,8 @@ public final class RunCoordinator: Sendable {
         report.losesPermissions = store?.losesPermissions ?? false
         cloud.describe(in: &report)
         await rememberDownloads()
+        // Nothing depends on this. Without it, the next run would make the same copies once more.
+        if let file = checkRecord { try? await CheckRecord.note(ledger.repairs, in: file) }
         if store != nil, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
             do { try await exportPatiently(ledger, &store) } catch { report.catalogExportFailure = error }
         }
@@ -458,6 +461,9 @@ public final class RunCoordinator: Sendable {
         for source in places.sources {
             try await known.append(ledger.register(source, approval: approvals[source.scan.name] ?? Approval()))
         }
+        // Not those that this run has made again before the connection broke.
+        let damaged = damagedCopies(), repaired = await ledger.repairs
+        for index in known.indices { known[index].damaged = damaged.filter { repaired[$0.key] == nil } }
         let plan = try await plan(places, known)
         let sources = zip(zip(places.sources, known), plan.sources).map {
             CopyPhase.Source(scan: $0.0.scan, known: $0.1, protection: protection(for: $1))
@@ -489,6 +495,15 @@ public final class RunCoordinator: Sendable {
             tuner.connectionFailed()
             throw error
         }
+    }
+
+    // MARK: Damaged copies
+
+    private var checkRecord: URL? { currentPreset.backupSetID.map { CheckRecord.file(for: $0, in: catalogFolder) } }
+
+    /// What the last check has found, as far as a run may do something about it.
+    private func damagedCopies(isPreview: Bool = false) -> [Catalog.Entry.ID: RestoreProblem] {
+        checkRecord.flatMap(CheckRecord.read)?.toRepair(isPreview: isPreview) ?? [:]
     }
 
     // MARK: Downloads of earlier runs
@@ -541,6 +556,7 @@ public final class RunCoordinator: Sendable {
         plan.sources.reduce(0) { total, source in
             source.items.reduce(total) { total, item in
                 // What does not fit into the budget is not backed up.
+                if case .repair(let isMissing) = item.change { return isMissing ? total + item.contentSize : total }
                 guard item.change != .verifyAtSource, !item.needsDownload || item.contentSize <= downloadBudget else { return total }
                 if item.isPlainlyNew { return total + item.contentSize }
                 if held[source.name] != nil { return total }

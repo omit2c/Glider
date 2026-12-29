@@ -134,6 +134,9 @@ extension Catalog {
         /// Gone at the source. Incremental presets pass `.current`, because their copy stays. A folder that
         /// still has open entries in it is left as it is, or nothing would lead to them any more.
         case deleted(RelativePath, to: Location)
+        /// A new copy with the same contents took the place of a damaged or missing one. It stays the same
+        /// version, so earlier states are whole again, too.
+        case repaired(Version)
         /// The copy of an ended entry went somewhere else.
         case moved(Entry.ID, to: Location)
         /// Inode, status change time, permissions, creation date or Finder flags are new, the contents are not.

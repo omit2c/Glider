@@ -15,6 +15,7 @@ struct SourceComparison: Sendable {
     private let skipsOnline: Bool
     private let isSameFolder: Bool
     private let mayBeEmpty: Bool
+    private let damaged: [Catalog.Entry.ID: RestoreProblem]
     /// Everything in `Current`, at most one entry per path.
     private let entries: [Catalog.Entry]
     private let positions: [RelativePath: Int]
@@ -31,6 +32,7 @@ struct SourceComparison: Sendable {
         self.skipsOnline = skipsOnline
         isSameFolder = source.isSameFolder
         mayBeEmpty = source.mayBeEmpty
+        damaged = source.damaged
         entries = source.retained.isEmpty ? source.open : source.open + source.retained
         positions = Dictionary(entries.enumerated().map { ($1.path, $0) }) { first, _ in first }
         wasFound = Array(repeating: false, count: entries.count)
@@ -50,6 +52,11 @@ struct SourceComparison: Sendable {
 
         var change: Item.Change? = .new
         if let previous, previous.endRun == nil { change = Self.change(from: previous.version, to: facts) }
+        // What may not be downloaded cannot be copied again. The check goes on reporting it.
+        if let previous, change == nil && !(skipsOnline && facts.isOffloaded) || change == .verifyAtSource,
+           facts.kind != .folder, let problem = damaged[previous.id] {
+            change = .repair(isMissing: problem == .missing)
+        }
         guard let change else {
             plan.summary.unchanged.add(facts.kind, size: facts.size)
             return
@@ -249,13 +256,14 @@ struct SourceComparison: Sendable {
             case .new: plan.summary.new.add(kind, size: size)
             case .changed, .kindChanged: plan.summary.changed.add(kind, size: size)
             case .verifyAtSource: plan.summary.toVerify.add(kind, size: size)
+            case .repair: plan.summary.toRepair.add(kind, size: size)
             }
             if item.needsDownload { plan.summary.onlineOnly.add(kind, size: size) }
             for entry in item.clearFirst where entry.path != item.path {
                 countRemoval(entry)
                 plan.extent.clearances.add(entry)
             }
-            if let previous = item.previous, item.change != .verifyAtSource {
+            if let previous = item.previous, !item.isPresumedUnchanged {
                 if previous.version.kind != kind {
                     plan.extent.kindChanges.add(previous)
                 } else if kind != .folder {

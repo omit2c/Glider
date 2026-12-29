@@ -54,6 +54,9 @@ public struct ChangePlan: Sendable {
             /// Size and time match, but the item was touched. Its contents, or the target of a link,
             /// have to be compared at the source. Only a difference makes it a change.
             case verifyAtSource
+            /// Looks unchanged, but its copy was damaged or missing when it was last read. It is copied again,
+            /// and only a difference to what was backed up makes it a change.
+            case repair(isMissing: Bool)
         }
 
         public let path: RelativePath
@@ -65,6 +68,15 @@ public struct ChangePlan: Sendable {
         /// Includes `previous` if a folder takes the place of something else or the other way round.
         /// Also contains old spellings of the same name, which the destination may treat as equal.
         public internal(set) var clearFirst: [Catalog.Entry] = []
+
+        /// The scan alone does not count it as a change.
+        var isPresumedUnchanged: Bool {
+            switch change {
+            case .verifyAtSource, .repair: true
+            case .new, .changed, .kindChanged: false
+            }
+        }
+        var isRepair: Bool { if case .repair = change { true } else { false } }
 
         public var needsDownload: Bool { facts.kind == .file && facts.isOffloaded }
     }
@@ -148,6 +160,8 @@ public struct ChangePlan: Sendable {
         /// Includes changes of kind.
         public var changed = Total()
         public var toVerify = Total()
+        /// Unchanged files whose copies are damaged or missing.
+        public var toRepair = Total()
         public var unchanged = Total()
         /// New and changed files whose contents have to come from iCloud. Also counted in `new` and
         /// `changed`, unless the preset skips them.
@@ -166,6 +180,7 @@ public struct ChangePlan: Sendable {
             left.new += right.new
             left.changed += right.changed
             left.toVerify += right.toVerify
+            left.toRepair += right.toRepair
             left.unchanged += right.unchanged
             left.onlineOnly += right.onlineOnly
             left.removed += right.removed

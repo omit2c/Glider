@@ -19,6 +19,13 @@ public struct StagedCopy: Hashable, Sendable {
             path: path, facts: facts, sha256: sha256, linkTarget: linkTarget, attributesSHA256: attributesSHA256,
             destination: destination)
     }
+
+    /// True if this is what the catalog has already, whatever has happened to the earlier copy of it.
+    func hasSameContents(as old: Catalog.Version) -> Bool {
+        guard facts.kind == old.kind, facts.hasSizeAndTime(of: old) else { return false }
+        if facts.kind == .link { return linkTarget == old.linkTarget }
+        return sha256 == old.sha256 && attributesSHA256 == old.attributesSHA256
+    }
 }
 
 extension DestinationStore {

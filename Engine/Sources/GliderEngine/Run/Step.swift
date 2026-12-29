@@ -27,6 +27,11 @@ struct Step: Codable, Sendable {
         let version: Catalog.Version
         /// The copy that is there now.
         let previous: Departure?
+        /// Set if it is damaged or missing, and the new one has the contents it should have. Empty in the
+        /// journals of older versions.
+        var repairs: Bool?
+
+        var isRepair: Bool { repairs == true }
     }
 
     /// A copy that leaves `Current`, or a folder without contents.
@@ -90,8 +95,10 @@ extension Step {
         path = item.path
         clears = item.clearFirst.map { Departure($0, to: strategy.target(ofCleared: $0, for: item.path)) }
         let isCleared = item.clearFirst.contains { $0.path == item.path }
-        let previous = isCleared ? nil : item.previous.map { Departure($0, to: strategy.targetOfReplaced) }
-        content = .copy(Copy(staged: copy.place, version: copy.version(at: item.path), previous: previous))
+        let isRepair = item.isRepair && item.previous.map { copy.hasSameContents(as: $0.version) } == true
+        // Nobody needs a damaged copy as an earlier version.
+        let previous = isCleared ? nil : item.previous.map { Departure($0, to: isRepair ? .removed : strategy.targetOfReplaced) }
+        content = .copy(Copy(staged: copy.place, version: copy.version(at: item.path), previous: previous, repairs: isRepair ? true : nil))
     }
 
     /// Creates a folder.
@@ -243,10 +250,12 @@ struct StepRunner: Sendable {
         }
         if isMissing { outcome.missing.append(step.path) }
         guard let problem else {
-            outcome.changes.append(.replaced(copy.version, previous: isArchived ? location(.versions) : .removed))
+            outcome.changes.append(copy.isRepair ? .repaired(copy.version) : .replaced(copy.version, previous: isArchived ? location(.versions) : .removed))
             return true
         }
         outcome.problems.append((step.path, problem))
+        // Nothing is worse than before, and the next run tries again.
+        if copy.isRepair { return false }
         // The old copy goes back, unless something else has taken its place just now.
         if isArchived, try reason({ try unarchive(previous, path) }) != nil, let change = previous.change(location(.versions)) {
             outcome.changes.append(change)
@@ -297,7 +306,9 @@ struct StepRunner: Sendable {
         if hasBegun || wasPublished { _ = try clear(step, &outcome, isPublished: wasPublished, checkpoint) }
         let current = try store.look(at: target)
         if try isPublished(current) {
-            if let previous = copy.previous {
+            if copy.isRepair {
+                outcome.changes.append(.repaired(copy.version))
+            } else if let previous = copy.previous {
                 if previous.target == .versions, !isArchived { outcome.missing.append(step.path) }
                 outcome.changes.append(.replaced(copy.version, previous: isArchived ? location(.versions) : .removed))
             } else {
@@ -309,7 +320,8 @@ struct StepRunner: Sendable {
             try unarchive(previous, path)
             return outcome
         }
-        if looksOld(current) { return outcome }
+        // Whatever became of a copy that was no good already, nothing is lost.
+        if looksOld(current) || copy.isRepair { return outcome }
         guard acceptingUnclear else { return nil }
         // Whatever is there now stays. The catalog forgets the copy that it had at this path.
         if let previous = copy.previous, let change = previous.change(isArchived ? location(.versions) : .removed) {
@@ -327,11 +339,16 @@ struct StepRunner: Sendable {
         _ step: Step, known: Catalog.Version?, acceptingUnclear: Bool, checkpoint: () throws -> Void
     ) throws -> StepOutcome? {
         guard case .copy(let copy) = step.content, let known, known.isSameCopy(as: copy.version) else { return StepOutcome() }
-        if try matches(.current(full(step.path, step)), copy.version.destination) { return StepOutcome() }
+        let target = DestinationPlace.current(full(step.path, step))
+        // The damaged copy can have the same size and time.
+        if try copy.isRepair ? store.holds(copy.version, at: target, checkpoint: checkpoint) : matches(target, copy.version.destination) {
+            return StepOutcome()
+        }
         if try matches(copy.staged, copy.version.destination) {
             let repeated = try carryOut(step, checkpoint: checkpoint)
             if repeated.problems.isEmpty { return StepOutcome() }
         }
+        if copy.isRepair { return StepOutcome() }
         return acceptingUnclear ? StepOutcome(changes: [.deleted(step.path, to: .removed)]) : nil
     }
 

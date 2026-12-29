@@ -23,6 +23,8 @@ public struct Activity: Hashable, Sendable {
         case folderCreated
         /// The previous copy, if there was one, is where the location says.
         case placed(previous: Catalog.Location?)
+        /// A new copy took the place of a damaged or missing one.
+        case repaired
         case deleted(Catalog.Location)
         /// The catalog knows everything up to here.
         case recorded(Int)

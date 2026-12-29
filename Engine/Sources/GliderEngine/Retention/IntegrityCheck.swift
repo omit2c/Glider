@@ -143,9 +143,7 @@ public final class IntegrityCheck: Sendable {
         }
         // What was not read or is not certain comes again.
         let open = skipped.union(report.uncertain.map(\.version.id))
-        let checked = Set(entries.map(\.id)).subtracting(open), seen = Set(record.findings.filter(\.isSeen).map(\.entry))
-        record.findings.removeAll { checked.contains($0.entry) }
-        record.findings += report.problems.map { .init(entry: $0.version.id, reason: $0.reason, isSeen: seen.contains($0.version.id)) }
+        record.replaceFindings(of: Set(entries.map(\.id)).subtracting(open), with: report.problems, isThorough: part == nil)
         let done = selection.next.map(\.id).prefix { !open.contains($0) }
         if let last = done.last { record.advance(to: last, at: now) }
         if done.count == selection.next.count, try await catalog.checkEffort(after: record.position) == 0 { record.completeRound(at: now) }

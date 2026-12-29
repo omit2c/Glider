@@ -35,6 +35,8 @@ public struct RunReport: Sendable {
     /// Copies that someone else has removed from the destination. Glider noticed because it was about to
     /// replace or move them.
     public internal(set) var missingCopies: [Item] = []
+    /// Damaged copies that took a new one with the same contents. Those that were missing are in `missingCopies`.
+    public internal(set) var repairedCopies: [Item] = []
     /// An interrupted run whose open steps were finished or undone before this one started.
     public internal(set) var recovered: Catalog.Run.ID?
     public internal(set) var metadataLosses: [MetadataLoss: Loss] = [:]

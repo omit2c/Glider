@@ -426,6 +426,7 @@ private struct ReportSection: View {
                 Notice("Other Macs cannot see this backup yet. The next one tries again. \(Texts.error(failure))", .info)
             }
             PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value)) }, of: preset)
+            PathGroup("Damaged copies that were made again", report.repairedCopies.map(\.fullPath), of: preset)
             PathGroup("Missing copies that were made again", report.missingCopies.map(\.fullPath), of: preset)
             PathGroup("Still in the backup, but not part of it any more", report.outOfScope.map(\.fullPath), of: preset)
             PathGroup("Not found, but not deleted for certain", report.unconfirmed.map(\.fullPath), of: preset)

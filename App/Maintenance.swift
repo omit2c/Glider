@@ -63,7 +63,7 @@ struct DamageSection: View {
                 Button("Stop Warning") { app.markDamageSeen(model) }.disabled(model.isBusy)
             } label: {
                 Text("Your files on this Mac are not affected")
-                Text("Glider makes a new copy of a file once it changes. If there are many damaged copies, check the drive or server.")
+                Text("The next backup copies a file again if it still has the same contents. Earlier versions cannot be repaired. If there are many damaged copies, check the drive or server.")
             }
         }
     }
@@ -73,7 +73,15 @@ private struct DamagedCopies: View {
     let health: BackupHealth
 
     var body: some View {
-        PathGroup("Damaged or missing", health.problems.map { ($0.path, Texts.restoreProblem($0.reason)) })
+        PathGroup("Damaged or missing", health.problems.map { ($0.path, reason($0)) })
+    }
+
+    private func reason(_ problem: IntegrityReport.Problem) -> String {
+        switch health.obstacles[problem.version.id] {
+        case .damagedAgain: String(localized: "Damaged again after Glider had made a new copy")
+        case .changedOutside: String(localized: "Changed at the destination by someone else. Glider makes a new copy once you move this one away")
+        case nil: Texts.restoreProblem(problem.reason)
+        }
     }
 }
 

@@ -230,6 +230,7 @@ enum Texts {
             let isKept = if case .versions? = previous { true } else { false }
             let text = isKept ? String(localized: "\(path) is in place, the previous version is in Versions") : String(localized: "\(path) is in place")
             return (String(localized: "SAVE"), text, .systemYellow)
+        case .repaired: return (String(localized: "SAVE"), String(localized: "\(path) has a new copy in place of the damaged or missing one"), .systemYellow)
         case .deleted(let location):
             let text = switch location {
             case .deleted: String(localized: "Moved \(path) to Deleted")

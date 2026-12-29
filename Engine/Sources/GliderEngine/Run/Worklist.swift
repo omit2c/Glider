@@ -65,7 +65,7 @@ struct Worklist {
             } else if isFolder, item.change == .changed {
                 folderUpdates.append(item)
                 continue
-            } else if isHeld, !item.isPlainlyNew, item.change != .verifyAtSource {
+            } else if isHeld, !item.isPlainlyNew, !item.isPresumedUnchanged {
                 omit(item.path, .awaitingConfirmation)
                 for entry in item.clearFirst where entry.path != item.path && entry.endRun == nil {
                     omit(entry.path, .awaitingConfirmation)
@@ -117,7 +117,7 @@ struct Worklist {
 
     /// True if copies would be replaced or removed.
     var changesExistingCopies: Bool {
-        !deletions.isEmpty || !clearingFolders.isEmpty || (files + downloads).contains { !$0.isPlainlyNew && $0.change != .verifyAtSource }
+        !deletions.isEmpty || !clearingFolders.isEmpty || (files + downloads).contains { !$0.isPlainlyNew && !$0.isPresumedUnchanged }
     }
 
     private mutating func omit(_ path: RelativePath?, _ reason: RunReport.Reason) {
@@ -131,7 +131,7 @@ extension ChangePlan.Item {
     /// How many copies are replaced or have to make room, counted like `ChangePlan.Extent`.
     fileprivate var affected: Int {
         let cleared = clearFirst.count { $0.path != path }
-        guard let previous, change != .verifyAtSource else { return cleared }
+        guard let previous, !isPresumedUnchanged else { return cleared }
         return previous.version.kind == .folder && facts.kind == .folder ? cleared : cleared + 1
     }
     var contentSize: Int64 { facts.kind == .file ? facts.size : 0 }

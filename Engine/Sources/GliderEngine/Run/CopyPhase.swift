@@ -96,7 +96,7 @@ struct CopyPhase: Sendable {
             folders += list.newFolders.map { Work(source: source, item: $0) }
             for item in list.files {
                 let work = Work(source: source, item: item)
-                if item.change != .verifyAtSource, cloud.session.download(work.path) != nil {
+                if !item.isPresumedUnchanged, cloud.session.download(work.path) != nil {
                     // Fetched before the destination was lost, so it can still be released.
                     online.append(CloudJob(work: .file(work)))
                 } else if work.isLarge {
@@ -237,9 +237,9 @@ struct CopyPhase: Sendable {
                 await ledger.add([[touched(work, facts)]])
             } else if work.item.change == .verifyAtSource, !work.source.protection.allows(more: 1) {
                 await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
-            } else {
+            } else if try await mayReplaceCopy(of: work) {
                 let copy = try await retrying(work.path) { try await stage(work, portion) }
-                await add(copy, work)
+                if try await isAllowed(copy, work) { await add(copy, work) }
             }
         } catch SourceError.offloaded {
             if try await !isLeftForCloud(work) { portion.finish() }
@@ -255,6 +255,30 @@ struct CopyPhase: Sendable {
     private func add(_ copy: StagedCopy, _ work: Work) async {
         await ledger.add([[Step(copy, for: work.item, of: work.source.scan.name, strategy)]])
         await ledger.note(copy.losses, of: work.reportItem)
+    }
+
+    /// False if someone has changed a damaged copy. It may have what nothing else has, so it stays, and the
+    /// check goes on reporting it.
+    func mayReplaceCopy(of work: Work) async throws -> Bool {
+        guard work.item.isRepair, let previous = work.item.previous, let copy = previous.version.destination else { return true }
+        let isKnown = try await smallFiles.run(stallLimit: stallLimit) { _ in
+            do { return try store.look(at: .current(work.path)).map { $0.matches(copy) } ?? true } catch let error as DestinationError {
+                guard RunReport.Reason(error) == .destinationChanged else { throw error }
+                return false
+            }
+        }
+        if !isKnown { await ledger.refuseRepair(of: previous.id) }
+        return isKnown
+    }
+
+    /// The plan took a file with a damaged copy for unchanged. If it has other contents after all, it counts
+    /// like every other change.
+    func isAllowed(_ copy: StagedCopy, _ work: Work) async throws -> Bool {
+        guard work.item.isRepair, let previous = work.item.previous, !copy.hasSameContents(as: previous.version),
+              !work.source.protection.allows(more: 1) else { return true }
+        try await discard([copy])
+        await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
+        return false
     }
 
     private func touched(_ work: Work, _ facts: FileFacts) -> Step {
@@ -384,6 +408,8 @@ struct CopyPhase: Sendable {
         case touched(Work, FileFacts)
         case omitted(Work, RunReport.Reason)
         case awaitingConfirmation
+        /// Someone has changed its damaged copy.
+        case left
         case changedMeanwhile
 
         var missingDownload: RunReport.Reason? {
@@ -492,7 +518,7 @@ struct CopyPhase: Sendable {
                 switch $0 {
                 case .staged(let work, let copy): isAsBefore(copy.facts, work.path)
                 case .touched(let work, let facts): isAsBefore(facts, work.path)
-                case .omitted, .awaitingConfirmation: true
+                case .omitted, .awaitingConfirmation, .left: true
                 case .changedMeanwhile: false
                 }
             }
@@ -548,7 +574,9 @@ struct CopyPhase: Sendable {
                 if let facts = try await verify(work, portion) { return .touched(work, facts) }
                 guard work.source.protection.allows(more: 1) else { return .awaitingConfirmation }
             }
-            return .staged(work, try await stage(work, portion))
+            guard try await mayReplaceCopy(of: work) else { return .left }
+            let copy = try await stage(work, portion)
+            return try await isAllowed(copy, work) ? .staged(work, copy) : .awaitingConfirmation
         } catch SourceError.changed, SourceError.missing {
             return .changedMeanwhile
         } catch {
@@ -576,6 +604,7 @@ struct CopyPhase: Sendable {
             case .omitted(let work, let reason):
                 isComplete = false
                 await ledger.omit([.init(item: work.reportItem, reason: reason)])
+            case .left: isComplete = false
             case .awaitingConfirmation, .changedMeanwhile: break
             }
         }

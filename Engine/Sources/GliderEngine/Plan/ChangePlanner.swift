@@ -74,6 +74,8 @@ public struct KnownSource: Sendable {
     var mayBeEmpty = false
     var open: [Catalog.Entry]
     var retained: [Catalog.Entry]
+    /// What was wrong with a copy when it was last read, if a run should make it again.
+    var damaged: [Catalog.Entry.ID: RestoreProblem] = [:]
 
     /// A source that was never backed up.
     public init(name: RelativePath) {

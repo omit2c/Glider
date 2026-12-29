@@ -118,7 +118,7 @@ enum RunCommand {
     private static func show(_ plan: ChangePlan) {
         let summary = plan.summary
         let rows = [
-            ("new", summary.new), ("changed", summary.changed), ("to compare", summary.toVerify),
+            ("new", summary.new), ("changed", summary.changed), ("to compare", summary.toVerify), ("to repair", summary.toRepair),
             ("unchanged", summary.unchanged), ("only in iCloud", summary.onlineOnly), ("removed", summary.removed),
             ("out of scope", summary.outOfScope), ("unconfirmed", summary.unconfirmed), ("blocked", summary.blocked),
         ]
@@ -153,6 +153,7 @@ enum RunCommand {
         for omission in report.omissions { print("omitted: \(omission.item.fullPath) (\(omission.reason.code)\(omission.isAccepted ? ", accepted" : ""))") }
         for (source, extent) in report.held { show(extent, heldIn: source) }
         for item in report.missingCopies { print("copy was missing at the destination: \(item.fullPath)") }
+        for item in report.repairedCopies { print("copy was damaged and made again: \(item.fullPath)") }
         if let run = report.recovered { print("recovered run \(run)") }
         for (item, reason) in report.skipped.sorted(by: { $0.key.fullPath < $1.key.fullPath }) {
             print("skipped: \(item.fullPath) (\(reason))")

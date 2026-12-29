@@ -128,3 +128,143 @@ import Testing
         #expect(try Data(contentsOf: backup.location().checkRecord) == before)
     }
 }
+
+/// A backup makes damaged and missing copies again, as long as the original still has the same contents.
+@Suite(.timeLimit(.minutes(5))) struct RepairTests {
+    /// The size and the time stay, as if the drive had lost some bits.
+    private func damage(_ name: String, in backup: BackupFixture) throws {
+        let copy = backup.set.appending(path: "Current/S/\(name)")
+        let time = try FileManager.default.attributesOfItem(atPath: copy.path)[.modificationDate]!
+        try Data(String(repeating: "x", count: Data(contentsOf: copy).count).utf8).write(to: copy)
+        try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: copy.path)
+    }
+
+    @discardableResult
+    private func check(_ backup: BackupFixture, part: IntegrityCheck.Part? = nil) async throws -> [IntegrityReport.Problem] {
+        let report = await IntegrityCheck(try backup.location(), part: part).run()
+        #expect(report.failure == nil)
+        return report.problems
+    }
+
+    private func health(_ backup: BackupFixture) async throws -> BackupHealth {
+        try await BackupHealth(of: #require(backup.saved.backupSetID), catalogFolder: backup.catalogs, backup.catalog())
+    }
+
+    private func backup(_ strategy: Strategy, _ files: [String]) async throws -> BackupFixture {
+        let backup = try BackupFixture(strategy)
+        for name in files { try backup.write("contents of \(name)", to: name) }
+        #expect(await backup.run().status == .complete)
+        return backup
+    }
+
+    @Test(arguments: Strategy.allCases) func damagedAndMissingCopiesAreMadeAgain(_ strategy: Strategy) async throws {
+        let backup = try await backup(strategy, ["a", "folder/b", "c", "Doc.rtfd/part", "Doc.rtfd/other"])
+        let whole = try backup.current()
+        for name in ["a", "Doc.rtfd/part"] { try damage(name, in: backup) }
+        try FileManager.default.removeItem(at: backup.set.appending(path: "Current/S/folder"))
+        // Touched, so its contents have to be compared as well.
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.source.appending(path: "a").path)
+        #expect(try await check(backup).count == 3)
+        let entries = try await backup.catalog().copies().map(\.id).sorted()
+
+        let plan = try await backup.coordinator().preview()
+        #expect(plan.summary.toRepair.files == 3 && plan.summary.changed.count == 0 && plan.summary.toVerify.files == 0)
+        let report = await backup.run()
+        #expect(report.status == .complete && report.copied.files == 3 && report.replaced.files == 0)
+        #expect(Set(report.repairedCopies.map(\.fullPath)) == [path("S/a"), path("S/Doc.rtfd/part")])
+        #expect(report.missingCopies.map(\.fullPath) == [path("S/folder/b")])
+        #expect(try backup.current() == whole)
+        // Still the same versions, and nothing damaged was kept.
+        #expect(try await backup.catalog().copies().map(\.id).sorted() == entries)
+        #expect(try await backup.state(of: 1) == backup.state(of: 2))
+        #expect(try backup.archived("Versions").isEmpty && backup.archived("Deleted").isEmpty)
+
+        #expect(try await health(backup).problems.isEmpty)
+        #expect(await backup.run().copied.files == 0)
+        #expect(try await check(backup).isEmpty)
+    }
+
+    /// The scan cannot tell this from an unchanged file, but the backup must not mix up the two versions.
+    @Test func otherContentsMakeANewVersion() async throws {
+        let backup = try await backup(.versioned, ["a"]), file = backup.source.appending(path: "a")
+        let time = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        try FileManager.default.removeItem(at: backup.set.appending(path: "Current/S/a"))
+        #expect(try await check(backup).count == 1)
+        try backup.write("CONTENTS OF A", to: "a", modified: time)
+        let report = await backup.run()
+        #expect(report.status == .complete && report.replaced.files == 1 && report.repairedCopies.isEmpty)
+        #expect(try backup.current() == ["a": "file CONTENTS OF A"])
+        #expect(try await backup.catalog().newestVersion(of: path("a"), source: 1)?.firstRun == 2)
+    }
+
+    @Test func aCopyThatSomeoneHasChangedStays() async throws {
+        let backup = try await backup(.mirror, ["a", "b"]), copy = backup.set.appending(path: "Current/S/a")
+        try Data("edited".utf8).write(to: copy)
+        #expect(try await check(backup).count == 1)
+        #expect(await backup.run().status == .complete)
+        #expect(try backup.current()["a"] == "file edited")
+        var health = try await health(backup)
+        #expect(health.problems.count == 1 && Array(health.obstacles.values) == [.changedOutside])
+        #expect(try await backup.coordinator().preview().summary.toRepair.count == 0)
+        // Once it is gone, there is nothing to lose.
+        try FileManager.default.removeItem(at: copy)
+        #expect(await backup.run().missingCopies.count == 1)
+        health = try await self.health(backup)
+        #expect(try health.problems.isEmpty && backup.current()["a"] == "file contents of a")
+    }
+
+    /// A broken drive must not have the same file copied to it again with each backup.
+    @Test func aCopyThatIsDamagedAgainIsLeftToTheUser() async throws {
+        let backup = try await backup(.versioned, ["a"]), id = try #require(backup.saved.backupSetID)
+        try damage("a", in: backup)
+        #expect(try await check(backup).count == 1)
+        try BackupHealth.markSeen(of: id, catalogFolder: backup.catalogs)
+        #expect(await backup.run().repairedCopies.count == 1)
+        try damage("a", in: backup)
+        #expect(try await check(backup, part: .init()).count == 1)
+        let health = try await health(backup)
+        #expect(Array(health.obstacles.values) == [.damagedAgain] && health.hasNews)
+        #expect(await backup.run().repairedCopies.isEmpty)
+        // Whoever starts a check wants to know, and gets another attempt.
+        #expect(try await check(backup).count == 1)
+        #expect(await backup.run().repairedCopies.count == 1)
+        #expect(try await check(backup).isEmpty)
+    }
+
+    /// Everything can be gone, and that is no unusual amount of changes.
+    @Test func manyMissingCopiesNeedNoConfirmation() async throws {
+        let backup = try await backup(.versioned, (0..<30).map { "\($0)" })
+        let whole = try backup.current()
+        for name in whole.keys { try FileManager.default.removeItem(at: backup.set.appending(path: "Current/S/\(name)")) }
+        #expect(try await check(backup).count == 30)
+        let report = await backup.run()
+        #expect(try report.status == .complete && report.held.isEmpty && backup.current() == whole)
+    }
+
+    @Test(arguments: ["staged", "journaled", "published", "settled", "recorded"])
+    func aRepairSurvivesACrash(at point: String) async throws {
+        let backup = try await backup(.versioned, ["a", "b"])
+        let whole = try backup.current()
+        try damage("a", in: backup)
+        try FileManager.default.removeItem(at: backup.set.appending(path: "Current/S/b"))
+        #expect(try await check(backup).count == 2)
+        try await backup.runUntilKilled(at: "\(point):1")
+        #expect(await backup.run(checksCompleted: true).status == .complete)
+        #expect(try backup.current() == whole)
+        #expect(try await backup.catalog().copies().count == 2)
+        #expect(try await check(backup).isEmpty)
+    }
+
+    @Test(arguments: CloudMode.allCases) func aFileInICloudIsFetchedForItsCopyIfThatIsAllowed(_ mode: CloudMode) async throws {
+        let backup = try await backup(.versioned, ["a"])
+        try damage("a", in: backup)
+        #expect(try await check(backup).count == 1)
+        backup.saved.cloudMode = mode
+        try backup.cloud.offload(backup.source.appending(path: "a"))
+        let report = await backup.run()
+        #expect(report.status == .complete && report.omissions.isEmpty)
+        #expect(report.repairedCopies.count == (mode == .localOnly ? 0 : 1))
+        #expect(try await health(backup).problems.count == (mode == .localOnly ? 1 : 0))
+        #expect(try await check(backup).count == (mode == .localOnly ? 1 : 0))
+    }
+}

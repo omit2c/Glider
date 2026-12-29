@@ -210,6 +210,7 @@ extension PreviewModel.Category {
         case .new: "New"
         case .changed: "Changed"
         case .toVerify: "To compare"
+        case .toRepair: "To repair"
         case .removed: "Deleted on this Mac"
         case .onlineOnly: "Only in iCloud"
         case .excluded: "Excluded"
@@ -225,6 +226,7 @@ extension PreviewModel.Category {
         case .new: "plus.circle"
         case .changed: "pencil.circle"
         case .toVerify: "equal.circle"
+        case .toRepair: "bandage"
         case .removed: "minus.circle"
         case .onlineOnly: "icloud"
         case .excluded: "nosign"
@@ -242,6 +244,7 @@ extension PreviewModel.Category {
         case .new: "These items are not in the backup yet."
         case .changed: "The backup has an earlier version of these files."
         case .toVerify: "These files look unchanged but may have been replaced. Glider compares their contents and copies only what differs."
+        case .toRepair: "The last check found their copies damaged or missing. Glider copies these files again."
         case .removed: "These items are gone on this Mac. The strategy of the preset decides what happens to their copies."
         case .onlineOnly: "The contents of these files are not on this Mac."
         case .excluded: "Rules leave these items out. Nothing inside them was looked at, so their size is unknown."
@@ -257,6 +260,7 @@ extension PreviewModel.Category {
         case .new: summary.new
         case .changed: summary.changed
         case .toVerify: summary.toVerify
+        case .toRepair: summary.toRepair
         case .removed: summary.removed
         case .onlineOnly: summary.onlineOnly
         case .outOfScope: summary.outOfScope

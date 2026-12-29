@@ -73,6 +73,16 @@
         }
       }
     },
+    "%@ has a new copy in place of the damaged or missing one" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat eine neue Kopie anstelle der beschädigten oder fehlenden"
+          }
+        }
+      }
+    },
     "%@ is in place" : {
       "localizations" : {
         "de" : {
@@ -1899,6 +1909,16 @@
         }
       }
     },
+    "Changed at the destination by someone else. Glider makes a new copy once you move this one away" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von jemand anderem am Ziel geändert. Glider erstellt eine neue Kopie, sobald du diese wegbewegst"
+          }
+        }
+      }
+    },
     "Changed files are replaced. Files you delete stay in the backup." : {
       "localizations" : {
         "de" : {
@@ -2311,6 +2331,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "LADEN"
+          }
+        }
+      }
+    },
+    "Damaged again after Glider had made a new copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wieder beschädigt, nachdem Glider eine neue Kopie erstellt hatte"
+          }
+        }
+      }
+    },
+    "Damaged copies that were made again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschädigte Kopien, die neu erstellt wurden"
           }
         }
       }
@@ -3203,16 +3243,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glider sieht nach, wie viel Platz frei ist, sobald das Ziel da ist."
-          }
-        }
-      }
-    },
-    "Glider makes a new copy of a file once it changes. If there are many damaged copies, check the drive or server." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Glider kopiert eine Datei neu, sobald sie sich ändert. Wenn viele Kopien beschädigt sind, prüfe das Laufwerk oder den Server."
           }
         }
       }
@@ -6385,6 +6415,16 @@
         }
       }
     },
+    "The last check found their copies damaged or missing. Glider copies these files again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei der letzten Prüfung waren ihre Kopien beschädigt oder fehlten. Glider kopiert diese Dateien noch einmal."
+          }
+        }
+      }
+    },
     "The limits for downloads are not valid." : {
       "localizations" : {
         "de" : {
@@ -6401,6 +6441,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der neueste Katalog des Backups war beschädigt, deshalb wurde ein älterer verwendet."
+          }
+        }
+      }
+    },
+    "The next backup copies a file again if it still has the same contents. Earlier versions cannot be repaired. If there are many damaged copies, check the drive or server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das nächste Backup kopiert eine Datei noch einmal, wenn ihr Inhalt noch derselbe ist. Frühere Versionen lassen sich nicht reparieren. Bei vielen beschädigten Kopien prüfe das Laufwerk oder den Server."
           }
         }
       }
@@ -6891,6 +6941,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zu vergleichen"
+          }
+        }
+      }
+    },
+    "To repair" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu reparieren"
           }
         }
       }

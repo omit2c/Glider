@@ -235,6 +235,7 @@ extension CopyPhase {
                 portion.finish()
                 return await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
             }
+            guard try await mayReplaceCopy(of: work) else { return portion.finish() }
             copy = try await retrying(work.path) {
                 try await fetch(work, share)
                 do { return try await stage(work, portion) } catch SourceError.offloaded {
@@ -249,6 +250,7 @@ extension CopyPhase {
         }
         // Not only after the release, which waits for the whole batch.
         portion.finish()
+        guard try await isAllowed(copy, work) else { return }
         await ledger.note(copy.losses, of: work.reportItem)
         try await publishAndRelease([[Step(copy, for: work.item, of: work.source.scan.name, strategy)]], [work], nil, share)
     }
@@ -264,7 +266,7 @@ extension CopyPhase {
             if isSame { return false }
         }
         if cloudMode == .localOnly {
-            await ledger.omit([.init(item: work.reportItem, reason: .onlineOnly)])
+            if !work.item.isRepair { await ledger.omit([.init(item: work.reportItem, reason: .onlineOnly)]) }
             return false
         }
         cloud.late.add(.file(work))
@@ -597,7 +599,7 @@ extension StepOutcome {
     fileprivate var published: Catalog.Version? {
         for change in changes {
             switch change {
-            case .added(let version), .replaced(let version, _): return version
+            case .added(let version), .replaced(let version, _), .repaired(let version): return version
             default: continue
             }
         }

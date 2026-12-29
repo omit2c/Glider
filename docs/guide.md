@@ -120,7 +120,14 @@ You can copy files out of it. Do not change, move or delete anything in it, or G
 
 After each backup, Glider reads a small part of the copies and compares them with what it has recorded. Every copy gets its turn about once a month. A part takes up to about ten minutes and starts no new file after that, so a very large backup on a slow server can take longer than a month. You can turn this off under **Maintenance** in the overview.
 
-If a copy is damaged or missing, the preset says so at the top of its overview, and Glider sends a notification. Your files on this Mac are not affected. Glider does not replace a damaged copy by itself, but it makes a new one once the file changes. **Stop Warning** keeps the list and ends the warning.
+If a copy is damaged or missing, the preset says so at the top of its overview, and Glider sends a notification. Your files on this Mac are not affected. **Stop Warning** keeps the list and ends the warning.
+
+The next backup copies such a file again if it still has the contents that were backed up. The new copy takes the place of the damaged one, so earlier states that contain it are whole again, too. Glider leaves a copy alone in these cases:
+
+- It is an earlier version or a deleted file. This Mac does not have those contents any more.
+- Its size or date is not what Glider gave it. Someone may have changed it on purpose. Look at it, move it out of the backup if you want to keep it, and the next backup makes a new copy.
+- The new copy was damaged as well. Check the drive or server first. **Check Backup** then gives it another try.
+- The file is only in iCloud, and the preset does not download anything.
 
 **Check Backup** reads every copy right away. That can take hours over a network. Now and then, also restore a folder and look at the files. That is the best test.
 
