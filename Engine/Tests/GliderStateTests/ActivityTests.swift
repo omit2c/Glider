@@ -37,6 +37,8 @@ import Testing
         #expect(model.job == nil)
         let steps = try #require(model.log).entries
         #expect(steps.contains { $0.step == .phase(.scanning) } && steps.contains { $0.step == .placed(previous: nil) })
-        #expect(steps.last?.step == .phase(.finishing))
+        // The check of a part of the copies belongs to the same job.
+        let phases = steps.compactMap { if case .phase(let phase) = $0.step { phase } else { nil } }
+        #expect(phases.suffix(3) == [.finishing, .preparing, .checking])
     }
 }
