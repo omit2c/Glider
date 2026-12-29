@@ -218,7 +218,7 @@ private final class Bench: Sendable {
         return (
             BenchResult.Run(
                 files: report.copied.files, folders: report.copied.folders, bytes: report.copied.bytes, scan: seconds(.scanning),
-                transfer: seconds(.copying), rest: seconds(.preparing, .recovering, .finishing)),
+                transfer: seconds(.creatingFolders, .copying), rest: seconds(.preparing, .recovering, .finishing)),
             workers)
     }
 

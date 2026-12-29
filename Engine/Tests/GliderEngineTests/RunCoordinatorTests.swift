@@ -251,6 +251,22 @@ import Testing
         #expect(report.times[.recovering] == nil)
     }
 
+    @Test func foldersCountBeforeFiles() async throws {
+        for index in 0..<20 { try place.write("x", to: "folder \(index)/inside/file") }
+        func finish() async throws -> (last: RunProgress, phases: [RunProgress.Phase]) {
+            let coordinator = coordinator()
+            #expect(await coordinator.run().status == .complete)
+            let phases = coordinator.takeActivity().compactMap { if case .phase(let phase) = $0.step { phase } else { nil } }
+            return try (#require(await coordinator.progress.first { _ in true }), phases)
+        }
+        let first = try await finish()
+        #expect(first.last.foldersDone == 40 && first.last.foldersTotal == 40 && first.last.filesDone == 20)
+        #expect(first.phases == [.preparing, .scanning, .creatingFolders, .copying, .finishing])
+        // Without new folders, there is nothing to show.
+        try place.write("y", to: "folder 0/new")
+        #expect(try await finish().phases == [.preparing, .scanning, .copying, .finishing])
+    }
+
     // MARK: Changes while copying
 
     /// Runs a closure only the first time it is called.

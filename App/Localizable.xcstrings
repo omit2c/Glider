@@ -733,6 +733,22 @@
         }
       }
     },
+    "%lld of %lld folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld Ordnern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld folders"
+          }
+        }
+      }
+    },
     "%lld of %lld items would be replaced or removed in the backup. That is unusually many, so nothing was touched." : {
       "localizations" : {
         "de" : {
@@ -2341,6 +2357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erstellen"
+          }
+        }
+      }
+    },
+    "Creating folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner werden angelegt"
           }
         }
       }

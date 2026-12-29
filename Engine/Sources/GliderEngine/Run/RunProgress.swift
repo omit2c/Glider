@@ -6,7 +6,10 @@ public struct RunProgress: Hashable, Sendable {
         case preparing
         /// Finishes or undoes what an interrupted run has left open.
         case recovering
-        case scanning, copying
+        case scanning
+        /// All new folders come first, because files need them.
+        case creatingFolders
+        case copying
         /// The destination is gone. Glider looks for it again and again.
         case waitingForDestination
         case finishing
@@ -26,6 +29,10 @@ public struct RunProgress: Hashable, Sendable {
     /// neither, so one always ends at or below the other.
     public internal(set) var itemsKnown = 0
     public internal(set) var itemsSeenAgain = 0
+    /// Folders outside of packages that were created or omitted.
+    public internal(set) var foldersDone = 0
+    /// Unknown until the scan has finished.
+    public internal(set) var foldersTotal: Int?
     /// Files and links that were copied, compared or omitted.
     public internal(set) var filesDone = 0
     public internal(set) var bytesDone: Int64 = 0

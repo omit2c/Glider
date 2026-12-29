@@ -228,7 +228,9 @@ struct JobView: View {
         let progress = job.progress
         var parts: [String] = []
         if progress.phase == .scanning { parts.append(String(localized: "\(progress.itemsFound) items found")) }
-        if let total = progress.filesTotal {
+        if progress.phase == .creatingFolders, let total = progress.foldersTotal {
+            parts.append(String(localized: "\(progress.foldersDone) of \(total) folders"))
+        } else if let total = progress.filesTotal {
             parts.append(String(localized: "\(progress.filesDone) of \(total) files"))
             if let bytes = progress.bytesTotal { parts.append(String(localized: "\(Texts.bytes(progress.bytesDone)) of \(Texts.bytes(bytes))")) }
         }
@@ -246,8 +248,12 @@ struct JobView: View {
 }
 
 extension Job {
-    /// How much is done, from 0 to 1. Unknown until the scan has finished.
+    /// How much is done, from 0 to 1. Unknown until the scan has finished. Folders have the bar to themselves, because
+    /// they come before all files and say nothing about how long those will take.
     var share: Double? {
+        if progress.phase == .creatingFolders {
+            return progress.foldersTotal.map { $0 > 0 ? Double(progress.foldersDone) / Double($0) : 1 }
+        }
         guard let files = progress.filesTotal, let bytes = progress.bytesTotal, files > 0 else { return nil }
         let done = Double(progress.filesDone) / Double(files)
         // Large files move the bar, too, although they count as one.

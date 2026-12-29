@@ -125,7 +125,9 @@ struct CopyPhase: Sendable {
         }
         online += releasesOnly(sources, besides: online)
         meter.change {
-            $0.phase = .copying
+            $0.phase = clearing.isEmpty && folders.isEmpty ? .copying : .creatingFolders
+            $0.foldersDone = 0
+            $0.foldersTotal = clearing.count + folders.count
             $0.filesTotal = filesTotal
             $0.bytesTotal = bytesTotal
             $0.downloadsTotal = online.reduce(0) { $0 + $1.downloads }
@@ -133,7 +135,9 @@ struct CopyPhase: Sendable {
         }
 
         try await clear(clearing)
+        meter.change { $0.foldersDone += clearing.count }
         _ = try await concurrently(folders) { try await createFolder($0) }
+        meter.change { $0.phase = .copying }
         let work = (small, large, packages, online)
         try await withThrowingTaskGroup(of: Void.self) { group in
             // Apart, so that large files waiting for their worker do not keep small ones out.
@@ -199,6 +203,7 @@ struct CopyPhase: Sendable {
     }
 
     private func createFolder(_ work: Work) async throws {
+        try await gate.wait()
         do {
             if failedFolders.contain(work.path) {
                 await ledger.omit([.init(item: work.reportItem, reason: .insideOmittedFolder)])
@@ -214,6 +219,7 @@ struct CopyPhase: Sendable {
             failedFolders.add(work.path)
             await ledger.omit([.init(item: work.reportItem, reason: reason)])
         }
+        meter.change { $0.foldersDone += 1 }
         try await ledger.commitIfDue()
     }
 
