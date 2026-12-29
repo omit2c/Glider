@@ -18,6 +18,9 @@ public protocol PhotoLibrary: Sendable {
     /// The identifiers that stay the same on every Mac. Items without one are missing in the result. Slow.
     func cloudIdentifiers(of ids: [String]) throws -> [String: String]
     func albums() throws -> [PhotoAlbum]
+    /// The albums that the user shares with others or that others share with the user. Hands out every photo and video in
+    /// them. None of these is an item of the own library.
+    func sharedAlbums(_ body: (PhotoItem) throws -> Void) throws -> [PhotoAlbum]
     /// False if the contents are only in iCloud. True as well if the library cannot tell without reading them. `read` finds
     /// out then.
     func isLocal(_ file: PhotoFile, of item: String) throws -> Bool
@@ -131,8 +134,10 @@ public struct PhotoAlbum: Hashable, Sendable {
     public var folders: [String]
     /// In the order of the album.
     public var items: [String]
+    public var isShared = false
 
-    public init(id: String, name: String, folders: [String] = [], items: [String]) {
+    public init(id: String, name: String, folders: [String] = [], items: [String], isShared: Bool = false) {
+        self.isShared = isShared
         self.id = id
         self.name = name
         self.folders = folders

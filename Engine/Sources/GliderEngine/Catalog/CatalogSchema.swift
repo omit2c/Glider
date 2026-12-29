@@ -113,5 +113,35 @@ extension Catalog {
           backed_up INTEGER                       -- those of which every file was in the backup then
         ) STRICT;
         """,
+        // Shared albums and album folders.
+        """
+        -- Where its files are: 0 photos, 2 shared albums. There, the folder is that of the album.
+        ALTER TABLE photo ADD COLUMN area INTEGER NOT NULL DEFAULT 0 CHECK (area IN (0, 2));
+
+        -- Only to allow another area, which SQLite cannot change in place.
+        CREATE TABLE new_photo_file (
+          photo_id INTEGER NOT NULL REFERENCES photo(id),
+          role INTEGER NOT NULL,                  -- the number that Photos has for it
+          extension TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          area INTEGER NOT NULL CHECK (area IN (0, 1, 2)),      -- photos, library, shared albums
+          path BLOB NOT NULL,
+          PRIMARY KEY (photo_id, role, extension, position),
+          UNIQUE (area, path)
+        ) STRICT, WITHOUT ROWID;
+        INSERT INTO new_photo_file SELECT photo_id, role, extension, position, area, path FROM photo_file;
+        DROP TABLE photo_file;
+        ALTER TABLE new_photo_file RENAME TO photo_file;
+
+        -- What Glider has made in the folder with the albums. It is no part of any state, and Glider removes nothing else.
+        CREATE TABLE album_copy (
+          path BLOB PRIMARY KEY,                  -- below the current state
+          sha256 BLOB,                            -- empty for a folder
+          size INTEGER NOT NULL,
+          dest_mtime_ns INTEGER,                  -- empty for a folder, and until the copy is there
+          shares_space INTEGER NOT NULL,          -- 1 if the volume stores its contents only once
+          CHECK (sha256 IS NULL OR length(sha256) = 32)
+        ) STRICT, WITHOUT ROWID;
+        """,
     ]
 }

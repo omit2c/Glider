@@ -41,6 +41,7 @@ struct PhotoLists {
         var name: String
         var folders: [String]
         var items: [String]
+        var isShared: Bool?
     }
 
     let registry: PhotoRegistry
@@ -90,7 +91,7 @@ struct PhotoLists {
         var result = try [(Self.items, Self.document("items", list))]
         if let albums {
             try result.append((Self.albums, Self.document("albums", albums.map {
-                Album(id: $0.id, name: $0.name, folders: $0.folders, items: $0.items)
+                Album(id: $0.id, name: $0.name, folders: $0.folders, items: $0.items, isShared: $0.isShared ? true : nil)
             })))
         }
         return result

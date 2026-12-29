@@ -42,9 +42,11 @@ extension Catalog {
     private static let copy = "kind = 0 AND area <> 3", copySize = "ifnull(dest_size, size)"
 
     public func storageTotals() throws -> StorageUse.Totals {
-        try database.query("""
+        var totals = try database.query("""
             SELECT \(Self.totalColumns) FROM entry WHERE \(Self.copy)
             """) { StorageUse.Totals($0, at: 0) }[0]
+        for copy in try albumCopies() { totals += StorageUse.Totals(copy) }
+        return totals
     }
 
     private static let totalColumns = """
@@ -60,25 +62,30 @@ extension Catalog {
             SELECT source_id, parent, \(Self.totalColumns) FROM entry WHERE \(Self.copy) GROUP BY source_id, parent
             """) { (source: $0.int(0), parent: $0.blob(1), totals: StorageUse.Totals($0, at: 2)) }
         var totals: [RelativePath: StorageUse.Totals] = [:], inside: [RelativePath: [RelativePath]] = [:]
-        for row in rows {
-            guard let source = names[row.source] else { continue }
-            use.totals += row.totals
+        func add(_ new: StorageUse.Totals, to folder: RelativePath) {
+            use.totals += new
             // Adds up along the way to the source, so that every folder includes what is below it.
-            var path = row.parent.isEmpty ? source : try source.appending(RelativePath(validating: row.parent))
+            var path = folder
             while true {
-                if totals[path] == nil, path != source, let parent = path.parent { inside[parent, default: []].append(path) }
-                totals[path, default: .init()] += row.totals
-                guard path != source, let parent = path.parent else { break }
+                if totals[path] == nil, let parent = path.parent { inside[parent, default: []].append(path) }
+                totals[path, default: .init()] += new
+                guard let parent = path.parent else { break }
                 path = parent
             }
         }
+        for row in rows {
+            guard let source = names[row.source] else { continue }
+            add(row.totals, to: row.parent.isEmpty ? source : try source.appending(RelativePath(validating: row.parent)))
+        }
+        // No source, but made by Glider as well.
+        for copy in try albumCopies() where copy.destination != nil { add(StorageUse.Totals(copy), to: copy.path.parent!) }
         func sorted(_ paths: [RelativePath]) -> [StorageUse.Folder] {
             paths.map { path in
                 StorageUse.Folder(path: path, totals: totals[path]!, folders: inside[path].map(sorted))
             }
             .sorted { ($1.totals.bytes, $0.path) < ($0.totals.bytes, $1.path) }
         }
-        use.folders = sorted(names.values.filter { totals[$0] != nil })
+        use.folders = sorted(Set(names.values).union([AlbumFolders.name]).filter { totals[$0] != nil })
         use.files = try database.query("""
             SELECT source_id, parent, name, sum(\(Self.copySize)), count(*), max(end_run IS NULL) FROM entry WHERE \(Self.copy)
             GROUP BY source_id, parent, name ORDER BY 4 DESC, 1, 2, 3 LIMIT ?
@@ -96,6 +103,11 @@ extension StorageUse.Totals {
     fileprivate init(_ row: SQLiteRow, at column: Int32) {
         current = .init(files: Int(row.int(column)), bytes: row.int(column + 1))
         earlier = .init(files: Int(row.int(column + 2)), bytes: row.int(column + 3))
+    }
+
+    /// Without copies that share their contents with the photo itself.
+    fileprivate init(_ copy: AlbumCopy) {
+        if copy.destination != nil { current = .init(files: 1, bytes: copy.sharesSpace ? 0 : copy.size) }
     }
 
     static func += (one: inout Self, other: Self) {

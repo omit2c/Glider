@@ -36,7 +36,7 @@ public struct Estimate: Hashable, Sendable {
     public private(set) var remaining: Duration?
 
     mutating func add(_ progress: RunProgress, at now: ContinuousClock.Instant) {
-        guard [.copying, .checking].contains(progress.phase) else {
+        guard [.copying, .makingAlbums, .checking].contains(progress.phase) else {
             self = Estimate()
             return
         }

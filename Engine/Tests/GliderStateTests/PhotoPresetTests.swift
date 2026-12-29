@@ -34,11 +34,13 @@ import Testing
         draft.isPhotos = true
         #expect(draft.preset.sources.map(\.place) == [.photos(PhotoSettings())])
         #expect(draft.preset.strategy == .incremental && draft.preset.cloudMode == .saveSpace && draft.preset.name == "Mine")
-        #expect(draft.savesAlbums)
-        draft.savesAlbums = false
-        #expect(draft.preset.photos == PhotoSettings(albums: .none))
+        draft.photos.albums = .folders
+        draft.photos.includesShared = true
+        #expect(draft.preset.photos == PhotoSettings(albums: .folders, includesShared: true))
         draft.isPhotos = false
-        #expect(draft.preset.sources.isEmpty && draft.preset.strategy == .versioned && !draft.savesAlbums)
+        #expect(draft.preset.sources.isEmpty && draft.preset.strategy == .versioned)
+        draft.photos.includesShared = true
+        #expect(draft.preset.sources.isEmpty)
 
         draft.isPhotos = true
         var known = PresetDraft(draft.preset)

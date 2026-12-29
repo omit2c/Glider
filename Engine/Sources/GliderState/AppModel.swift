@@ -228,7 +228,7 @@ import Observation
             model.runs = try await catalog.runsByFolder().values.filter(\.isBackup).sorted { $0.id > $1.id }
             model.lastComplete = try await catalog.lastCompleteRun()
             model.photos = try await catalog.photoProgress()
-            model.missingPhotos = model.photos == nil ? [] : try await catalog.missingPhotos()
+            model.missingPhotos = model.photos == nil ? [] : try await catalog.missingPhotos(includesShared: model.preset.photos?.includesShared == true)
             if let id = model.preset.backupSetID {
                 model.health = try await BackupHealth(of: id, catalogFolder: files.catalogs, catalog)
                 if model.space == nil, let history = SpaceHistory.read(SpaceHistory.file(for: id, in: files.catalogs)) {

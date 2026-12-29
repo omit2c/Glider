@@ -263,6 +263,9 @@ public final class RunCoordinator: Sendable {
         // Nothing depends on this. Without it, the next run would make the same copies once more.
         if let file = checkRecord { try? await CheckRecord.note(ledger.repairs, in: file) }
         report.photos = await notePhotoProgress(in: catalog, besides: report.omissions, isWritable: !ledger.isUnresolved)
+        if let store, let catalog, [.complete, .omissions].contains(report.status), await !ledger.isUnresolved {
+            report.albums = await updateAlbums(in: store, catalog, ledger.run)
+        }
         if store != nil, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
             do { try await exportPatiently(ledger, &store) } catch { report.catalogExportFailure = error }
         }
@@ -282,6 +285,23 @@ public final class RunCoordinator: Sendable {
             if isWritable { try? await catalog.save(progress) }
             return progress
         }.value
+    }
+
+    /// The backup itself is complete by now. Whatever is left here comes with the next one.
+    private func updateAlbums(in store: DestinationStore, _ catalog: Catalog, _ run: Catalog.Run) async -> AlbumReport? {
+        guard !Task.isCancelled, let session = photos.withLock(\.self), let albums = try? await session.albumFolders(catalog) else { return nil }
+        let pool = IOThreadPool(name: "Glider albums", threads: 4, setup: OffloadedItems.neverDownload)
+        // Its calls move files, too. So the next run has to wait for one that hangs.
+        moves.withLock { $0 = pool }
+        let folders = albumFolders(in: store, catalog, run, pool)
+        try? await folders.update(albums)
+        meter.change { $0.phase = .finishing }
+        return folders.report
+    }
+
+    private func albumFolders(in store: DestinationStore, _ catalog: Catalog, _ run: Catalog.Run, _ pool: IOThreadPool) -> AlbumFolders {
+        AlbumFolders(
+            store: store, catalog: catalog, run: run.folderName, pool: pool, stallLimit: stallLimit, gate: gate, steps: steps, meter: meter, hook: hook)
     }
 
     /// The backup itself is complete by now. So a lost destination is waited for, but stopping ends that at
@@ -518,7 +538,15 @@ public final class RunCoordinator: Sendable {
         // The budget is about files that Glider releases again. For photos, only the free space counts.
         let budget = places.photos == nil ? preset.downloadBudget ?? Preset.defaultDownloadBudget : .max
         let needed = Self.spaceNeeded(for: plan, preset.strategy, held: held, downloadBudget: budget)
-        let free = try await onControl { try store.freeSpace() }
+        var free = try await onControl { try store.freeSpace() }
+        if places.photos != nil, needed > free {
+            // Copies in the folders for albums can be made again at any time. They must not keep new photos out.
+            let copies = try await catalog.albumCopies().reduce(0) { $0 + ($1.sharesSpace ? 0 : $1.size) }
+            if copies > 0, needed <= free + copies {
+                try await albumFolders(in: store, catalog, ledger.run, pools.moves).update([])
+                free = try await onControl { try store.freeSpace() }
+            }
+        }
         // Nobody knows how many photos are on this Mac, and the others need no space. If it gets too full, the run ends
         // without damage.
         let isKnown = places.photos == nil || preset.cloudMode != .localOnly

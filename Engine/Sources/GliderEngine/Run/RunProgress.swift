@@ -14,6 +14,8 @@ public struct RunProgress: Hashable, Sendable {
         case waitingForDestination
         /// Nothing fits on this Mac any more until Photos gives back the space of its downloads.
         case waitingForSpace
+        /// Everything is backed up, and the folders for the albums are brought up to date.
+        case makingAlbums
         case finishing
         /// A cleanup deletes copies.
         case removing

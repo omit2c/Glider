@@ -121,7 +121,19 @@ These folders are made from the backup, not from Photos, and can be made again a
 - They always look like the albums do now, whatever the strategy is. A photo that leaves an album leaves the folder, and a renamed album gets a renamed folder. The photo below `Photos` is not touched.
 - They contain the current look of each photo, and the movie of a Live Photo. Originals of edited photos and edit steps are only below `Photos`.
 - Glider copies them from the files at the destination, so nothing is downloaded again.
-- They do not count toward the limits for many changes. Glider only removes files there that it made itself.
+- They do not count toward the limits for many changes. Glider only removes files there that it made itself. The catalog has a list of them.
+- They are made after the backup has finished. A stop, a crash or a full destination in between leaves the backup complete, and the next one goes on there.
+- A new name for an album moves its files. On an APFS drive, copies share their contents with the photo and need almost no space.
+- An edited photo appears under its plain name, because the original is not there. If two photos in an album have the same name, the one with the later path gets a suffix.
+- They leave a part of the destination free, 5 percent and at most 10 GB. If new photos do not fit, Glider removes the album copies first.
+- If the preset stops making folders, Glider removes the ones it made.
+
+### Shared albums
+
+They are a source of their own at the destination, below `Shared Albums`. The folder of an album keeps its first name. Two albums with the same name get different folders.
+
+- They do not count when Glider decides whether this is still the same library, because they can disappear all at once. Their photos are then listed as not confirmed. That also goes for a single photo there: leaving an album is no deletion, so only the user can confirm one.
+- If a preset leaves them out again, their copies stay as they are.
 
 ## Detecting changes
 
@@ -166,6 +178,9 @@ Known limits:
 - Temporary copies of files below 64 MB that are on the Mac already do not count. Together, they can use up about 1 GB of the reserve for a moment.
 - With **Only what is on this Mac**, edits whose new version is only in iCloud count as changes until they are here. After very many of them, a backup asks for confirmation again and again. For the same reason, it does not check in advance whether the destination has enough space.
 - If the destination is on the disk of the Mac itself, the copies there only count once they are written.
+- Photos may fetch items of shared albums even with **Only what is on this Mac**.
+- After Photos has repaired its library, items of shared albums can get new identifiers. If they have none in iCloud, they are copied once more, into another folder.
+- Glider does not check the copies in `Albums`, only the photos they come from.
 - Apps cannot find out where the library is. If it is on another drive, Glider does not know how full that one is.
 
 ## Restore

@@ -279,7 +279,7 @@ struct JobView: View {
             parts.append(String(localized: "\(rate.formatted(.number.precision(.fractionLength(rate < 10 ? 1 : 0)))) files/s"))
         }
         if !job.isPaused, progress.bytesPerSecond >= 1 { parts.append(String(localized: "\(Texts.bytes(Int64(progress.bytesPerSecond)))/s")) }
-        if [.copying, .checking].contains(progress.phase), let rate = limit?.rate(at: .now) {
+        if [.copying, .makingAlbums, .checking].contains(progress.phase), let rate = limit?.rate(at: .now) {
             parts.append(String(localized: "limited to \(Texts.bytes(rate))/s"))
         }
         if progress.downloadsRunning > 0 { parts.append(String(localized: "\(progress.downloadsRunning) downloads from iCloud")) }
@@ -476,6 +476,8 @@ private struct ReportSection: View {
                     Notice("\(source.description): \(Texts.block(block, isPhotos: model.isPhotos))", .warning)
                 }
             }
+            if let albums = report.albums, albums.albums > 0 { LabeledContent("Folders for albums", value: albums.albums.formatted()) }
+            if let problem = report.albums.flatMap(Texts.albumProblem) { Notice(verbatim: problem, .warning) }
             if let failure = report.catalogExportFailure {
                 Notice("Other Macs cannot see this backup yet. The next one tries again. \(Texts.error(failure))", .info)
             }

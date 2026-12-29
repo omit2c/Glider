@@ -60,6 +60,8 @@ public struct RunReport: Sendable {
 
     /// How much of the Photos library is in the backup now. Empty without photos, and if the library could not be read.
     public internal(set) var photos: PhotoProgress?
+    /// Empty if the preset makes no folders for albums.
+    public internal(set) var albums: AlbumReport?
 
     /// Names that the destination may treat as one. The omitted item comes first.
     public var nameCollisions: [(omitted: Item, kept: Item)] {

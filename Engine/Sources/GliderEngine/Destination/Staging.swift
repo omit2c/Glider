@@ -165,12 +165,18 @@ extension DestinationStore {
         guard found.kind == .file, let known = copy.destination else { return .different }
         guard found.copy.size == known.size else { return .damaged }
         guard found.matches(known) else { return .different }
+        return try self.checksum(at: place, checkpoint: checkpoint) == copy.sha256 ? .intact : .damaged
+    }
+
+    /// Reads a file completely.
+    func checksum(at place: DestinationPlace, checkpoint: () throws -> Void) throws -> [UInt8] {
+        let path = try path(place)
         let file = try root.openFile(path, for: place)
         defer { close(file) }
         // What this Mac remembers of its own writes says nothing about the server.
         if root.isNetwork { root.uncache(file, at: path) }
         let throttle = throttle
-        let checksum = try Checksum.sha256(checkpoint: checkpoint) { buffer in
+        return try Checksum.sha256(checkpoint: checkpoint) { buffer in
             while true {
                 let count = Darwin.read(file, buffer.baseAddress, buffer.count)
                 if count >= 0 {
@@ -180,7 +186,28 @@ extension DestinationStore {
                 if errno != EINTR { throw root.error(errno, place) }
             }
         }
-        return checksum == copy.sha256 ? .intact : .damaged
+    }
+
+    // MARK: Second copies
+
+    /// Whether a second copy of a file takes neither time nor space.
+    var canClone: Bool {
+        var info = statfs()
+        guard !root.isNetwork, fstatfs(root.descriptor, &info) == 0 else { return false }
+        return withUnsafeBytes(of: info.f_fstypename) { $0.starts(with: Array("apfs".utf8CString).map(UInt8.init(bitPattern:))) }
+    }
+
+    /// Makes a second copy that shares its contents with the first. Returns false if the volume cannot do that.
+    func clone(_ from: DestinationPlace, _ version: Catalog.Version, to place: DestinationPlace) throws -> Bool {
+        try requireClaim()
+        guard canClone, let known = version.destination else { return false }
+        let source = try path(from), target = try path(place)
+        guard let found = try root.find(source, for: from), found.matches(known) else { throw DestinationError.changedOutside(from, found: nil) }
+        return try inFolder(of: target, for: place) {
+            if clonefileat(root.descriptor, root.cString(source), root.descriptor, root.cString(target), UInt32(CLONE_NOFOLLOW_ANY)) == 0 { return true }
+            if [ENOTSUP, EXDEV, EINVAL].contains(errno) { return false }
+            throw root.error(errno, place)
+        }
     }
 
     // MARK: Contents

@@ -61,14 +61,15 @@ public struct PresetDraft: Sendable {
         }
     }
 
-    public var savesAlbums: Bool {
-        get { preset.photos.map { $0.albums != .none } ?? false }
+    /// Only for a preset that backs up photos. Changes nothing in others.
+    public var photos: PhotoSettings {
+        get { preset.photos ?? PhotoSettings() }
         set {
-            guard newValue != savesAlbums, let index = preset.sources.firstIndex(where: { $0.folder == nil }), var photos = preset.photos else { return }
-            photos.albums = newValue ? .list : .none
-            preset.sources[index].place = .photos(photos)
+            guard let index = preset.sources.firstIndex(where: { $0.folder == nil }) else { return }
+            preset.sources[index].place = .photos(newValue)
         }
     }
+
     public var hasDestination: Bool { !preset.destination.lastKnownPath.isEmpty }
 
     /// The backup set of this preset has states that only a versioned preset can keep.

@@ -60,13 +60,29 @@ Glider Backups/My Photos/Current/
     IMG_0020_edited.HEIC       the edited version, next to its original IMG_0020.HEIC
     IMG_0020.AAE               what was edited, for Photos
     IMG_0001_K7Q2MX.HEIC       another photo with the same name
+  Shared Albums/Family/        only if you turn it on
+  Albums/Holidays/Sea/         only if you turn it on, copies
   Library/                     lists of all items and albums, and files of unknown types
 ```
 
 A file keeps its place, even if you correct the date in Photos later. `items.json` has the date, place, caption, keywords and favorites as they are now, and `albums.json` says which photos are in which album.
 
 - **Included:** all photos and videos of your own library and of a Shared Library, also hidden ones.
-- **Not included:** shared albums, photos in a Hidden album that is locked, Recently Deleted, smart albums and the names of people.
+- **Not included:** shared albums unless you turn them on, photos in a Hidden album that is locked, Recently Deleted, smart albums and the names of people.
+
+### Albums
+
+A preset can save your albums in three ways:
+
+- **As a list** is the default. `albums.json` says which photos are in which album.
+- **As a list and as folders** also makes a folder for each album, with copies of its photos as they look now. Glider copies them from the backup at the destination, so nothing is downloaded again. They need their space a second time, except on a drive with APFS, where they need almost none.
+- **Do not save** leaves albums out.
+
+The folders in `Albums` always look like your albums do now, whatever the strategy is. If you rename an album or take a photo out of it, they follow with the next backup. They are no part of earlier states, **Restore** and **Check** leave them out, and Glider makes missing ones again. Files that you put there yourself stay. Only an identical copy of a photo in its exact place counts as made by Glider.
+
+Glider fills these folders after everything else is backed up. If the destination is too full for them, the backup is still complete, and the overview says how much space is missing. Glider leaves some space free for new photos, and removes these copies if new photos would not fit otherwise.
+
+**Include shared albums** is off at first. Their photos go to `Shared Albums`, each album in a folder of its own that keeps its name even if the album gets another one. Photos does not say how large these photos are, so Glider copies them last and one at a time, and the preview cannot count their size. If you leave a shared album, its copies stay until you treat them as deleted.
 
 ### Space on this Mac
 

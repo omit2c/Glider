@@ -29,6 +29,8 @@ package final class FakePhotoLibrary: PhotoLibrary {
         package var adjusted: Date?
         package var isFavorite = false
         package var caption: String?
+        /// The identifier of a shared album. The item is not in the own library then.
+        package var sharedAlbum: String?
         package var files: [File]
 
         package init(_ files: [File], created: Date?) {
@@ -56,6 +58,8 @@ package final class FakePhotoLibrary: PhotoLibrary {
         package var library = UUID()
         package var items: [String: Item] = [:]
         package var albums: [Album] = []
+        /// Names of shared albums by their identifiers.
+        package var sharedAlbums: [String: String] = [:]
         package var deleted: [String] = []
         package var isAccessible = true
         /// Every look at the items fails.
@@ -120,7 +124,7 @@ package final class FakePhotoLibrary: PhotoLibrary {
 
     package func items(_ body: (PhotoItem) throws -> Void) throws {
         let state = state.withLock { $0 }
-        for (id, item) in state.items.sorted(by: { $0.key < $1.key }) { try body(Self.item(id, item)) }
+        for (id, item) in state.items.sorted(by: { $0.key < $1.key }) where item.sharedAlbum == nil { try body(Self.item(id, item)) }
         if state.isBroken { throw PhotoError.failed("broken") }
     }
 
@@ -134,6 +138,15 @@ package final class FakePhotoLibrary: PhotoLibrary {
 
     package func albums() throws -> [PhotoAlbum] {
         state.withLock(\.albums).enumerated().map { PhotoAlbum(id: "album \($0)", name: $1.name, folders: $1.folders, items: $1.items) }
+    }
+
+    package func sharedAlbums(_ body: (PhotoItem) throws -> Void) throws -> [PhotoAlbum] {
+        let state = state.withLock { $0 }
+        return try state.sharedAlbums.sorted { $0.key < $1.key }.map { album, name in
+            let items = state.items.filter { $0.value.sharedAlbum == album }.sorted { $0.key < $1.key }
+            for (id, item) in items { try body(Self.item(id, item)) }
+            return PhotoAlbum(id: album, name: name, items: items.map(\.key), isShared: true)
+        }
     }
 
     package func isLocal(_ file: PhotoFile, of item: String) throws -> Bool {

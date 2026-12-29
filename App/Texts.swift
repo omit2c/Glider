@@ -121,6 +121,31 @@ enum Texts {
         }
     }
 
+    static func albums(_ albums: PhotoSettings.Albums) -> String {
+        switch albums {
+        case .none: String(localized: "Do not save")
+        case .list: String(localized: "As a list")
+        case .folders: String(localized: "As a list and as folders")
+        }
+    }
+
+    static func explanation(_ albums: PhotoSettings.Albums) -> String {
+        switch albums {
+        case .none: String(localized: "The backup does not say which photos belong together.")
+        case .list: String(localized: "Says which photos are in which album, so that somebody can put them together again.")
+        case .folders: String(localized: "Also makes a folder for each album, with copies of its photos. Except on APFS drives, they need their space a second time. If you choose something else later, Glider removes these folders.")
+        }
+    }
+
+    /// Says nothing if all is well.
+    static func albumProblem(_ report: AlbumReport) -> String? {
+        if report.missingSpace > 0 {
+            return String(localized: "The destination needs \(bytes(report.missingSpace)) more for the folders of your albums. The photos themselves do not depend on them.")
+        }
+        if report.left > 0 { return String(localized: "\(report.left) files are not in the folders of their albums yet. The next backup tries again.") }
+        return report.isFinished ? nil : String(localized: "The folders of your albums are not up to date yet. The next backup goes on there.")
+    }
+
     /// What starts a backup, without the conditions.
     static func automation(_ automation: Automation?) -> String {
         var parts: [String] = []
@@ -225,6 +250,7 @@ enum Texts {
         case (.copying, _): return String(localized: "Copying")
         case (.waitingForDestination, _): return String(localized: "Waiting for the destination")
         case (.waitingForSpace, _): return String(localized: "Waiting for space on this Mac")
+        case (.makingAlbums, _): return String(localized: "Filling the folders of your albums")
         case (.finishing, _): return String(localized: "Finishing")
         case (.removing, _): return String(localized: "Removing old copies")
         case (.checking, _): return String(localized: "Checking the backup")
@@ -297,6 +323,7 @@ enum Texts {
         case .copying: String(localized: "Copying")
         case .waitingForDestination: String(localized: "Waiting for the destination")
         case .waitingForSpace: String(localized: "Waiting for space on this Mac")
+        case .makingAlbums: String(localized: "Filling the folders of your albums")
         case .finishing: String(localized: "Finishing")
         case .removing: String(localized: "Removing old copies")
         case .checking: String(localized: "Checking the backup")

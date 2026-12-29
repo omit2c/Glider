@@ -29,6 +29,8 @@ package enum RunPoint: Hashable, Sendable {
     case downloading(RelativePath)
     /// In the catalog, and right before macOS is asked to release the local copy.
     case releasing(RelativePath)
+    /// In the folder of its album, but the catalog does not know yet.
+    case albumCopied(RelativePath)
     /// The catalog has finished the run, and its journal is still there.
     case finished
     /// Before each block of the catalog that goes to the destination.

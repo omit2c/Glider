@@ -242,6 +242,13 @@ public final class DestinationStore: Sendable {
         return Int64(clamping: info.f_bavail) * Int64(info.f_bsize)
     }
 
+    /// Of the whole volume.
+    func size() throws -> Int64 {
+        var info = statfs()
+        guard fstatfs(root.descriptor, &info) == 0 else { throw root.error(errno) }
+        return Int64(clamping: info.f_blocks) * Int64(info.f_bsize)
+    }
+
     /// Makes everything written so far survive a power failure.
     ///
     /// Staged files and moves are not flushed one by one. Without this call, they survive a crash of

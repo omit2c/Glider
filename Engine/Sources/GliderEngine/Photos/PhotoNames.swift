@@ -14,7 +14,7 @@ struct PhotoNames {
     init(_ registry: PhotoRegistry, known: [(area: PhotoArea, path: RelativePath)], timeZone: TimeZone = .current) {
         self.timeZone = timeZone
         for photo in registry.photos {
-            reserve(photo.folder, photo.stem)
+            reserve(photo.area, photo.folder, photo.stem)
             for place in photo.files.values { take(place.area, place.path) }
         }
         for (area, path) in known { take(area, path) }
@@ -23,32 +23,41 @@ struct PhotoNames {
     // MARK: Items
 
     /// Folder and stem for all files of a new item. `isOwn` tells whether something in the backup that the registry does
-    /// not know is this very item, which happens after a catalog was lost.
-    mutating func place(for item: PhotoItem, isOwn: (RelativePath) -> Bool = { _ in false }) -> (folder: String, stem: String) {
-        let folder = folder(for: item), stem = Self.stem(of: item)
+    /// not know is this very item, which happens after a catalog was lost. `album` is the folder of its shared album.
+    mutating func place(
+        for item: PhotoItem, inShared album: String? = nil, isOwn: (RelativePath) -> Bool = { _ in false }
+    ) -> (area: PhotoArea, folder: String, stem: String) {
+        let area = album == nil ? PhotoArea.photos : .shared, folder = album ?? folder(for: item), stem = Self.stem(of: item)
         let code = Self.code(for: item.id)
         for length in [0, 6, 12, code.count] {
             let name = length == 0 ? stem : stem + "_" + code.prefix(length)
             let main = Self.main(of: item).flatMap { try? RelativePath("\(folder)/\(name).\(Self.fileExtension(of: $0))") }
-            if isFree(folder, name) || main.map(isOwn) == true {
-                reserve(folder, name)
-                return (folder, name)
+            if isFree(area, folder, name) || main.map(isOwn) == true {
+                reserve(area, folder, name)
+                return (area, folder, name)
             }
         }
         // Would take two items with the same identifier.
         let name = stem + "_" + UUID().uuidString
-        reserve(folder, name)
-        return (folder, name)
+        reserve(area, folder, name)
+        return (area, folder, name)
+    }
+
+    /// A name for the folder of an album that no other one has. `isFree` also takes it, so it is asked only until it agrees.
+    static func folder(for album: PhotoAlbum, isFree: (String) -> Bool) -> String {
+        let name = clean(album.name, orElse: "Album"), code = code(for: album.id)
+        let names = [name] + [6, 12, code.count].map { name + "_" + code.prefix($0) }
+        return names.first(where: isFree) ?? name + "_" + UUID().uuidString
     }
 
     private static let edited = "_edited"
 
-    private func isFree(_ folder: String, _ stem: String) -> Bool {
-        ["", Self.edited].allSatisfy { !taken.contains(Self.key(.photos, "\(folder)/\(stem)\($0)")) }
+    private func isFree(_ area: PhotoArea, _ folder: String, _ stem: String) -> Bool {
+        ["", Self.edited].allSatisfy { !taken.contains(Self.key(area, "\(folder)/\(stem)\($0)")) }
     }
 
-    private mutating func reserve(_ folder: String, _ stem: String) {
-        for end in ["", Self.edited] { taken.insert(Self.key(.photos, "\(folder)/\(stem)\(end)")) }
+    private mutating func reserve(_ area: PhotoArea, _ folder: String, _ stem: String) {
+        for end in ["", Self.edited] { taken.insert(Self.key(area, "\(folder)/\(stem)\(end)")) }
     }
 
     private mutating func take(_ area: PhotoArea, _ path: RelativePath) {
@@ -83,8 +92,8 @@ struct PhotoNames {
     mutating func place(for file: PhotoFile, of photo: PhotoRegistry.Photo) -> PhotoRegistry.Place {
         let role = file.role, end = Self.fileExtension(of: file)
         let isPhoto = role.isOriginal || role.isEdited || role == .editSteps
-        let area = isPhoto ? PhotoArea.photos : .library
-        let folder = isPhoto ? photo.folder : "Other/" + photo.folder
+        let area = isPhoto ? photo.area : .library
+        let folder = isPhoto ? photo.folder : (photo.area == .shared ? "Other/\(PhotoArea.shared.name)/" : "Other/") + photo.folder
         let stem = photo.stem + (role.isEdited ? Self.edited : isPhoto ? "" : "_\(role.rawValue)")
         let own = Set(photo.files.values.map { SearchText.fold($0.fullPath.bytes) })
         // The stem belongs to the item, so only its own files can be in the way. A number makes it another stem.
@@ -112,7 +121,7 @@ struct PhotoNames {
     }
 
     /// Something that every volume can store, and that looks as much like the name as possible.
-    static func clean(_ name: String) -> String {
+    static func clean(_ name: String, orElse fallback: String = "Photo") -> String {
         var result = "", bytes = 0
         for character in name.precomposedStringWithCanonicalMapping {
             let isAllowed = character.unicodeScalars.allSatisfy {
@@ -128,7 +137,7 @@ struct PhotoNames {
         result = String(result.drop { $0 == " " })
         while let last = result.last, last == "." || last == " " { result.removeLast() }
         if result.first == "." { result = "_" + result.dropFirst() }
-        if result.isEmpty { return "Photo" }
+        if result.isEmpty { return fallback }
         return DestinationStore.isReserved(Array(result.utf8)[...]) ? "_" + result : result
     }
 
@@ -143,7 +152,7 @@ struct PhotoNames {
     }
 
     /// Letters and digits that nobody mixes up.
-    private static func code(for id: String) -> String {
+    static func code(for id: String) -> String {
         let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
         return String(SHA256.hash(data: Data(id.utf8)).map { alphabet[Int($0) & 31] })
     }

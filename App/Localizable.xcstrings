@@ -407,6 +407,46 @@
         }
       }
     },
+    "%lld files are not in the folders of their albums yet. The next backup tries again." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Datei ist noch nicht im Ordner ihres Albums. Das nächste Backup versucht es wieder."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dateien sind noch nicht in den Ordnern ihrer Alben. Das nächste Backup versucht es wieder."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file is not in the folder of its album yet. The next backup tries again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files are not in the folders of their albums yet. The next backup tries again."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files could not be restored." : {
       "localizations" : {
         "de" : {
@@ -1105,12 +1145,12 @@
         }
       }
     },
-    "A Shared Library is included. Shared albums and photos in a locked Hidden album are not." : {
+    "A Shared Library is included. Photos in a locked Hidden album are not." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eine geteilte Mediathek gehört dazu, geteilte Alben und Fotos in einem gesperrten Album „Ausgeblendet“ nicht."
+            "value" : "Eine geteilte Mediathek gehört dazu, Fotos in einem gesperrten Album „Ausgeblendet“ nicht."
           }
         }
       }
@@ -1485,6 +1525,16 @@
         }
       }
     },
+    "Albums" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alben"
+          }
+        }
+      }
+    },
     "All extended attributes" : {
       "localizations" : {
         "de" : {
@@ -1571,6 +1621,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Behält auch jedes gelöschte Foto und jede frühere bearbeitete Version. Du kannst zu jedem früheren Backup zurück."
+          }
+        }
+      }
+    },
+    "Also makes a folder for each album, with copies of its photos. Except on APFS drives, they need their space a second time. If you choose something else later, Glider removes these folders." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legt zusätzlich für jedes Album einen Ordner mit Kopien seiner Fotos an. Außer auf Laufwerken mit APFS brauchen sie den Platz ein zweites Mal. Wenn du später etwas anderes wählst, entfernt Glider diese Ordner."
           }
         }
       }
@@ -1691,6 +1751,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gilt für Backups und Prüfungen dieses Presets, auch wenn gerade eine Übertragung läuft. Dateien aus iCloud lädt macOS selbst, dafür gibt es keine Grenze. Wiederherstellen läuft immer mit voller Geschwindigkeit."
+          }
+        }
+      }
+    },
+    "As a list" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Liste"
+          }
+        }
+      }
+    },
+    "As a list and as folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Liste und als Ordner"
           }
         }
       }
@@ -2691,6 +2771,16 @@
         }
       }
     },
+    "Do not save" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht sichern"
+          }
+        }
+      }
+    },
     "Documents" : {
       "localizations" : {
         "de" : {
@@ -3197,6 +3287,16 @@
         }
       }
     },
+    "Filling the folders of your albums" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner deiner Alben werden gefüllt"
+          }
+        }
+      }
+    },
     "Finds files that are damaged or missing at the destination." : {
       "localizations" : {
         "de" : {
@@ -3253,6 +3353,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ordner"
+          }
+        }
+      }
+    },
+    "Folders for albums" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner für Alben"
           }
         }
       }
@@ -3809,6 +3919,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im Backup"
+          }
+        }
+      }
+    },
+    "Include shared albums" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilte Alben einbeziehen"
           }
         }
       }
@@ -6045,16 +6165,6 @@
         }
       }
     },
-    "Save albums as a list" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alben als Liste sichern"
-          }
-        }
-      }
-    },
     "Save and Start New" : {
       "localizations" : {
         "de" : {
@@ -6655,6 +6765,16 @@
         }
       }
     },
+    "The backup does not say which photos belong together." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Backup hält nicht fest, welche Fotos zusammengehören."
+          }
+        }
+      }
+    },
     "The backup ended first" : {
       "localizations" : {
         "de" : {
@@ -6921,6 +7041,16 @@
         }
       }
     },
+    "The destination needs %@ more for the folders of your albums. The photos themselves do not depend on them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für die Ordner deiner Alben fehlen am Ziel %@. Die Fotos selbst hängen nicht davon ab."
+          }
+        }
+      }
+    },
     "The destination reports an error: %@" : {
       "localizations" : {
         "de" : {
@@ -7067,6 +7197,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Ordner ist jetzt woanders"
+          }
+        }
+      }
+    },
+    "The folders of your albums are not up to date yet. The next backup goes on there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Ordner deiner Alben sind noch nicht auf dem neuesten Stand. Das nächste Backup macht dort weiter."
           }
         }
       }
@@ -8255,6 +8395,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine Dateien auf diesem Mac sind nicht betroffen"
+          }
+        }
+      }
+    },
+    "Your own ones and those of others, in a folder of their own. If you turn this off later, their copies stay." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine eigenen und die von anderen, in einem Ordner für sich. Wenn du das später ausschaltest, bleiben ihre Kopien erhalten."
           }
         }
       }

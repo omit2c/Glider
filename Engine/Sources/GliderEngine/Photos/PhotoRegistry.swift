@@ -5,11 +5,13 @@ enum PhotoArea: Int, Sendable, CaseIterable {
     case photos = 0
     /// The lists, and files that would only get in the way next to the photos.
     case library = 1
+    case shared = 2
 
     var name: RelativePath {
         switch self {
         case .photos: try! RelativePath(Preset.Source.photosName)
         case .library: try! RelativePath("Library")
+        case .shared: try! RelativePath("Shared Albums")
         }
     }
 }
@@ -48,7 +50,9 @@ struct PhotoRegistry: Sendable {
         var row: Int64?
         var id: String
         var cloudID: String?
-        /// Year and month, below the area.
+        /// Where its files are, except for those of unknown types.
+        var area = PhotoArea.photos
+        /// Below the area: year and month, or the shared album.
         let folder: String
         let stem: String
         var state = State.present
@@ -120,7 +124,8 @@ extension Catalog {
     }
 
     /// Full paths of copies whose photos are not in the library any more, although Photos has not said that they were deleted.
-    public func missingPhotos() throws -> [RelativePath] {
+    /// Nothing is known about shared albums that the preset leaves out.
+    public func missingPhotos(includesShared: Bool = true) throws -> [RelativePath] {
         let paths = try database.query("""
             SELECT photo_file.area, path FROM photo_file JOIN photo ON photo.id = photo_id WHERE state = \(PhotoRegistry.State.missing.rawValue)
             """) { row in
@@ -133,7 +138,7 @@ extension Catalog {
             let name = try RelativePath(source.folderName)
             for entry in try openEntries(of: source.id) { copies.insert(name.appending(entry.path)) }
         }
-        return paths.map { $0.area.name.appending($0.path) }.filter(copies.contains).sorted()
+        return paths.filter { includesShared || $0.area != .shared }.map { $0.area.name.appending($0.path) }.filter(copies.contains).sorted()
     }
 
     func save(_ progress: PhotoProgress) throws {
@@ -173,10 +178,10 @@ extension Catalog {
             let key = PhotoRegistry.Key(role: .init(rawValue: Int(row.int(1))), fileExtension: row.text(2), position: Int(row.int(3)))
             files[row.int(0), default: [:]][key] = .init(area: area, path: path)
         }
-        let photos = try database.query("SELECT id, local_id, cloud_id, folder, stem, state, details FROM photo ORDER BY id") { row in
-            guard let state = PhotoRegistry.State(rawValue: Int(row.int(5))) else { throw CatalogError.damaged("photo \(row.int(0))") }
+        let photos = try database.query("SELECT id, local_id, cloud_id, folder, stem, state, details, area FROM photo ORDER BY id") { row in
+            guard let state = PhotoRegistry.State(rawValue: Int(row.int(5))), let area = PhotoArea(rawValue: Int(row.int(7))) else { throw CatalogError.damaged("photo \(row.int(0))") }
             return PhotoRegistry.Photo(
-                row: row.int(0), id: row.text(1), cloudID: row.optionalText(2), folder: row.text(3), stem: row.text(4), state: state,
+                row: row.int(0), id: row.text(1), cloudID: row.optionalText(2), area: area, folder: row.text(3), stem: row.text(4), state: state,
                 details: Data(row.blob(6)), files: files[row.int(0)] ?? [:], isChanged: false)
         }
         return try PhotoRegistry(photos, token: database.query("SELECT token FROM photo_library") { $0.optionalBlob(0) }.first ?? nil)
@@ -197,8 +202,8 @@ extension Catalog {
                         [photo.id, photo.cloudID, Int64(photo.state.rawValue), Array(photo.details), known])
                 } else {
                     row = try database.query(
-                        "INSERT INTO photo (local_id, cloud_id, folder, stem, state, details) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-                        [photo.id, photo.cloudID, photo.folder, photo.stem, Int64(photo.state.rawValue), Array(photo.details)]) { $0.int(0) }[0]
+                        "INSERT INTO photo (local_id, cloud_id, area, folder, stem, state, details) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                        [photo.id, photo.cloudID, Int64(photo.area.rawValue), photo.folder, photo.stem, Int64(photo.state.rawValue), Array(photo.details)]) { $0.int(0) }[0]
                 }
                 for (key, place) in photo.files {
                     try database.run(

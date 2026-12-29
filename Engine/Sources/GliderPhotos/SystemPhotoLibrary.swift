@@ -89,17 +89,17 @@ public final class SystemPhotoLibrary: PhotoLibrary {
         }
     }
 
-    private static func options() -> PHFetchOptions {
+    private static func options(_ sources: PHAssetSourceType = .typeUserLibrary) -> PHFetchOptions {
         let options = PHFetchOptions()
         options.includeHiddenAssets = true
         options.includeAllBurstAssets = true
-        options.includeAssetSourceTypes = .typeUserLibrary
+        options.includeAssetSourceTypes = sources
         options.wantsIncrementalChangeDetails = false
         options.prefetchAssetExtendedMetadata = true
         return options
     }
 
-    private static func asset(_ id: String) -> PHAsset? { PHAsset.fetchAssets(withLocalIdentifiers: [id], options: options()).firstObject }
+    private static func asset(_ id: String) -> PHAsset? { PHAsset.fetchAssets(withLocalIdentifiers: [id], options: options([.typeUserLibrary, .typeCloudShared])).firstObject }
 
     private static func item(_ asset: PHAsset) -> PhotoItem {
         var item = PhotoItem(id: asset.localIdentifier, created: asset.creationDate, files: files(of: asset).map(\.file))
@@ -146,6 +146,27 @@ public final class SystemPhotoLibrary: PhotoLibrary {
             }
         }
         visit(PHCollection.fetchTopLevelUserCollections(with: nil), in: [])
+        try requireAccess()
+        return albums
+    }
+
+    public func sharedAlbums(_ body: (PhotoItem) throws -> Void) throws -> [PhotoAlbum] {
+        var albums: [PhotoAlbum] = [], left = sample ?? .max
+        let found = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumCloudShared, options: nil)
+        for index in 0..<found.count {
+            let album = found.object(at: index)
+            let members = PHAsset.fetchAssets(in: album, options: Self.options(.typeCloudShared))
+            var ids: [String] = []
+            for index in 0..<min(members.count, left) {
+                try autoreleasepool {
+                    let item = Self.item(members.object(at: index))
+                    ids.append(item.id)
+                    try body(item)
+                }
+            }
+            left -= ids.count
+            albums.append(PhotoAlbum(id: album.localIdentifier, name: album.localizedTitle ?? "", items: ids, isShared: true))
+        }
         try requireAccess()
         return albums
     }

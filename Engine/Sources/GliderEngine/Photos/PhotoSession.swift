@@ -52,7 +52,7 @@ final class PhotoSession: Sendable {
         self.patience = patience
     }
 
-    var sources: [any SourceAccess] { PhotoArea.allCases.map { PhotoAccess(area: $0, session: self) } }
+    var sources: [any SourceAccess] { PhotoArea.allCases.filter { $0 != .shared || settings.includesShared }.map { PhotoAccess(area: $0, session: self) } }
 
     func file(at path: RelativePath) -> File? { state.withLock { $0.files[path] } }
     func owner(of path: RelativePath) -> (item: String, key: PhotoRegistry.Key)? { state.withLock { $0.owners[path] } }
@@ -102,6 +102,8 @@ final class PhotoSession: Sendable {
             if look.isOtherLibrary { known[index].isSameFolder = false }
             // Said about the library, so it goes for everything that comes from it.
             if request.approval.allowsEmptySource { known[index].mayBeEmpty = true }
+            // Shared albums come and go. If all are gone, the look says about each photo what that means.
+            if known[index].name == PhotoArea.shared.name, look.isUsable { known[index].mayBeEmpty = true }
             // Lists are written anew at the end anyway.
             guard known[index].name == PhotoArea.library.name else { continue }
             for entry in known[index].open where PhotoLists.names.contains(entry.path) {
@@ -143,6 +145,36 @@ final class PhotoSession: Sendable {
             state.withLock { $0.lists[PhotoArea.library.name.appending(path)] = List(contents: contents, facts: facts) }
             let change: ChangePlan.Item.Change = if let problem { .repair(isMissing: problem == .missing) } else { isOpen ? .changed : .new }
             return ChangePlan.Item(path: path, facts: facts, change: change, previous: known)
+        }
+    }
+
+    /// What belongs into the folders for the albums, and nothing in them if the preset makes none any more. Returns nothing if
+    /// this look says too little, or if there is nothing to do.
+    func albumFolders(_ catalog: Catalog) async throws -> [AlbumFolders.Album]? {
+        let (registry, albums, isUsable) = state.withLock { ($0.registry, $0.albums, $0.isUsable) }
+        guard isUsable else { return nil }
+        guard settings.albums == .folders else { return try await catalog.albumCopies().isEmpty ? nil : [] }
+        let copies = Dictionary((try await copies(in: catalog)[.photos] ?? []).filter { $0.endRun == nil }.map { ($0.path, $0.version) }) { first, _ in first }
+        func photo(_ id: String) -> AlbumFolders.Photo? {
+            guard let photo = registry[id], photo.area == .photos else { return nil }
+            func file(_ roles: PhotoRole...) -> AlbumFolders.File? {
+                for role in roles {
+                    let places = photo.files.filter { $0.key.role == role }.map(\.value).sorted { $0.path < $1.path }
+                    for place in places {
+                        guard let version = copies[place.path], version.kind == .file, version.destination != nil,
+                              let end = place.path.description.split(separator: ".").last else { continue }
+                        return .init(source: place.fullPath, version: version, ending: String(end))
+                    }
+                }
+                return nil
+            }
+            guard let main = file(.editedPhoto, .editedVideo, .photo, .video, .audio) else { return nil }
+            let movie = file(.editedPairedVideo, .pairedVideo)
+            return .init(id: id, stem: photo.stem, files: [main] + (movie.map { $0.ending.lowercased() == main.ending.lowercased() ? [] : [$0] } ?? []))
+        }
+        return albums.filter { !$0.isShared }.map { album in
+            var seen: Set<String> = []
+            return .init(album: album, photos: album.items.filter { seen.insert($0).inserted }.compactMap(photo))
         }
     }
 
@@ -217,7 +249,10 @@ private struct Look: Sendable {
     /// False if nothing may follow from this look.
     var isUsable = false
 
+    /// Those of the own library first.
     private var items: [PhotoItem] = []
+    /// The folder below the shared albums, for each item there.
+    private var sharedFolders: [String: String] = [:]
     /// What the backup has of all this, by its full path.
     private var known: [RelativePath: Catalog.Entry] = [:]
     /// The part of it that the registry had never heard of.
@@ -243,14 +278,31 @@ private struct Look: Sendable {
         // The oldest first, so that it gets the plain name whatever the order of the library is.
         items.sort { ($0.created ?? .distantFuture, $0.id) < ($1.created ?? .distantFuture, $1.id) }
         if settings.albums != .none { albums = try library.albums() }
+        let own = ids
+        var sharedAlbums: [PhotoAlbum] = []
+        if settings.includesShared {
+            var shared: [PhotoItem] = []
+            sharedAlbums = try library.sharedAlbums { item in
+                try job.checkpoint()
+                guard ids.insert(item.id).inserted else { return }
+                shared.append(item)
+                request.progress(items.count + shared.count)
+            }
+            items += shared.sorted { ($0.created ?? .distantFuture, $0.id) < ($1.created ?? .distantFuture, $1.id) }
+            if settings.albums != .none { albums += sharedAlbums }
+        }
 
         let wasPresent = Set(old.photos.lazy.filter { $0.state == .present }.map(\.id))
         let new = items.filter { old[$0.id] == nil }
-        var missing = registry.photos.indices.filter { !ids.contains(registry.photos[$0].id) }
+        // Without a look at the shared albums, nothing is known about what is in them.
+        var missing = registry.photos.indices.filter { position in
+            let photo = registry.photos[position]
+            return !ids.contains(photo.id) && (settings.includesShared || photo.area != .shared)
+        }
         // Asking takes long. A preview only needs them to find items again.
         var cloudIDs: [String: String] = [:]
         if request.isRun || !missing.isEmpty {
-            let unknown = registry.photos.lazy.filter { $0.cloudID == nil && ids.contains($0.id) }.map(\.id).prefix(500)
+            let unknown = registry.photos.lazy.filter { $0.cloudID == nil && $0.area != .shared && ids.contains($0.id) }.map(\.id).prefix(500)
             for part in (new.map(\.id) + unknown).chunks(of: 100) {
                 try job.checkpoint()
                 cloudIDs.merge(try library.cloudIdentifiers(of: part)) { $1 }
@@ -266,21 +318,25 @@ private struct Look: Sendable {
             registry.change(at: position) { $0.id = item.id }
         }
         missing.removeAll { ids.contains(registry.photos[$0].id) }
+        findFolders(of: sharedAlbums, besides: own)
 
-        let present = wasPresent.intersection(ids).count + foundAgain.count
+        // Shared albums say nothing about whose library this is.
+        let present = wasPresent.intersection(own).count + foundAgain.intersection(own).count
         // Whoever treats missing photos as deleted has seen a list of them, and not another library.
-        let unconfirmed = missing.count { registry.photos[$0].state == .present && !deleted.contains(registry.photos[$0].id) }
-        if !items.isEmpty, unconfirmed > present, !request.approval.allowsNewFolder {
+        let unconfirmed = missing.count { registry.photos[$0].area != .shared && registry.photos[$0].state == .present && !deleted.contains(registry.photos[$0].id) }
+        if !own.isEmpty, unconfirmed > present, !request.approval.allowsNewFolder {
             isOtherLibrary = true
             return
         }
         // Without any item, the planner asks whether the source may be empty.
-        guard !items.isEmpty || request.approval.allowsEmptySource || !old.photos.contains(where: { $0.state != .deleted }) else { return }
+        guard !own.isEmpty || request.approval.allowsEmptySource || !old.photos.contains(where: { $0.area != .shared && $0.state != .deleted })
+        else { return }
         isUsable = true
         for position in missing {
             let photo = registry.photos[position]
             let isConfirmed = photo.files.values.contains { request.approval.deletedPhotos.contains($0.fullPath) }
-            if deleted.contains(photo.id) || isConfirmed { registry.setState(.deleted, at: position) } else if photo.state == .present {
+            // Whoever leaves a shared album has deleted nothing, whatever Photos says about it. So only the user can decide.
+            if deleted.contains(photo.id) && photo.area != .shared || isConfirmed { registry.setState(.deleted, at: position) } else if photo.state == .present {
                 registry.setState(.missing, at: position)
             }
         }
@@ -301,15 +357,30 @@ private struct Look: Sendable {
         addTheRest(settings)
     }
 
+    /// An album keeps the folder that its photos have already, also under a new name.
+    private mutating func findFolders(of albums: [PhotoAlbum], besides own: Set<String>) {
+        var taken = Set(registry.photos.lazy.filter { $0.area == .shared }.map { SearchText.fold(Array($0.folder.utf8)) })
+        // In an order that does not depend on names, so that two albums with the same one do not take turns.
+        for album in albums.sorted(by: { $0.id < $1.id }) {
+            let known = album.items.first { registry[$0]?.area == .shared }.flatMap { registry[$0]?.folder }
+            let folder = known ?? PhotoNames.folder(for: album) { taken.insert(SearchText.fold(Array($0.utf8))).inserted }
+            for item in album.items where sharedFolders[item] == nil && !own.contains(item) { sharedFolders[item] = folder }
+        }
+    }
+
     /// Finds or chooses the paths of an item and says what they hold now.
     private mutating func add(_ item: PhotoItem, _ cloudID: String?, _ library: any PhotoLibrary, _ names: inout PhotoNames) throws {
         paths[item.id] = []
         if registry[item.id] == nil {
-            let place = names.place(for: item) { path in
-                guard let copy = strangers[PhotoArea.photos.name.appending(path)]?.version else { return false }
-                return item.files.contains { $0.role.isOriginal && item.facts(of: $0).hasSizeAndTime(of: copy) }
+            let album = sharedFolders[item.id], area = album == nil ? PhotoArea.photos : .shared
+            let place = names.place(for: item, inShared: album) { path in
+                guard let copy = strangers[area.name.appending(path)]?.version else { return false }
+                return item.files.contains {
+                    let facts = item.facts(of: $0)
+                    return $0.role.isOriginal && ($0.size == nil ? facts.hasTime(of: copy) : facts.hasSizeAndTime(of: copy))
+                }
             }
-            registry.add(.init(id: item.id, folder: place.folder, stem: place.stem))
+            registry.add(.init(id: item.id, area: place.area, folder: place.folder, stem: place.stem))
         }
         let position = registry.positions[item.id]!
         registry.setState(.present, at: position)
@@ -343,7 +414,7 @@ private struct Look: Sendable {
             incomplete.append(.init(item: .init(source: place.area.name, path: place.path), reason: .noOriginal))
         }
         if originals.isEmpty, let path = try? RelativePath(registry.photos[position].folder + "/" + registry.photos[position].stem) {
-            incomplete.append(.init(item: .init(source: PhotoArea.photos.name, path: path), reason: .noOriginal))
+            incomplete.append(.init(item: .init(source: registry.photos[position].area.name, path: path), reason: .noOriginal))
         }
         if originals.isEmpty || incomplete.count > missing { paths[item.id] = [] }
     }

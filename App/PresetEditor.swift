@@ -117,15 +117,21 @@ struct PresetEditor: View {
                     Text("Originals and edited versions, sorted by year and month").font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            Toggle(isOn: $draft.savesAlbums) {
-                Text("Save albums as a list")
-                Text("Says which photos are in which album, so that somebody can put them together again.")
+            Picker(selection: $draft.photos.albums) {
+                ForEach([PhotoSettings.Albums.list, .folders, .none], id: \.self) { Text(Texts.albums($0)).tag($0) }
+            } label: {
+                Text("Albums")
+                Text(Texts.explanation(draft.photos.albums))
+            }
+            Toggle(isOn: $draft.photos.includesShared) {
+                Text("Include shared albums")
+                Text("Your own ones and those of others, in a folder of their own. If you turn this off later, their copies stay.")
             }
             PhotosAccessNotice(beforeAsking: false)
         } header: {
             Text("Back Up")
         } footer: {
-            Text("A Shared Library is included. Shared albums and photos in a locked Hidden album are not.")
+            Text("A Shared Library is included. Photos in a locked Hidden album are not.")
         }
     }
 
