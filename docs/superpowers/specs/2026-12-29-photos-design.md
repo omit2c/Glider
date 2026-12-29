@@ -148,7 +148,8 @@ An item is known by its identifier, not by its path.
 1. First everything that is on the Mac.
 2. Then the downloads, from small to large, up to 4 at once.
 3. Before each download, Glider checks that the reserve stays free, counting the temporary copy and the one Photos keeps.
-4. If it would not, no further download starts. What has arrived is backed up, and the backup ends with "Not enough space on this Mac. 5,580 photos are left." The next one goes on there.
+4. If it would not, the backup waits until Photos has given space back, and then goes on by itself. Until then, other backups may run, also to the same destination.
+5. If nothing has fitted for 90 minutes, what has arrived is backed up, and the backup ends with "Not enough space on this Mac. 5,580 photos are left." The next one goes on there.
 
 In the catalog this is a backup with omissions like any other, with one reason for all photos that are left. So time travel, confirmed deletions and retention need no new rules. Only the app shows it differently: as progress of a first backup and not as thousands of problems. Automatic backups keep their schedule, and Glider reports it once, not every day.
 
@@ -158,7 +159,7 @@ A download without any progress for 5 minutes is cancelled and tried again later
 
 Photos that failed to download come last in the next backup. Otherwise a few of them could keep all others waiting for good.
 
-**Whether Photos gives space back:** it does. 14 minutes after the probe's downloads, all 41 files were still on the Mac, and after 61 minutes none was. The disk was almost full at that time. Whether it takes as long, or happens at all, with a lot of free space is not known. So one backup can use only what is free above the reserve, and a large library needs many of them.
+**Whether Photos gives space back:** it does. 14 minutes after the probe's downloads, all 41 files were still on the Mac, and after 61 minutes none was. The disk was almost full at that time. Whether it takes as long, or happens at all, with a lot of free space is not known. Without waiting, one backup could use only what is free above the reserve, and a large library would need many of them. That is why a backup waits, which the user decided on December 29, 2026 after this measurement.
 
 Known limits:
 

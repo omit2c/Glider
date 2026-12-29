@@ -16,6 +16,9 @@ struct CloudLane: Sendable {
     let releaseTime: Duration
     /// How long a file has to be here before its release.
     let settling: Duration
+    /// How often to look whether photos fit again, and how long to wait for that.
+    let spaceChecks: Duration
+    let spacePatience: Duration
     /// Work whose contents were on this Mac during the scan and are not any more.
     let late = LateJobs()
 
@@ -56,7 +59,7 @@ struct CloudLane: Sendable {
 
     final class LateJobs: Sendable {
         private let jobs = Mutex<[CloudJob]>([])
-        func add(_ work: CloudJob.Work) { jobs.withLock { $0.append(CloudJob(work: work, isLate: true)) } }
+        func add(_ work: CloudJob.Work, isMissing: Bool = true) { jobs.withLock { $0.append(CloudJob(work: work, isLate: isMissing)) } }
         func take() -> [CloudJob] { jobs.withLock { jobs in defer { jobs = [] }; return jobs } }
     }
 }

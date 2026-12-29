@@ -19,6 +19,10 @@ public final class RunCoordinator: Sendable {
         public var downloads = Duration.seconds(180)
         /// How long Photos may be silent before Glider gives up on a file.
         public var photos = Duration.seconds(300)
+        /// How often to look whether Photos has given space back, and for how long since the last photo that fitted.
+        /// Measured were between 14 and 61 minutes.
+        public var spaceChecks = Duration.seconds(30)
+        public var space = Duration.seconds(90 * 60)
         /// How long macOS may take to release a local copy. Measured were 0.3 to 0.6 seconds.
         public var releases = Duration.seconds(15)
         /// How long a file stays after its download before it is released. Measured was that macOS fetches it
@@ -518,7 +522,8 @@ public final class RunCoordinator: Sendable {
             session: cloud, downloads: .init("Glider downloads", threads: preset.concurrency.downloads ?? ConcurrencyLimits.cloud.start),
             releases: .init("Glider releases", threads: 4), proof: try await proof(store), budget: budget,
             reserve: preset.freeSpaceReserve ?? Preset.defaultFreeSpaceReserve, patience: patience.downloads,
-            releaseTime: patience.releases, settling: patience.settling)
+            releaseTime: patience.releases, settling: patience.settling,
+            spaceChecks: patience.spaceChecks, spacePatience: patience.space)
         let phase = CopyPhase(
             store: store, ledger: ledger, meter: meter, matcher: matcher, cloudMode: preset.cloudMode, strategy: preset.strategy,
             smallFiles: pools.small, largeFiles: pools.large, stallLimit: stallLimit, retryDelays: patience.retries,

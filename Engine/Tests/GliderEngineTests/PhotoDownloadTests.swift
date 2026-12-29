@@ -95,6 +95,40 @@ import Testing
         try requireCopies(of: [10, 20, 30, 40, 50])
     }
 
+    @Test func aBackupGoesOnOncePhotosGivesSpaceBack() async throws {
+        try library.change { state in
+            for size in 1...4 { state.items["\(size * 10)"] = photo(size * 10) }
+            state.items["100"] = photo(100, isLocal: true)
+            // Large enough to be checked before the downloads. Its contents are shorter, so it is read, but not backed up.
+            state.items["video"] = photo(5, isLocal: true)
+            state.items["video"]!.files[0].announced = 100_000_000
+        }
+        let lowest = limitSpace(to: 1_070)
+        let coordinator = backup.photoCoordinator(library, space: .seconds(60))
+        let waiting: Task<Int, any Error> = Task { [backup] in
+            var count = 0, wasWaiting = false
+            for await progress in coordinator.progress {
+                let isWaiting = progress.phase == .waitingForSpace
+                if isWaiting, !wasWaiting {
+                    count += 1
+                    #expect(lowest() >= 1_000)
+                    // What is copied is safe already.
+                    let copied = try files()
+                    #expect(copied.contains(path(10)))
+                    backup.cloud.change { $0.space = 1_000_000_000 }
+                }
+                wasWaiting = isWaiting
+            }
+            return count
+        }
+        let report = await coordinator.run()
+        #expect(try await waiting.value == 1)
+        #expect(reasons(report) == [path(5): .changedWhileCopying])
+        #expect(report.photos == PhotoProgress(items: 6, backedUp: 5))
+        #expect(report.times[.waitingForSpace] != nil)
+        try requireCopies(of: [10, 20, 30, 40, 100])
+    }
+
     @Test func anItemCountsOnceAllOfItIsBackedUp() async throws {
         try library.change { state in
             var live = photo(10, isLocal: true)

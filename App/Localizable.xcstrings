@@ -7599,6 +7599,16 @@
         }
       }
     },
+    "Waiting for space on this Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf Platz auf diesem Mac"
+          }
+        }
+      }
+    },
     "Waiting for the destination" : {
       "localizations" : {
         "de" : {
@@ -7875,6 +7885,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS lässt Glider keine weiteren Threads starten. Beende Glider und öffne es wieder."
+          }
+        }
+      }
+    },
+    "macOS frees the space of downloaded photos after a while. Glider goes on by itself then." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS gibt den Platz geladener Fotos nach einer Weile wieder frei. Glider macht dann von selbst weiter."
           }
         }
       }

@@ -105,6 +105,25 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(!app.isWorking && first.status == .complete && second.status == .complete)
     }
 
+    /// Photos can take an hour to give space back, and until then nobody uses the destination.
+    @Test func waitingForSpaceDoesNotHoldUpOthers() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        let photos = try fixture.addPreset(), other = try app.duplicate(photos, name: "Other")
+        let job = Job(.backup)
+        photos.job = job
+        app.running = [photos]
+        job.phaseChanged = { app.startNext() }
+        app.startBackup(other)
+        #expect(other.isQueued)
+        var progress = RunProgress()
+        progress.phase = .waitingForSpace
+        job.update(progress)
+        #expect(job.bottleneck == .space && other.job != nil)
+        await fixture.wait(other)
+        #expect(other.status == .complete)
+    }
+
     @Test func aDestinationThatIsAwayDoesNotHoldUpOthers() async throws {
         let fixture = try AppFixture(), app = fixture.app
         try fixture.write("one", to: "a.txt")

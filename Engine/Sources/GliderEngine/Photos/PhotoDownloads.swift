@@ -3,7 +3,8 @@ import Foundation
 /// Photos that are only in iCloud.
 ///
 /// Photos keeps what it has downloaded, and nobody but macOS can free that space again, which takes about an hour. So
-/// this stops while there is still enough space, and the next backup goes on there.
+/// this stops while there is still enough space, and goes on as soon as there is more. If that takes too long, the next
+/// backup goes on there.
 extension CopyPhase {
     /// More were slower.
     private static let downloadsAtOnce = 4
@@ -45,7 +46,7 @@ extension CopyPhase {
                 running -= 1
             }
             // The system may take a moment to give back the space of temporary files.
-            var delays = retryDelays[...]
+            var delays = retryDelays[...], waited = Duration.zero
             for (index, work) in all.enumerated() {
                 if running == maximum { try await waitForOne() }
                 let size = work.item.contentSize
@@ -58,6 +59,8 @@ extension CopyPhase {
                     let free = try await freeSpace(at: work.source.access.downloadPlace)
                     if case .granted(let share) = budget.take(needed, missing: needed, free: free, arrived: arrived) {
                         let limit = size > 0 ? size : (free - cloud.reserve) / 2
+                        if waited > .zero { meter.change { $0.phase = .copying } }
+                        waited = .zero
                         running += 1
                         group.addTask {
                             defer { share.giveBack() }
@@ -67,7 +70,17 @@ extension CopyPhase {
                     }
                     if running > 0 { try await waitForOne() } else if let delay = delays.popFirst() {
                         try await Task.sleep(for: delay)
+                    } else if waited < cloud.spacePatience {
+                        if waited == .zero {
+                            // This can take hours, and what is copied should be safe until then.
+                            try await ledger.commitAll()
+                            meter.change { $0.phase = .waitingForSpace }
+                        }
+                        try await Task.sleep(for: cloud.spaceChecks)
+                        // Only naps count, so a sleeping Mac does not use up the time.
+                        waited += cloud.spaceChecks
                     } else {
+                        meter.change { $0.phase = .copying }
                         return Array(all[index...])
                     }
                 }
@@ -101,19 +114,16 @@ extension CopyPhase {
     }
 
     /// Contents that are on this Mac only need space for the temporary copy. Small ones do not count, because they are gone
-    /// in no time. Returns nothing for them, and for a folder, where no copy is made.
+    /// in no time. Returns nothing for them, and for a folder, where no copy is made. Throws `CloudError.noSpace`.
     func spaceForCopy(of work: Work) async throws -> DownloadShare? {
         guard work.isLarge, work.source.access.folder == nil else { return nil }
-        var delays = retryDelays[...]
         while true {
             try await gate.wait()
             let size = work.item.contentSize, arrived = copySpace.arrived
             let free = try await freeSpace(at: work.source.access.downloadPlace)
             if case .granted(let share) = copySpace.take(size, missing: size, free: free, arrived: arrived) { return share }
-            if copySpace.isInUse { try await Task.sleep(for: .milliseconds(250)) } else if let delay = delays.popFirst() {
-                // Another copy may be gone only since the look at the disk.
-                try await Task.sleep(for: delay)
-            } else { throw CloudError.noSpace }
+            guard copySpace.isInUse else { throw CloudError.noSpace }
+            try await Task.sleep(for: .milliseconds(250))
         }
     }
 

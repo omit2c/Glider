@@ -192,6 +192,7 @@ enum Texts {
         switch job.bottleneck {
         case .paused: return String(localized: "Paused")
         case .destination: return String(localized: "Waiting for the destination")
+        case .space: return String(localized: "Waiting for space on this Mac")
         case .iCloud: return String(localized: "Waiting for iCloud")
         case nil: break
         }
@@ -204,6 +205,7 @@ enum Texts {
         case (.copying, .restore): return String(localized: "Restoring")
         case (.copying, _): return String(localized: "Copying")
         case (.waitingForDestination, _): return String(localized: "Waiting for the destination")
+        case (.waitingForSpace, _): return String(localized: "Waiting for space on this Mac")
         case (.finishing, _): return String(localized: "Finishing")
         case (.removing, _): return String(localized: "Removing old copies")
         case (.checking, _): return String(localized: "Checking the backup")
@@ -275,6 +277,7 @@ enum Texts {
         case .creatingFolders: String(localized: "Creating folders")
         case .copying: String(localized: "Copying")
         case .waitingForDestination: String(localized: "Waiting for the destination")
+        case .waitingForSpace: String(localized: "Waiting for space on this Mac")
         case .finishing: String(localized: "Finishing")
         case .removing: String(localized: "Removing old copies")
         case .checking: String(localized: "Checking the backup")

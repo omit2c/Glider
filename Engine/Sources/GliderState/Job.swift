@@ -86,7 +86,8 @@ import Observation
         Task { await pauseWork(value) }
     }
 
-    /// Not while paused or without a destination, which could take hours.
+    /// Not while paused or without a destination, which could take hours. Waiting for space ends by itself, and without this
+    /// a first backup of photos would not get on at night.
     private func stayAwake() {
         let isNeeded = isWorking && !isPaused && progress.phase != .waitingForDestination
         if isNeeded, activity == nil {
@@ -104,11 +105,12 @@ import Observation
     }
 
     /// What holds up the job, if it is something the user can understand and maybe change.
-    public enum Bottleneck: Hashable, Sendable { case paused, destination, iCloud }
+    public enum Bottleneck: Hashable, Sendable { case paused, destination, space, iCloud }
 
     public var bottleneck: Bottleneck? {
         if isPaused { return .paused }
         if progress.phase == .waitingForDestination { return .destination }
+        if progress.phase == .waitingForSpace { return .space }
         let isIdle = progress.bytesPerSecond < 1 && estimate.filesPerSecond.map { $0 < 0.1 } ?? true
         return progress.phase == .copying && progress.downloadsRunning > 0 && isIdle ? .iCloud : nil
     }

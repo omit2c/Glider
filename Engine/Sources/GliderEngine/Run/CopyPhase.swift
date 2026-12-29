@@ -274,6 +274,10 @@ struct CopyPhase: Sendable {
         } catch SourceError.offloaded {
             if try await !isLeftForCloud(work) { portion.finish() }
             return try await ledger.commitIfDue()
+        } catch CloudError.noSpace where isCounted {
+            // It is on this Mac, but waits for space like those that are not.
+            cloud.late.add(.file(work), isMissing: false)
+            return try await ledger.commitIfDue()
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
             await ledger.omit([.init(item: work.reportItem, reason: reason)])

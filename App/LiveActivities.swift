@@ -60,6 +60,7 @@ import Observation
                 switch $0 {
                 case .paused: "pause.fill"
                 case .destination: "externaldrive.fill"
+                case .space: "internaldrive.fill"
                 case .iCloud: "icloud.fill"
                 }
             })

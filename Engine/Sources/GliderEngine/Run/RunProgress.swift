@@ -12,6 +12,8 @@ public struct RunProgress: Hashable, Sendable {
         case copying
         /// The destination is gone. Glider looks for it again and again.
         case waitingForDestination
+        /// Nothing fits on this Mac any more until Photos gives back the space of its downloads.
+        case waitingForSpace
         case finishing
         /// A cleanup deletes copies.
         case removing

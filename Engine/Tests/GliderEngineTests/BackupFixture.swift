@@ -77,10 +77,11 @@ final class BackupFixture: Sendable {
 
     /// For a preset with photos. An approval is for all of its sources.
     func photoCoordinator(
-        _ library: any PhotoLibrary, _ approval: Approval? = nil, reconnects: [Duration] = [], hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
+        _ library: any PhotoLibrary, _ approval: Approval? = nil, reconnects: [Duration] = [], space: Duration = .milliseconds(50), hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
         var patience = RunCoordinator.Patience(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: reconnects)
         patience.photos = .seconds(20)
+        (patience.spaceChecks, patience.space) = (.milliseconds(5), space)
         return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: writer,
             approvals: approval.map { approval in Dictionary(uniqueKeysWithValues: PhotoArea.allCases.map { ($0.name, approval) }) } ?? [:],

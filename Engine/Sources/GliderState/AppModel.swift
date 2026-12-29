@@ -244,7 +244,7 @@ import Observation
     // MARK: Backup
 
     /// One preset backs up at a time, with many files in parallel. Others wait for their turn, but not for a
-    /// destination that is away or while another one is checked.
+    /// destination that is away, for space on this Mac, or while another one is checked.
     public func startBackup(
         _ model: PresetModel, approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, isAutomatic: Bool = false
     ) {
@@ -255,8 +255,10 @@ import Observation
     }
 
     func startNext() {
-        guard running.allSatisfy({ [.waitingForDestination, .checking].contains($0.job?.progress.phase) }),
-              let index = queue.firstIndex(where: { request in !running.contains { sharesDestination($0, request.model) } }) else { return }
+        // Whoever waits for space leaves the destination alone.
+        let busy = running.filter { $0.job?.progress.phase != .waitingForSpace }
+        guard busy.allSatisfy({ [.waitingForDestination, .checking].contains($0.job?.progress.phase) }),
+              let index = queue.firstIndex(where: { request in !busy.contains { sharesDestination($0, request.model) } }) else { return }
         let request = queue.remove(at: index)
         running.append(request.model)
         request.model.isQueued = false
