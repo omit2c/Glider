@@ -43,6 +43,7 @@ struct MenuBarLabel: View {
 struct MenuBarMenu: View {
     let app: AppModel
     let navigation: Navigation
+    let updates: Updates
 
     var body: some View {
         ForEach(app.presets) { model in
@@ -77,6 +78,11 @@ struct MenuBarMenu: View {
         }
         if app.presets.isEmpty { Text("No presets yet") }
         Divider()
+        if updates.isWaiting {
+            Text("Updates when nothing is running")
+        } else if let version = updates.available {
+            Button("Update to Glider \(version)…") { updates.check() }
+        }
         Button("Open Glider") { navigation.showWindow() }
         Button("Settings…") { navigation.showSettings() }
         Divider()

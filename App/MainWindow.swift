@@ -23,7 +23,12 @@ struct MainWindow: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) { UnreadablePresets() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    UnreadablePresets()
+                    UpdateButton()
+                }
+            }
         } detail: {
             if let model = app.model(navigation.selection) {
                 PresetView(model: model).id(model.id)

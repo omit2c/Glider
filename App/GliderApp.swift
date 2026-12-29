@@ -11,12 +11,13 @@ import SwiftUI
                 .environment(delegate.app)
                 .environment(delegate.navigation)
                 .environment(delegate.services)
+                .environment(delegate.updates)
         }
         .defaultSize(width: 980, height: 700)
         // `MenuBarLabel` opens it, unless macOS has opened Glider at login.
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
-        .commands { AppCommands(app: delegate.app, navigation: delegate.navigation) }
+        .commands { AppCommands(app: delegate.app, navigation: delegate.navigation, updates: delegate.updates) }
 
         // Not a `Settings` scene, because that one cannot have a toolbar next to its title.
         Window("Settings", id: Navigation.WindowID.settings.rawValue) {
@@ -24,6 +25,7 @@ import SwiftUI
                 .environment(delegate.app)
                 .environment(delegate.navigation)
                 .environment(delegate.services)
+                .environment(delegate.updates)
         }
         .defaultSize(width: 800, height: 620)
         .windowToolbarStyle(.unified)
@@ -32,7 +34,7 @@ import SwiftUI
         .commandsRemoved()
 
         MenuBarExtra {
-            MenuBarMenu(app: delegate.app, navigation: delegate.navigation)
+            MenuBarMenu(app: delegate.app, navigation: delegate.navigation, updates: delegate.updates)
         } label: {
             MenuBarLabel(app: delegate.app, navigation: delegate.navigation)
         }
@@ -43,6 +45,7 @@ import SwiftUI
     let app: AppModel
     let navigation = Navigation()
     let services: AutomationServices
+    let updates: Updates
 
     override init() {
         var folder = AppModel.defaultFolder
@@ -55,6 +58,7 @@ import SwiftUI
         let autopilot = Autopilot(app, state: { await monitor.state() }, notify: { notifications.show($1, about: $0) })
         services = AutomationServices(autopilot, monitor, notifications)
         navigation.autopilot = autopilot
+        updates = Updates(app, navigation)
         super.init()
     }
 
@@ -76,6 +80,7 @@ import SwiftUI
             services.monitor.start { [services] in services.autopilot.handle($0) }
             services.autopilot.start()
         }
+        updates.start()
         if #available(macOS 27.3, *) { Task { await LiveActivities.follow(app) } }
     }
 
@@ -184,10 +189,14 @@ import SwiftUI
 struct AppCommands: Commands {
     let app: AppModel
     let navigation: Navigation
+    let updates: Updates
 
     private var model: PresetModel? { app.model(navigation.selection) }
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if updates.isSupported { Button("Check for Updates…") { updates.check() }.disabled(updates.isWaiting) }
+        }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { navigation.showSettings() }.keyboardShortcut(",")
         }

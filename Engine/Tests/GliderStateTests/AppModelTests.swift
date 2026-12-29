@@ -92,6 +92,18 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(first.preset.backupSetID != second.preset.backupSetID)
     }
 
+    /// An update restarts Glider only then.
+    @Test func idleComesAfterTheLastBackupInTheQueue() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        let first = try fixture.addPreset(), second = try app.duplicate(first, name: "Copy")
+        await app.idle()
+        app.startBackup(first)
+        app.startBackup(second)
+        await app.idle()
+        #expect(!app.isWorking && first.status == .complete && second.status == .complete)
+    }
+
     @Test func aDestinationThatIsAwayDoesNotHoldUpOthers() async throws {
         let fixture = try AppFixture(), app = fixture.app
         try fixture.write("one", to: "a.txt")

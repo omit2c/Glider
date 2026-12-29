@@ -570,6 +570,9 @@
     "Changes apply to the next backup." : {},
     "Change…" : {},
     "Check Backup" : {},
+    "Check Now" : {},
+    "Check for Updates…" : {},
+    "Check for updates automatically" : {},
     "Checking the backup" : {},
     "Choose" : {},
     "Choose Another Folder" : {},
@@ -682,6 +685,17 @@
     "GLIDER" : {},
     "General" : {},
     "Glider" : {},
+    "Glider %@" : {},
+    "Glider %@ is available. You have %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Glider %1$@ is available. You have %2$@."
+          }
+        }
+      }
+    },
     "Glider Log %@" : {},
     "Glider backs up these folders and does not ask about them again." : {},
     "Glider creates a folder “Glider Backups” in the folder you choose." : {},
@@ -812,6 +826,7 @@
         }
       }
     },
+    "Once a day. Glider sends nothing about your Mac or your files, and asks before it installs anything." : {},
     "Only for presets that run in certain networks. macOS calls this permission Location Services." : {},
     "Only in certain Wi-Fi networks" : {},
     "Only in iCloud" : {},
@@ -868,6 +883,7 @@
     "Read every copy" : {},
     "Reading the catalog at the destination" : {},
     "Reading the copy of %@ back" : {},
+    "Ready to Update" : {},
     "Recommend to exclude folders from" : {},
     "Recommended" : {},
     "Recommended Exclusions" : {},
@@ -900,6 +916,7 @@
     "Replaced or deleted %@" : {},
     "Replaced packages that were kept" : {},
     "Replaced versions are gone for good." : {},
+    "Restarts when nothing is running" : {},
     "Restore" : {},
     "Restore Everything…" : {},
     "Restore Here" : {},
@@ -1039,6 +1056,7 @@
     "This Mac has lost its record of this backup. It can be read from the destination." : {},
     "This backup has earlier states that another strategy would destroy. Edit the preset to start a new backup." : {},
     "This cannot be undone." : {},
+    "This copy was built from source, so it does not update itself." : {},
     "This file may be missing from now on" : {},
     "This folder belongs to another backup." : {},
     "This is another folder than before. Its backup stays as it is until you confirm that." : {},
@@ -1064,6 +1082,10 @@
     "Unchanged" : {},
     "Unchanged: %@" : {},
     "Untitled" : {},
+    "Update Available" : {},
+    "Update to Glider %@…" : {},
+    "Updates" : {},
+    "Updates when nothing is running" : {},
     "Use this backup on this Mac?" : {},
     "Used by %@. Changes apply to the next backup." : {},
     "Used by %@. The next backup includes what this profile leaves out." : {},

@@ -10,6 +10,7 @@ Glider is a native macOS backup app for iCloud Drive and other folders. It copie
 - [Implementation plan](docs/superpowers/plans/2026-12-28-glider.md)
 - [Results of experiments](docs/decisions)
 - [Acceptance of the first version](docs/acceptance.md)
+- [How to release a version](docs/releasing.md)
 
 ## Build
 
@@ -37,4 +38,4 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Released copies update themselves with [Sparkle](https://sparkle-project.org), which has [its own license](App/Licenses/Sparkle.txt).

@@ -129,10 +129,12 @@ private struct GeneralSettings: View {
     /// What the search finds on this page.
     static var names: [String] {
         [String(localized: "General"), String(localized: "Open Glider at login"), String(localized: "Permissions"),
-         String(localized: "Notifications"), String(localized: "Name of the Wi-Fi network")]
+         String(localized: "Notifications"), String(localized: "Name of the Wi-Fi network"),
+         String(localized: "Updates"), String(localized: "Check for updates automatically")]
     }
 
     @Environment(AutomationServices.self) private var services
+    @Environment(Updates.self) private var updates
 
     var body: some View {
         let loginItem = services.loginItem, notifications = services.notifications, monitor = services.monitor
@@ -165,6 +167,20 @@ private struct GeneralSettings: View {
                     Text("Only for presets that run in certain networks. macOS calls this permission Location Services.")
                 }
             }
+            Section("Updates") {
+                if updates.isSupported {
+                    Toggle(isOn: Binding { updates.isAutomatic } set: { updates.setAutomatic($0) }) {
+                        Text("Check for updates automatically")
+                        Text("Once a day. Glider sends nothing about your Mac or your files, and asks before it installs anything.")
+                    }
+                }
+                LabeledContent {
+                    if updates.isSupported { Button("Check Now") { updates.check() }.disabled(updates.isWaiting) }
+                } label: {
+                    Text("Glider \(Updates.current)")
+                    if !updates.isSupported { Text("This copy was built from source, so it does not update itself.") }
+                }
+            }
         }
         .formStyle(.grouped)
         .task { await refresh() }
@@ -174,6 +190,7 @@ private struct GeneralSettings: View {
 
     private func refresh() async {
         services.loginItem.refresh()
+        updates.refresh()
         await services.notifications.refresh()
     }
 }

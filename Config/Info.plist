@@ -4,6 +4,12 @@
 <dict>
 	<key>LSMultipleInstancesProhibited</key>
 	<true/>
+	<key>SUFeedURL</key>
+	<string>$(GLIDER_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>GyN33KnVccS5JfYjf3c84heOg8WKzG/E8M18kPVbBQg=</string>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSLocationUsageDescription</key>

@@ -65,6 +65,15 @@ import Observation
     public func model(_ id: Preset.ID?) -> PresetModel? { presets.first { $0.id == id } }
     public var isWorking: Bool { presets.contains(where: \.isBusy) }
 
+    /// Returns once nothing runs and nothing waits for its turn.
+    public func idle() async {
+        while isWorking {
+            await withCheckedContinuation { continuation in
+                withObservationTracking { _ = isWorking } onChange: { continuation.resume() }
+            }
+        }
+    }
+
     func writer() throws -> Writer {
         let id = try macID ?? files.macID()
         macID = id
