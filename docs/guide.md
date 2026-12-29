@@ -116,6 +116,12 @@ If a copy is damaged or missing, the preset says so at the top of its overview, 
 
 **Check Backup** reads every copy right away. That can take hours over a network. Now and then, also restore a folder and look at the files. That is the best test.
 
+## Space at the destination
+
+**Storage** on the overview shows how full the destination is, and how much of that is this backup. **Show Details…** lists the folders and files that take up the most space, with all their versions. If the destination is not there, you see what Glider measured last.
+
+Glider measures the space after every backup. It warns you when little is left, or when the destination would be full within 30 days if your backups keep growing as before. It needs about two weeks of backups to know that. To make room, exclude folders and remove them from the backup, keep earlier versions for a shorter time, or use **Remove Deleted Files…** if your preset has that.
+
 ## What is not kept
 
 Glider restores contents, names, dates, permissions, links and most other attributes. It does not keep:

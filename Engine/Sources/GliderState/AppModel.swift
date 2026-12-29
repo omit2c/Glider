@@ -166,6 +166,7 @@ import Observation
         (model.report, model.failure, model.cleanupReport, model.integrityReport) = (nil, nil, nil, nil)
         (model.runs, model.lastComplete, model.omissions, model.found) = ([], nil, [], [])
         model.health = BackupHealth()
+        (model.space, model.spaceHistory, model.storage) = (nil, SpaceHistory(), nil)
         setAttempt(nil, of: model)
     }
 
@@ -230,6 +231,9 @@ import Observation
             model.lastComplete = try await catalog.lastCompleteRun()
             if let id = model.preset.backupSetID {
                 model.health = try await BackupHealth(of: id, catalogFolder: files.catalogs, catalog)
+                if model.space == nil, let history = SpaceHistory.read(SpaceHistory.file(for: id, in: files.catalogs)) {
+                    (model.space, model.spaceHistory) = (history.samples.last, history)
+                }
             }
             if let newest = model.runs.first(where: { [.complete, .omissions].contains($0.status) }) {
                 let sources = try await Dictionary(uniqueKeysWithValues: catalog.sources().map { ($0.id, $0.folderName) })
@@ -274,7 +278,7 @@ import Observation
         request.model.job = request.model.job ?? Job(.backup)
     }
 
-    private func sharesDestination(_ one: PresetModel, _ other: PresetModel) -> Bool {
+    func sharesDestination(_ one: PresetModel, _ other: PresetModel) -> Bool {
         one.preset.destinationVolume == other.preset.destinationVolume
             || one.preset.destination.lastKnownPath == other.preset.destination.lastKnownPath
     }
@@ -283,7 +287,7 @@ import Observation
         let model = request.model
         do {
             let preset = try await upToDate(model, asksForLogin: !request.isAutomatic)
-            if let needed = preset.automation?.minimumFreeSpace, let free = await destinations.freeSpace(preset), free < needed {
+            if let needed = preset.automation?.minimumFreeSpace, let free = await destinations.space(preset)?.free, free < needed {
                 throw RunFailure.notEnoughSpace(needed: needed, free: free)
             }
             let coordinator = try coordinator(for: preset, model, approvals: request.approvals, acceptingUnclear: request.acceptingUnclear)
@@ -299,6 +303,7 @@ import Observation
             if [.complete, .omissions].contains(report.status), !job.isStopping {
                 await applyRetention(model, job)
                 if model.preset.checksParts != false, !job.isStopping { await checkPart(of: model, job) }
+                await measureSpace(of: model, isAfterBackup: true)
             }
         } catch {
             model.failure = error
@@ -401,6 +406,23 @@ import Observation
         guard let check = try? await IntegrityCheck(location(of: model), part: .init(), throttle: model.throttle) else { return }
         job.setPause { if $0 { check.pause() } else { check.resume() } }
         _ = await job.run(check.progress, check.takeActivity) { await check.run() }
+    }
+
+    /// Looks at the destination if it is there. Otherwise the last measurement stays.
+    private func measureSpace(of model: PresetModel, isAfterBackup: Bool) async {
+        guard let id = model.preset.backupSetID, let space = await destinations.space(model.preset), model.preset.backupSetID == id else { return }
+        model.space = .init(date: .now, space: space)
+        guard isAfterBackup else { return }
+        model.spaceHistory.add(space, at: .now)
+        do { try model.spaceHistory.write(to: SpaceHistory.file(for: id, in: files.catalogs)) } catch { problem = error }
+    }
+
+    /// What the backup takes up, and how much is left. For the page that shows it, because a large catalog takes a
+    /// moment.
+    public func loadStorage(of model: PresetModel) async {
+        guard let id = model.preset.backupSetID else { return }
+        if let totals = try? await catalog(of: model.preset).storageTotals(), model.preset.backupSetID == id { model.storage = totals }
+        await measureSpace(of: model, isAfterBackup: false)
     }
 
     private func setAttempt(_ attempt: Attempt?, of model: PresetModel) {

@@ -139,6 +139,8 @@ Time travel shows the recorded state of every completed versioned run within ret
 
 The history lists the backups. Each one shows what it added, changed and found deleted, and which files it is missing.
 
+The storage overview adds up the sizes in the catalog by folder and by file, with all versions. Glider measures the volume after each backup and keeps one value a day for 60 days, only on this Mac. It warns below 5 % or 50 GB of free space, whichever is less, or if the trend of at least 14 days fills the volume within 30 days. The largest single change does not count as a trend.
+
 Search covers names and paths including deleted entries. The user selects a file, a folder or a complete state. Glider suggests a new destination folder. When restoring to the original location, it shows conflicts and offers skip, keep both or explicitly confirmed replacement. It removes no additional files. A single file or version can be looked at without restoring it. Glider reads it into a temporary read-only file, compares it with the catalog and shows it with Quick Look. Before replacing, it checks the restored content against the catalog. A separate integrity check rereads the backed-up files on request and reports missing or damaged versions. In addition, each backup rereads the part that is due, so that every copy is read about once a month. What is damaged stays known until the version is intact again or removed.
 
 ## Automation and SMB

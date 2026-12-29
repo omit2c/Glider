@@ -161,6 +161,14 @@ enum Texts {
         case .damaged: String(localized: "Some copies in the backup are damaged or missing. Open Glider to see which.")
         case .login: String(localized: "The server asks for a login. Open Glider to enter it.")
         case .overdue: String(localized: "There has been no backup for more than 10 days, because the destination was not there.")
+        case .space: model.spaceWarning.map { space($0, free: model.space?.space.free ?? 0) } ?? String(localized: "The destination is almost full.")
+        }
+    }
+
+    static func space(_ warning: SpaceHistory.Warning, free: Int64) -> String {
+        switch warning {
+        case .almostFull: String(localized: "The destination is almost full. \(bytes(free)) are left.")
+        case .fullIn(let days): String(localized: "If your backups keep growing like this, the destination will be full in \(days) days.")
         }
     }
 

@@ -125,6 +125,7 @@ import SwiftUI
         case restore(RestoreModel)
         case cleanup(CleanupModel)
         case run(RunDetails)
+        case storage(StorageDetails)
 
         var id: String {
             switch self {
@@ -135,6 +136,7 @@ import SwiftUI
             case .restore(let model): "restore \(ObjectIdentifier(model))"
             case .cleanup(let model): "cleanup \(ObjectIdentifier(model))"
             case .run(let details): "run \(ObjectIdentifier(details))"
+            case .storage(let details): "storage \(ObjectIdentifier(details))"
             }
         }
     }

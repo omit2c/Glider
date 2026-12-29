@@ -107,7 +107,7 @@ struct CategoryList<Category: Hashable, Rows: View>: View {
         HSplitView {
             List(categories, id: \.self, selection: $selection) { category in
                 LabeledContent {
-                    Text(counts[category] ?? 0, format: .number).monospacedDigit()
+                    if let count = counts[category] { Text(count, format: .number).monospacedDigit() }
                 } label: {
                     Label(label(category).title, systemImage: label(category).symbol)
                 }

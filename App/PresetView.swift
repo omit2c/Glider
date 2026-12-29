@@ -95,10 +95,12 @@ struct OverviewTab: View {
             if !model.isBusy { HoldsSection(model: model) }
             if model.health.hasNews { DamageSection(model: model) }
             OmissionsSection(items: model.openOmissions, model: model)
+            SpaceWarning(model: model)
             Section { SetupSection(model: model) }
             if !model.suggestions.isEmpty {
                 Section("Recommended Exclusions") { SuggestionList(model: model) }
             }
+            StorageSection(model: model)
             if let report = model.report, !model.isBusy { ReportSection(report: report, preset: model.preset) }
             MaintenanceSection(model: model)
             if !model.runs.isEmpty { HistorySection(model: model) }

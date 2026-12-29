@@ -8,7 +8,8 @@ public protocol DestinationAccess: Sendable {
     /// Returns another reference if the folder came back in a new place. Fails if the destination is not there
     /// in the end.
     func connect(_ preset: Preset, asksForLogin: Bool) async throws -> FolderReference?
-    func freeSpace(_ preset: Preset) async -> Int64?
+    /// Empty if the destination is not there. The folder that is left of a mount would tell about this Mac.
+    func space(_ preset: Preset) async -> VolumeSpace?
 }
 
 struct Destinations: DestinationAccess {
@@ -34,11 +35,12 @@ struct Destinations: DestinationAccess {
         return moved
     }
 
-    func freeSpace(_ preset: Preset) async -> Int64? {
-        try? await Blocking.run {
+    func space(_ preset: Preset) async -> VolumeSpace? {
+        guard await isThere(preset) else { return nil }
+        return try? await Blocking.run {
             var info = statfs()
             guard statfs(preset.destination.locate().path, &info) == 0 else { throw DestinationError.missingDestination }
-            return Int64(info.f_bavail) * Int64(info.f_bsize)
+            return VolumeSpace(free: Int64(info.f_bavail) * Int64(info.f_bsize), total: Int64(info.f_blocks) * Int64(info.f_bsize))
         }
     }
 }

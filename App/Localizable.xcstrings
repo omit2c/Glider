@@ -15,6 +15,16 @@
       }
     },
     "%@ files/s" : {},
+    "%@ free of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ free of %2$@"
+          }
+        }
+      }
+    },
     "%@ is in place" : {},
     "%@ is in place, the previous version is in Versions" : {},
     "%@ is intact" : {},
@@ -29,6 +39,7 @@
         }
       }
     },
+    "%@ of it in earlier versions" : {},
     "%@ stays on this Mac: %@" : {
       "localizations" : {
         "en" : {
@@ -415,6 +426,28 @@
     },
     "%lld to compare" : {},
     "%lld unchanged" : {},
+    "%lld versions" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld version"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld versions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld versions are missing at the destination." : {
       "localizations" : {
         "en" : {
@@ -551,6 +584,7 @@
     "Another backup is at the place of this one." : {},
     "Another drive or server is at the place of the destination." : {},
     "Applies to backups and checks of this preset, also while one is running. macOS downloads files from iCloud by itself, so there is no limit for that. Restoring always runs at full speed." : {},
+    "As of %@" : {},
     "At" : {},
     "At fixed times" : {},
     "At least" : {},
@@ -629,6 +663,7 @@
     "Create" : {},
     "Creation date. Glider remembers it and restores it." : {},
     "Current" : {},
+    "Current files" : {},
     "DELETE" : {},
     "DOWNLOAD" : {},
     "Damaged or missing" : {},
@@ -653,6 +688,7 @@
     "Duplicate" : {},
     "Duration" : {},
     "Earlier states can only be kept with the versioned strategy. The existing backup stays where it is, and the next one copies everything into a new folder." : {},
+    "Earlier versions" : {},
     "Earlier versions have to be kept for at least one day." : {},
     "Earlier versions stay in the backup." : {},
     "Edit" : {},
@@ -660,13 +696,17 @@
     "Edit Preset…" : {},
     "Edit Profiles…" : {},
     "Edit…" : {},
+    "Empty Backup" : {},
     "Empty Folder" : {},
     "Enter a name." : {},
     "Every" : {},
+    "Everything else" : {},
     "Everything was in the backup already." : {},
     "Everything was restored and checked." : {},
     "Example: %@" : {},
     "Exclude" : {},
+    "Exclude folders you do not need, or keep earlier versions for a shorter time." : {},
+    "Exclude folders you do not need, or remove deleted files from the backup." : {},
     "Excluded" : {},
     "Excluded, but still in the backup" : {},
     "Exclusion Profiles" : {},
@@ -694,10 +734,12 @@
     "Finishing what was interrupted" : {},
     "Folder name" : {},
     "Folder with the backup" : {},
+    "Folders" : {},
     "Folders in “%@”" : {},
     "Folders named “%@”" : {},
     "Forward" : {},
     "Found" : {},
+    "Free" : {},
     "Free up space" : {},
     "From" : {},
     "GB" : {},
@@ -727,6 +769,7 @@
     "Glider has no access to these items." : {},
     "Glider is still waiting for the destination to answer an earlier request. Try again later. If that does not help, reconnect the server or restart Glider." : {},
     "Glider keeps looking for the destination and goes on by itself." : {},
+    "Glider looks how much space is left once the destination is there." : {},
     "Glider makes a new copy of a file once it changes. If there are many damaged copies, check the drive or server." : {},
     "Glider may not see the name of the Wi-Fi network" : {},
     "Glider only backs up while it is open. The menu bar item is enough." : {},
@@ -741,6 +784,28 @@
     "Has very many files" : {},
     "History" : {},
     "If the Mac was asleep or Glider was not open at that time." : {},
+    "If your backups keep growing like this, the destination will be full in %lld days." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "If your backups keep growing like this, the destination will be full in %lld day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "If your backups keep growing like this, the destination will be full in %lld days."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Ignore" : {},
     "Ignored Recommendations" : {},
     "In a pattern, * stands for any text and ? for one character" : {},
@@ -773,6 +838,7 @@
     "Kind of rule" : {},
     "Large files at once" : {},
     "Larger than the limit for downloads (%@)" : {},
+    "Largest Files" : {},
     "Last Backup" : {},
     "Last check" : {},
     "Last check: %@" : {},
@@ -793,6 +859,7 @@
     "MB per second" : {},
     "MIT" : {},
     "Maintenance" : {},
+    "Make room before backups fail" : {},
     "Make sure that no backup is running on the other Mac. It cannot write to this backup afterwards." : {},
     "Make up for a missed backup" : {},
     "Many files changed or are gone. Glider needs your decision before it changes the backup." : {},
@@ -1021,6 +1088,8 @@
     "Stop Warning" : {},
     "Stopped" : {},
     "Stopping…" : {},
+    "Storage" : {},
+    "Storage of “%@”" : {},
     "Strategy" : {},
     "Take Over" : {},
     "Take Over…" : {},
@@ -1054,6 +1123,8 @@
         }
       }
     },
+    "The destination is almost full." : {},
+    "The destination is almost full. %@ are left." : {},
     "The destination is full." : {},
     "The destination is not there. Connect the drive or server and try again." : {},
     "The destination reports an error: %@" : {},
@@ -1065,6 +1136,7 @@
     "The file of this preset cannot be read: %@" : {},
     "The file of this preset is damaged." : {},
     "The file on this Mac changed in the meantime" : {},
+    "The files that take up the most space in the backup, with all versions." : {},
     "The folder could not be found or opened. Its backup stays as it is." : {},
     "The folder for this backup already has files that are not from Glider. Rename the preset or choose another destination." : {},
     "The folder for this backup has a name that cannot be used." : {},
@@ -1183,6 +1255,7 @@
     },
     "Waiting for the destination" : {},
     "Waiting for your decision" : {},
+    "What each folder takes up in the backup, with all versions." : {},
     "What the copies do not have" : {},
     "When Glider is opened" : {},
     "When the destination is connected" : {},

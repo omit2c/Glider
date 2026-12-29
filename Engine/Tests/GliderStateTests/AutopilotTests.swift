@@ -6,7 +6,7 @@ import Testing
 
 /// A server that can go away, on top of the real folder of the fixture.
 private final class FakeServer: DestinationAccess {
-    struct State { var isMounted = true, isReachable = true, hasLogin = true, connects = 0, logins = 0, free: Int64 = 1_000 }
+    struct State { var isMounted = true, isReachable = true, hasLogin = true, connects = 0, logins = 0, free: Int64 = 1_000, total: Int64 = 2_000 }
     let state = Mutex(State())
 
     func set(_ change: @Sendable (inout State) -> Void) { state.withLock { change(&$0) } }
@@ -26,7 +26,7 @@ private final class FakeServer: DestinationAccess {
         return nil
     }
 
-    func freeSpace(_ preset: Preset) async -> Int64? { state.withLock { $0.free } }
+    func space(_ preset: Preset) async -> VolumeSpace? { state.withLock { .init(free: $0.free, total: $0.total) } }
 }
 
 /// An app with one preset that was backed up once, and a clock that the test moves.
@@ -240,6 +240,24 @@ private final class FakeServer: DestinationAccess {
         #expect(fixture.model.status == .failed && fixture.notices == [.failed])
         await fixture.wait(minutes: 61)
         #expect(fixture.notices == [.failed])
+    }
+
+    @Test func aFullDestinationIsToldOnceForAllItsPresets() async throws {
+        let fixture = try await PilotFixture(hourly), app = fixture.app
+        let other = try app.duplicate(fixture.model, name: "Copy")
+        app.setAutomation(Automation(), of: other)
+        fixture.server.set { $0.free = 90 }
+        await fixture.wait(minutes: 61)
+        #expect(fixture.model.spaceWarning == .almostFull && fixture.model.status == .complete && fixture.notices == [.space])
+        app.startBackup(other)
+        await fixture.files.wait(other)
+        #expect(other.spaceWarning == .almostFull && fixture.notices == [.space])
+        // Somebody has made room, and it did not last.
+        for free in [1_000, 90] as [Int64] {
+            fixture.server.set { $0.free = free }
+            await fixture.wait(minutes: 61)
+        }
+        #expect(fixture.notices == [.space, .space])
     }
 
     @Test func aDecisionIsAskedFor() async throws {

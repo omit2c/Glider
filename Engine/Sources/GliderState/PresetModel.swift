@@ -40,6 +40,12 @@ import Observation
     /// Of the copies, as far as they were read again.
     public internal(set) var health = BackupHealth()
 
+    /// Of the volume with the backup, the last time it was there.
+    public internal(set) var space: SpaceHistory.Sample?
+    var spaceHistory = SpaceHistory()
+    /// What the backup takes up there. Only known once somebody wanted to see it.
+    public internal(set) var storage: StorageUse.Totals?
+
     init(_ preset: Preset) {
         id = preset.id
         self.preset = preset
@@ -58,6 +64,8 @@ import Observation
             !preset.ignoredSuggestions.contains(suggestion.path) && !excluded.contains { suggestion.path.isInside($0) }
         }
     }
+
+    public var spaceWarning: SpaceHistory.Warning? { space.flatMap(spaceHistory.warning) }
 
     public var openOmissions: [OmittedItem] { omissions.filter { !$0.isAccepted } }
 

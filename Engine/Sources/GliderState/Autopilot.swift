@@ -35,6 +35,8 @@ public enum SystemEvent: Hashable, Sendable {
         case failed, decision, damaged, filesMissing, login
         /// The destination has been away for a long time.
         case overdue
+        /// The destination is full soon.
+        case space
     }
 
     private struct Record {
@@ -51,6 +53,7 @@ public enum SystemEvent: Hashable, Sendable {
         var isWorking = false
         var hasNews = false
         var lastNotice: Notice?
+        var knowsAboutSpace = false
     }
 
     nonisolated static let retries: [TimeInterval] = [1, 2, 5, 10, 30, 60].map { $0 * 60 }
@@ -147,8 +150,17 @@ public enum SystemEvent: Hashable, Sendable {
             } else { records[model.id]!.lastNotice = nil }
         default: break
         }
+        if [.complete, .omissions].contains(model.attempt?.outcome) { tellAboutSpace(model) }
         guard isRunning else { return }
         evaluate()
+    }
+
+    /// Several presets often share a drive, and it is full only once.
+    private func tellAboutSpace(_ model: PresetModel) {
+        let others = app.presets.filter { $0 !== model && app.sharesDestination($0, model) }
+        let isKnown = ([model] + others).contains { records[$0.id]?.knowsAboutSpace == true }
+        for preset in [model] + others { records[preset.id, default: Record()].knowsAboutSpace = model.spaceWarning != nil }
+        if model.spaceWarning != nil, !isKnown { notify(model, .space) }
     }
 
     /// The user has logged in to the server, or wants to.
@@ -292,7 +304,7 @@ public enum SystemEvent: Hashable, Sendable {
             }
             return
         }
-        if let needed = model.preset.automation?.minimumFreeSpace, let free = await app.destinations.freeSpace(model.preset), free < needed {
+        if let needed = model.preset.automation?.minimumFreeSpace, let free = await app.destinations.space(model.preset)?.free, free < needed {
             guard isActive(model) else { return }
             model.waiting = .space(free: free, needed: needed)
             records[model.id]?.retryAt = now() + Self.retries.last!
