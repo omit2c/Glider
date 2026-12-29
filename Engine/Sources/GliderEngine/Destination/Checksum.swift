@@ -1,6 +1,9 @@
 import CryptoKit
+import Foundation
 
 enum Checksum {
+    static func sha256(of data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
+
     /// Reads blocks until `read` returns 0. `checkpoint` is called before each of them.
     static func sha256(
         checkpoint: () throws -> Void, read: (UnsafeMutableRawBufferPointer) throws -> Int

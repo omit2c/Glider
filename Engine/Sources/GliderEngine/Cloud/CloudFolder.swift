@@ -63,7 +63,7 @@ extension Preset {
         for folder in folders where folder.problem == nil {
             let name = try RelativePath("folder")
             let isKnown = sources.contains { source in
-                let places = [folder.url, source.folder.locate()].map { ScanSource(name: name, url: $0.resolvingSymlinksInPath()) }
+                let places = [folder.url, source.folder?.locate()].compactMap(\.self).map { ScanSource(name: name, url: $0.resolvingSymlinksInPath()) }
                 return !SourceOverlap.find(in: places).isEmpty
             }
             if isKnown { continue }

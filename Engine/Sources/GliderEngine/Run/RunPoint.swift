@@ -4,6 +4,8 @@ import Synchronization
 
 /// Moments at which tests interfere, and at which the test build can end the process.
 package enum RunPoint: Hashable, Sendable {
+    /// The catalog knows the paths of new photos, and nothing has been copied yet.
+    case photosNamed
     /// Before each block of a source file.
     case reading(RelativePath)
     /// Complete in the staging area.

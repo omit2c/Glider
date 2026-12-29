@@ -8,8 +8,9 @@ final class SourceWatch: Sendable {
     var isWaiting: Bool { state.load(ordering: .relaxed) }
 
     func waiting<Value>(_ work: () throws -> Value) rethrows -> Value {
-        state.store(true, ordering: .relaxed)
-        defer { state.store(false, ordering: .relaxed) }
+        // One wait can contain another.
+        let before = state.exchange(true, ordering: .relaxed)
+        defer { state.store(before, ordering: .relaxed) }
         return try work()
     }
 }
@@ -46,27 +47,31 @@ public final class SourceFile: Sendable {
         }
         facts = FileFacts(info, kind: .file)
         // Reading would download the file unless the process has turned that off.
-        guard !facts.isOffloaded else {
-            close(descriptor)
-            throw SourceError.offloaded(path)
-        }
+        // From here on, everything has a value, so `deinit` closes the file even if this throws. Closing it here as well
+        // could hit a file that another thread has just opened.
+        guard !facts.isOffloaded else { throw SourceError.offloaded(path) }
     }
 
-    /// Takes over a temporary file with contents that come from somewhere else, and `facts` that describe them there.
-    /// Its name goes away at once and its contents with this object, so nothing is left behind, not even by a crash.
-    init(_ path: RelativePath, takingOver file: URL, facts: FileFacts, watch: SourceWatch) throws {
+    /// Takes over an open file with contents that come from somewhere else, and `facts` that describe them there. It is
+    /// closed together with this object, and also if this fails. See `temporaryFile`.
+    init(_ path: RelativePath, takingOver file: Int32, facts: FileFacts, watch: SourceWatch) throws {
         folder = nil
         self.path = path
         self.facts = facts
         self.watch = watch
-        descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { throw SourceError(errno, path) }
-        unlink(file.path)
+        descriptor = file
         var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == facts.size else {
-            close(descriptor)
-            throw SourceError.changed(path)
-        }
+        // `deinit` closes the file in this case, too.
+        guard fstat(file, &info) == 0, info.st_size == facts.size, lseek(file, 0, SEEK_SET) == 0 else { throw SourceError.changed(path) }
+    }
+
+    /// A new file without a name. So its space comes back whatever happens to this process.
+    static func temporaryFile() throws(POSIXError) -> Int32 {
+        let place = FileManager.default.temporaryDirectory.appending(path: "Glider-\(UUID().uuidString)").path
+        let descriptor = open(place, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        unlink(place)
+        return descriptor
     }
 
     deinit { close(descriptor) }

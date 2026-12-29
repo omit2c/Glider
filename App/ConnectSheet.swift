@@ -76,7 +76,7 @@ struct ConnectSheet: View {
                     Button("Choose…") { Task { await choose(source.folderName) } }
                 } label: {
                     Text(source.folderName)
-                    if let folder = draft.preset.sources.first(where: { $0.folderName == source.folderName })?.folder.lastKnownPath {
+                    if let folder = draft.preset.sources.first(where: { $0.folderName == source.folderName })?.folder?.lastKnownPath {
                         Text(Texts.place(folder))
                     } else if let path = settings?.path(ofSource: source.folderName) {
                         Text("Not backed up from this Mac. It was \(path) before.")

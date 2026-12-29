@@ -324,7 +324,7 @@ import Observation
         let new = try await Blocking.run {
             var preset = old
             for index in preset.sources.indices {
-                if let folder = preset.sources[index].folder.refreshed() { preset.sources[index].folder = folder }
+                if let folder = preset.sources[index].folder?.refreshed() { preset.sources[index].folder = folder }
             }
             if let folder = preset.destination.refreshed() { preset.destination = folder }
             let folder = preset.destination.locate()
@@ -547,7 +547,7 @@ import Observation
         // Nothing before this was missed on this Mac.
         if preset.automation?.schedule != nil { preset.automation?.since = now }
         let cloud = CloudFolder.container.resolvingSymlinksInPath().path + "/"
-        if !preset.sources.contains(where: { $0.folder.lastKnownPath.hasPrefix(cloud) }) { preset.includesCloudApps = nil }
+        if !preset.sources.contains(where: { $0.folder?.lastKnownPath.hasPrefix(cloud) == true }) { preset.includesCloudApps = nil }
         for saved in settings.profiles {
             guard let index = profiles.firstIndex(where: { $0.id == saved.id }) else {
                 profiles.append(saved)

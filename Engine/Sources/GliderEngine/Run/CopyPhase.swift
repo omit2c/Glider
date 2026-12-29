@@ -237,9 +237,15 @@ struct CopyPhase: Sendable {
 
     // MARK: Single files
 
-    private func backUp(_ work: Work) async throws {
+    /// Files that Glider makes itself, once everything else is recorded. They do not count as progress.
+    func backUpLists(_ items: [ChangePlan.Item], of source: Source) async throws {
+        for item in items { try await backUp(Work(source: source, item: item), isCounted: false) }
+        try await ledger.commitAll()
+    }
+
+    private func backUp(_ work: Work, isCounted: Bool = true) async throws {
         try await gate.wait()
-        let portion = ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter)
+        let portion = isCounted ? ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter) : ProgressPortion(files: 0, bytes: 0, of: meter)
         defer { portion.giveUp() }
         do {
             if failedFolders.contain(work.path) {
@@ -347,7 +353,7 @@ struct CopyPhase: Sendable {
                 copy = try store.stageLink(work.path, in: folder, run: run, worker: worker, step: step)
             } else {
                 copy = try counting(work, portion, job, watch) { checkpoint, read in
-                    let file = try work.source.access.open(work.path, watch: watch)
+                    let file = try work.source.access.open(work.path, watch: watch, checkpoint: checkpoint)
                     return try store.stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint) {
                         read($0)
                         counter.wrote($0)
@@ -377,7 +383,7 @@ struct CopyPhase: Sendable {
             }
             do {
                 return try counting(work, portion, job, watch) { checkpoint, read in
-                    let file = try work.source.access.open(work.path, watch: watch)
+                    let file = try work.source.access.open(work.path, watch: watch, checkpoint: checkpoint)
                     guard file.facts.hasSizeAndTime(of: old), file.attributesChecksum() == old.attributesSHA256,
                           try file.checksum(checkpoint: checkpoint, progress: {
                               read($0)

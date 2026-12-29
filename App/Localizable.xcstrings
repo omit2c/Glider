@@ -1855,6 +1855,16 @@
         }
       }
     },
+    "Backing up photos needs macOS 27 or later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für ein Backup von Fotos ist macOS 27 oder neuer nötig."
+          }
+        }
+      }
+    },
     "Backs up iCloud Drive and other folders, and keeps every file readable in Finder." : {
       "localizations" : {
         "de" : {
@@ -4955,6 +4965,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zugriffsrechte. Glider merkt sie sich und stellt sie wieder her."
+          }
+        }
+      }
+    },
+    "Photos does not hand out the original" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos gibt das Original nicht heraus"
+          }
+        }
+      }
+    },
+    "Photos need a preset of their own." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos brauchen ein eigenes Preset."
           }
         }
       }

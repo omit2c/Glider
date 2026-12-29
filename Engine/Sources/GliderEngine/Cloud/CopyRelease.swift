@@ -141,9 +141,9 @@ extension Preset {
     /// Where an item is on this Mac, or was. `path` starts with the folder name of its source. Can block.
     public func url(of path: RelativePath) -> URL? {
         guard let name = path.andParents.last(where: { $0.parent == nil }),
-              let source = sources.first(where: { $0.folderName == name.description })
+              let source = sources.first(where: { $0.folderName == name.description }),
+              let folder = source.folder?.locate()
         else { return nil }
-        let folder = source.folder.locate()
         return path == name ? folder : ScanSource(name: name, url: folder).url(of: path)
     }
 }

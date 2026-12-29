@@ -15,9 +15,10 @@ public struct SavedSettings: Codable, Hashable, Sendable {
     package init(_ preset: Preset, profiles: [RuleProfile], backupSet: UUID, home: URL = .homeDirectory) {
         format = PresetStore.format
         self.backupSet = backupSet
-        let sources = preset.sources.map {
-            let path = Self.portable($0.folder.lastKnownPath, home: home) ?? ""
-            return Preset.Source(id: $0.id, folderName: $0.folderName, folder: FolderReference(bookmark: Data(), lastKnownPath: path))
+        let sources = preset.sources.map { source in
+            guard let folder = source.folder else { return source }
+            let path = Self.portable(folder.lastKnownPath, home: home) ?? ""
+            return Preset.Source(id: source.id, folderName: source.folderName, folder: FolderReference(bookmark: Data(), lastKnownPath: path))
         }
         var kept = Preset(
             id: preset.id, name: preset.name, sources: sources, destination: FolderReference(bookmark: Data(), lastKnownPath: ""),
@@ -39,7 +40,7 @@ public struct SavedSettings: Codable, Hashable, Sendable {
 
     /// Where a source was on the other Mac, for display and to look there first.
     public func path(ofSource name: String) -> String? {
-        preset.sources.first { $0.folderName == name }.map(\.folder.lastKnownPath).flatMap { $0.isEmpty ? nil : $0 }
+        preset.sources.first { $0.folderName == name }?.folder.map(\.lastKnownPath).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The same folder on this Mac, if there is one.

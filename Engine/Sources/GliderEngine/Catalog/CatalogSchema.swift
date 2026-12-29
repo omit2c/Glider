@@ -83,5 +83,33 @@ extension Catalog {
         ALTER TABLE entry ADD COLUMN created_ns INTEGER;
         ALTER TABLE entry ADD COLUMN finder_flags INTEGER;
         """,
+        // Only for backups of the Photos library. A path is chosen once, so rows are never deleted.
+        """
+        CREATE TABLE photo (
+          id INTEGER PRIMARY KEY,
+          local_id TEXT NOT NULL UNIQUE,          -- on this Mac, changes when the library is repaired
+          cloud_id TEXT,
+          folder TEXT NOT NULL,                   -- year and month
+          stem TEXT NOT NULL,                     -- the names of all files start with it
+          state INTEGER NOT NULL CHECK (state IN (0, 1, 2)),    -- present, missing, deleted
+          details BLOB NOT NULL                   -- JSON for the list of items, as it was last seen
+        ) STRICT;
+
+        CREATE TABLE photo_file (
+          photo_id INTEGER NOT NULL REFERENCES photo(id),
+          role INTEGER NOT NULL,                  -- the number that Photos has for it
+          extension TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          area INTEGER NOT NULL CHECK (area IN (0, 1)),         -- photos, library
+          path BLOB NOT NULL,
+          PRIMARY KEY (photo_id, role, extension, position),
+          UNIQUE (area, path)
+        ) STRICT, WITHOUT ROWID;
+
+        CREATE TABLE photo_library (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          token BLOB                              -- for the changes since the last look
+        ) STRICT;
+        """,
     ]
 }

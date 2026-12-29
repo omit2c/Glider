@@ -73,6 +73,19 @@ final class BackupFixture: Sendable {
             save: save ?? { [self] in saved = $0 }, hook: hook)
     }
 
+    var photoFile: URL { root.appending(path: "photos.json") }
+
+    /// For a preset with photos. An approval is for all of its sources.
+    func photoCoordinator(
+        _ library: any PhotoLibrary, _ approval: Approval? = nil, hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
+    ) -> RunCoordinator {
+        RunCoordinator(
+            preset: saved, profiles: [], catalogFolder: catalogs, writer: writer,
+            approvals: approval.map { approval in Dictionary(uniqueKeysWithValues: PhotoArea.allCases.map { ($0.name, approval) }) } ?? [:],
+            patience: .init(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: []), batchSize: 4, cloud: cloud, photos: library,
+            save: { [self] in saved = $0 }, hook: hook)
+    }
+
     func run(
         approval: Approval? = nil, acceptingUnclear: Bool = false, checksCompleted: Bool? = nil,
         stallLimit: Duration = RunCoordinator.stallLimit, hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
@@ -92,7 +105,7 @@ final class BackupFixture: Sendable {
         process.arguments = [command, "--preset", presetFile.path, "--catalogs", catalogs.path] + options
         process.environment = [
             "GLIDER_STOP": point, "GLIDER_BATCH": "4", "GLIDER_NO_FLUSH": "1", "HOME": root.path,
-            "GLIDER_FAKE_CLOUD": root.appending(path: "cloud").path,
+            "GLIDER_FAKE_CLOUD": root.appending(path: "cloud").path, "GLIDER_FAKE_PHOTOS": photoFile.path,
         ]
         process.standardOutput = output
         process.standardError = output

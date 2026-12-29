@@ -59,8 +59,10 @@ struct PresetEditor: View {
                     ItemIcon(symbol: "folder")
                     VStack(alignment: .leading, spacing: 2) {
                         Text(source.folderName)
-                        Text(Texts.place(source.folder.lastKnownPath)).font(.subheadline).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle).help(source.folder.lastKnownPath)
+                        if let folder = source.folder {
+                            Text(Texts.place(folder.lastKnownPath)).font(.subheadline).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.middle).help(folder.lastKnownPath)
+                        }
                     }
                     Spacer()
                     GlassIcon("Choose Another Folder", symbol: "folder.badge.gearshape") { Task { await move(source) } }

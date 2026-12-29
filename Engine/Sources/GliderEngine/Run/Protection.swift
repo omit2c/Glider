@@ -9,11 +9,16 @@ public struct Approval: Hashable, Sendable {
     public var allowsEmptySource = false
     /// The folder that is there now takes the place of the earlier one, for example on a new Mac.
     public var allowsNewFolder = false
+    /// Photos that are not in the library any more were deleted, even if Photos does not confirm it.
+    public var treatsMissingAsDeleted = false
 
-    public init(affected: Int = 0, allowsEmptySource: Bool = false, allowsNewFolder: Bool = false) {
+    public init(
+        affected: Int = 0, allowsEmptySource: Bool = false, allowsNewFolder: Bool = false, treatsMissingAsDeleted: Bool = false
+    ) {
         self.affected = affected
         self.allowsEmptySource = allowsEmptySource
         self.allowsNewFolder = allowsNewFolder
+        self.treatsMissingAsDeleted = treatsMissingAsDeleted
     }
 }
 

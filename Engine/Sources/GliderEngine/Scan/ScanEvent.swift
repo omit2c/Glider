@@ -34,4 +34,6 @@ public enum SkipReason: Hashable, Sendable {
     case specialFile
     /// A hard link to a folder that contains it.
     case loop
+    /// Not in the Photos library any more, but Photos has not confirmed that it was deleted.
+    case notConfirmed
 }

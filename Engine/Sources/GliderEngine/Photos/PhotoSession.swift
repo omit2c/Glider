@@ -1,0 +1,368 @@
+import Foundation
+import Synchronization
+
+/// One look at the Photos library, shared by all sources that a photo preset has at the destination.
+///
+/// It turns items into paths and facts, so that the rest of a run can treat them like files.
+final class PhotoSession: Sendable {
+    struct File: Sendable {
+        let item: String
+        let key: PhotoRegistry.Key
+        let facts: FileFacts
+    }
+
+    /// A list that is ready to be backed up.
+    struct List: Sendable {
+        let contents: Data
+        let facts: FileFacts
+    }
+
+    private struct State {
+        var registry = PhotoRegistry()
+        var albums: [PhotoAlbum] = []
+        /// By their full path.
+        var files: [RelativePath: File] = [:]
+        var owners: [RelativePath: (item: String, key: PhotoRegistry.Key)] = [:]
+        /// What a scan would find, without the source itself.
+        var events: [PhotoArea: [ScanEvent]] = [:]
+        var lists: [RelativePath: List] = [:]
+        /// Lists whose copies are damaged or missing.
+        var damagedLists: [RelativePath: RestoreProblem] = [:]
+        /// Why nothing is known about the library.
+        var failure: Int32?
+        /// False if this look says too little to change anything.
+        var isUsable = false
+        /// Items that Photos lists without their original.
+        var incomplete: [RunReport.Omission] = []
+    }
+
+    let library: any PhotoLibrary
+    let settings: PhotoSettings
+    private let state = Mutex(State())
+    private let pool = IOThreadPool(name: "Glider photos", threads: 1)
+
+    init(_ library: any PhotoLibrary, _ settings: PhotoSettings) {
+        self.library = library
+        self.settings = settings
+    }
+
+    var sources: [any SourceAccess] { PhotoArea.allCases.map { PhotoAccess(area: $0, session: self) } }
+
+    func file(at path: RelativePath) -> File? { state.withLock { $0.files[path] } }
+    func owner(of path: RelativePath) -> (item: String, key: PhotoRegistry.Key)? { state.withLock { $0.owners[path] } }
+    func list(at path: RelativePath) -> List? { state.withLock { $0.lists[path] } }
+    func events(in area: PhotoArea) -> [ScanEvent] { state.withLock { $0.events[area] ?? [] } }
+    var failure: Int32? { state.withLock { $0.failure } }
+    var omissions: [RunReport.Omission] { state.withLock { $0.incomplete } }
+
+    // MARK: Before the scan
+
+    /// What the caller knows and wants.
+    struct Request: Sendable {
+        var approval = Approval()
+        /// Only a run may write into the catalog.
+        var isRun: Bool
+        var stallLimit: Duration
+        /// How many items have been seen, and how many there are in the end.
+        var progress: @Sendable (Int) -> Void
+    }
+
+    /// Has to be complete before the first scan. Whatever is wrong with the library is reported by the scan.
+    func prepare(_ known: inout [KnownSource], _ catalog: Catalog?, _ request: Request) async throws {
+        let registry = try await catalog?.photoRegistry() ?? PhotoRegistry()
+        let backup = PhotoArea.allCases.reduce(into: [PhotoArea: KnownSource]()) { found, area in
+            found[area] = known.first { $0.name == area.name }
+        }
+        let look: Look
+        do {
+            look = try await pool.run(stallLimit: request.stallLimit) { [self] job in
+                try Look(library, settings, registry, backup, request, job)
+            }
+        } catch {
+            try Task.checkCancellation()
+            // The catalog is not involved here, so this can only be the library.
+            let code = switch error {
+            case PhotoError.noAccess: EPERM
+            case IOThreadPoolError.stalled: ETIMEDOUT
+            default: EIO
+            }
+            return state.withLock { $0.failure = code }
+        }
+        if request.isRun, look.isUsable { try await catalog?.save(look.registry) }
+        for index in known.indices {
+            if look.isOtherLibrary { known[index].isSameFolder = false }
+            // Said about the library, so it goes for everything that comes from it.
+            if request.approval.allowsEmptySource { known[index].mayBeEmpty = true }
+            // Lists are written anew at the end anyway.
+            guard known[index].name == PhotoArea.library.name else { continue }
+            for entry in known[index].open where PhotoLists.names.contains(entry.path) {
+                if let problem = known[index].damaged.removeValue(forKey: entry.id) {
+                    state.withLock { $0.damagedLists[entry.path] = problem }
+                }
+            }
+        }
+        state.withLock { state in
+            state.registry = look.registry
+            state.incomplete = look.incomplete
+            state.albums = look.albums
+            state.files = look.files
+            state.events = look.events
+            state.isUsable = look.isUsable
+            for photo in look.registry.photos {
+                for (key, place) in photo.files { state.owners[place.fullPath] = (photo.id, key) }
+            }
+        }
+    }
+
+    // MARK: After the copies
+
+    /// The lists that are not in the backup yet as they should be. Call this once everything else is recorded.
+    func lists(_ catalog: Catalog) async throws -> [ChangePlan.Item] {
+        let (registry, albums, damaged, isUsable) = state.withLock { ($0.registry, $0.albums, $0.damagedLists, $0.isUsable) }
+        guard isUsable else { return [] }
+        var copies: [PhotoArea: [Catalog.Entry]] = [:]
+        for source in try await catalog.sources() {
+            guard let area = PhotoArea.allCases.first(where: { $0.name.description == source.folderName }) else { continue }
+            // What an incremental backup keeps of deleted photos is still there, too.
+            copies[area] = try await catalog.openEntries(of: source.id) + catalog.retainedEntries(of: source.id)
+        }
+        let old = Dictionary((copies[.library] ?? []).map { ($0.path, $0) }) { first, _ in first }
+        let contents = try PhotoLists(registry: registry, albums: settings.albums == .none ? nil : albums, copies: copies).files()
+        return contents.compactMap { path, contents in
+            let known = old[path], isOpen = known.map { $0.endRun == nil } ?? false
+            let isSame = isOpen && known?.version.sha256 == Checksum.sha256(of: contents)
+            let problem = isOpen ? damaged[path] : nil
+            if isSame, problem == nil { return nil }
+            let facts = isSame ? FileFacts(known!.version) : .ofPhoto(size: Int64(contents.count), modified: .now, created: nil)
+            state.withLock { $0.lists[PhotoArea.library.name.appending(path)] = List(contents: contents, facts: facts) }
+            let change: ChangePlan.Item.Change = if let problem { .repair(isMissing: problem == .missing) } else { isOpen ? .changed : .new }
+            return ChangePlan.Item(path: path, facts: facts, change: change, previous: known)
+        }
+    }
+}
+
+extension FileFacts {
+    static func ofPhoto(size: Int64, modified: Date?, created: Date?, isOffloaded: Bool = false, kind: FileKind = .file) -> FileFacts {
+        // Whole milliseconds, and only years that fit. Broken files can say anything.
+        func nanoseconds(_ date: Date) -> Int64 { Int64(min(max(date.timeIntervalSince1970, -9e9), 9e9) * 1_000) * 1_000_000 }
+        return FileFacts(
+            kind: kind, size: size, modifiedNanoseconds: modified.map(nanoseconds) ?? 0, statusChangedNanoseconds: 0, inode: 0,
+            mode: kind == .folder ? 0o755 : 0o644, isOffloaded: isOffloaded, createdNanoseconds: created.map(nanoseconds))
+    }
+
+    /// As they were backed up.
+    init(_ version: Catalog.Version) {
+        self.init(
+            kind: version.kind, size: version.size, modifiedNanoseconds: version.modifiedNanoseconds,
+            statusChangedNanoseconds: version.sourceStatusChangedNanoseconds, inode: version.sourceInode, mode: version.mode,
+            isOffloaded: false, createdNanoseconds: version.createdNanoseconds, finderFlags: version.finderFlags ?? [])
+    }
+}
+
+/// Goes through the whole library once and compares it with what the backup knows of it.
+private struct Look: Sendable {
+    var registry: PhotoRegistry
+    var incomplete: [RunReport.Omission] = []
+    var albums: [PhotoAlbum] = []
+    var files: [RelativePath: PhotoSession.File] = [:]
+    var events: [PhotoArea: [ScanEvent]] = [:]
+    /// Most of what was there before is gone, and nobody knows why.
+    var isOtherLibrary = false
+    /// False if nothing may follow from this look.
+    var isUsable = false
+
+    private var items: [PhotoItem] = []
+    /// What the backup has of all this, by its full path.
+    private var known: [RelativePath: Catalog.Entry] = [:]
+    /// The part of it that the registry had never heard of.
+    private var strangers: [RelativePath: Catalog.Entry] = [:]
+    private var folders: Set<RelativePath> = []
+
+    init(
+        _ library: any PhotoLibrary, _ settings: PhotoSettings, _ old: PhotoRegistry, _ backup: [PhotoArea: KnownSource],
+        _ request: PhotoSession.Request, _ job: IOJob
+    ) throws {
+        registry = old
+        try library.requireAccess()
+        // Before anything else. What is deleted during the look is found the next time.
+        let token = try library.changeToken()
+        let deleted = try old.token.flatMap { try library.deletedItems(since: Data($0)) } ?? []
+        var ids: Set<String> = []
+        try library.items { item in
+            try job.checkpoint()
+            guard ids.insert(item.id).inserted else { return }
+            items.append(item)
+            request.progress(items.count)
+        }
+        // The oldest first, so that it gets the plain name whatever the order of the library is.
+        items.sort { ($0.created ?? .distantFuture, $0.id) < ($1.created ?? .distantFuture, $1.id) }
+        if settings.albums != .none { albums = try library.albums() }
+
+        let wasPresent = Set(old.photos.lazy.filter { $0.state == .present }.map(\.id))
+        let new = items.filter { old[$0.id] == nil }
+        var missing = registry.photos.indices.filter { !ids.contains(registry.photos[$0].id) }
+        // Asking takes long. A preview only needs them to find items again.
+        var cloudIDs: [String: String] = [:]
+        if request.isRun || !missing.isEmpty {
+            let unknown = registry.photos.lazy.filter { $0.cloudID == nil && ids.contains($0.id) }.map(\.id).prefix(500)
+            for part in (new.map(\.id) + unknown).chunks(of: 100) {
+                try job.checkpoint()
+                cloudIDs.merge(try library.cloudIdentifiers(of: part)) { $1 }
+            }
+        }
+        // The library was repaired or loaded again. All identifiers are different then, except for those in iCloud.
+        var byCloudID: [String: Int] = [:]
+        for position in missing { if let id = registry.photos[position].cloudID { byCloudID[id] = position } }
+        var foundAgain: Set<String> = []
+        for item in new {
+            guard let cloudID = cloudIDs[item.id], let position = byCloudID.removeValue(forKey: cloudID) else { continue }
+            if wasPresent.contains(registry.photos[position].id) { foundAgain.insert(item.id) }
+            registry.change(at: position) { $0.id = item.id }
+        }
+        missing.removeAll { ids.contains(registry.photos[$0].id) }
+
+        let present = wasPresent.intersection(ids).count + foundAgain.count
+        // Whoever treats missing photos as deleted has seen a list of them, and not another library.
+        let unconfirmed = missing.count { registry.photos[$0].state == .present && !deleted.contains(registry.photos[$0].id) }
+        if !items.isEmpty, unconfirmed > present, !request.approval.allowsNewFolder {
+            isOtherLibrary = true
+            return
+        }
+        // Without any item, the planner asks whether the source may be empty.
+        guard !items.isEmpty || request.approval.allowsEmptySource || !old.photos.contains(where: { $0.state != .deleted }) else { return }
+        isUsable = true
+        for position in missing {
+            let photo = registry.photos[position]
+            if deleted.contains(photo.id) || request.approval.treatsMissingAsDeleted { registry.setState(.deleted, at: position) } else if photo.state == .present {
+                registry.setState(.missing, at: position)
+            }
+        }
+        registry.token = Array(token)
+
+        for area in PhotoArea.allCases {
+            for entry in backup[area]?.open ?? [] { known[area.name.appending(entry.path)] = entry }
+        }
+        let registered = Set(old.photos.flatMap { $0.files.values.map(\.fullPath) })
+        strangers = known.filter { $0.value.version.kind == .file && !registered.contains($0.key) }
+        var names = PhotoNames(old, known: PhotoArea.allCases.flatMap { area in
+            ((backup[area]?.open ?? []) + (backup[area]?.retained ?? [])).filter { $0.version.kind == .file }.map { (area, $0.path) }
+        })
+        for item in items {
+            try job.checkpoint()
+            try add(item, cloudIDs[item.id], library, &names)
+        }
+        addTheRest(settings)
+    }
+
+    /// Finds or chooses the paths of an item and says what they hold now.
+    private mutating func add(_ item: PhotoItem, _ cloudID: String?, _ library: any PhotoLibrary, _ names: inout PhotoNames) throws {
+        if registry[item.id] == nil {
+            let place = names.place(for: item) { path in
+                guard let copy = strangers[PhotoArea.photos.name.appending(path)]?.version else { return false }
+                return item.files.contains { $0.role.isOriginal && item.facts(of: $0).hasSizeAndTime(of: copy) }
+            }
+            registry.add(.init(id: item.id, folder: place.folder, stem: place.stem))
+        }
+        let position = registry.positions[item.id]!
+        registry.setState(.present, at: position)
+        if let cloudID, registry.photos[position].cloudID != cloudID { registry.change(at: position) { $0.cloudID = cloudID } }
+        let details = try PhotoLists.details(of: item)
+        if registry.photos[position].details != details { registry.change(at: position) { $0.details = details } }
+        for (key, file) in PhotoNames.keys(of: item) {
+            let place: PhotoRegistry.Place
+            if let known = registry.photos[position].files[key] { place = known } else {
+                place = names.place(for: file, of: registry.photos[position])
+                registry.change(at: position) { $0.files[key] = place }
+            }
+            let copy = known[place.fullPath]?.version
+            var facts = item.facts(of: file)
+            // An original never changes. Whatever else Photos says about it now is no reason to copy it again.
+            if let copy, copy.kind == .file, file.role.isOriginal || file.size == nil && facts.hasTime(of: copy) || facts.hasSizeAndTime(of: copy) {
+                facts = FileFacts(copy)
+            } else {
+                // Trouble with one file is no trouble with the library. Copying it will show what is wrong.
+                do { facts.isOffloaded = try !library.isLocal(file, of: item.id) } catch PhotoError.missing, PhotoError.failed {}
+            }
+            files[place.fullPath] = .init(item: item.id, key: key, facts: facts)
+            send(place, .entry(.init(path: place.fullPath, facts: facts)))
+        }
+
+        // An item without its original is not backed up, whatever else there is.
+        let originals = registry.photos[position].files.filter { $0.key.role.isOriginal }.values
+        for place in originals where files[place.fullPath] == nil && known[place.fullPath] == nil {
+            incomplete.append(.init(item: .init(source: place.area.name, path: place.path), reason: .noOriginal))
+        }
+        if originals.isEmpty, let path = try? RelativePath(registry.photos[position].folder + "/" + registry.photos[position].stem) {
+            incomplete.append(.init(item: .init(source: PhotoArea.photos.name, path: path), reason: .noOriginal))
+        }
+    }
+
+    /// Files that are in the backup and not in the library. Only what is really gone may look like it.
+    private mutating func addTheRest(_ settings: PhotoSettings) {
+        let now = Dictionary(items.map { ($0.id, $0) }) { first, _ in first }
+        var gone: Set<RelativePath> = []
+        for photo in registry.photos {
+            for (key, place) in photo.files where files[place.fullPath] == nil {
+                let isGone = switch photo.state {
+                case .deleted: true
+                case .missing: false
+                case .present: !key.role.isOriginal && isEditGone(photo, now[photo.id], key.role)
+                }
+                if isGone { gone.insert(place.fullPath) }
+            }
+        }
+        for area in PhotoArea.allCases {
+            for (path, entry) in known.sorted(by: { $0.key < $1.key }) where path.isInside(area.name) && entry.version.kind == .file {
+                guard files[path] == nil, !gone.contains(path) else { continue }
+                let place = PhotoRegistry.Place(area: area, path: entry.path)
+                if area == .library, PhotoLists.names.contains(entry.path) {
+                    if entry.path != PhotoLists.albums || settings.albums != .none {
+                        send(place, .entry(.init(path: path, facts: FileFacts(entry.version))))
+                    }
+                } else {
+                    send(place, .skipped(path, .notConfirmed))
+                }
+            }
+        }
+    }
+
+    /// Originals do not go away by themselves. An edit does if the user reverts it, or if it was replaced by a file of
+    /// another type. That one has to be in the backup first.
+    private func isEditGone(_ photo: PhotoRegistry.Photo, _ item: PhotoItem?, _ role: PhotoRole) -> Bool {
+        guard let item, item.files.contains(where: \.role.isOriginal) else { return false }
+        let successors = photo.files.filter { $0.key.role == role && files[$0.value.fullPath] != nil }
+        if successors.isEmpty { return item.adjusted == nil }
+        return successors.contains { known[$0.value.fullPath] != nil }
+    }
+
+    private mutating func send(_ place: PhotoRegistry.Place, _ event: ScanEvent) {
+        for folder in (place.path.parent?.andParents ?? []).reversed() {
+            let full = place.area.name.appending(folder)
+            guard folders.insert(full).inserted else { continue }
+            // Folders have no date in Photos. Theirs is that of the first backup.
+            let facts = known[full].map { FileFacts($0.version) } ?? .ofPhoto(size: 0, modified: .now, created: nil, kind: .folder)
+            events[place.area, default: []].append(.entry(.init(path: full, facts: facts)))
+        }
+        events[place.area, default: []].append(event)
+    }
+}
+
+extension PhotoItem {
+    /// As a file of its own. An edit has the date of the edit, which tells when it changes.
+    func facts(of file: PhotoFile) -> FileFacts {
+        let taken = created ?? added
+        return .ofPhoto(size: file.size ?? 0, modified: file.role.isOriginal ? taken : adjusted ?? taken, created: taken)
+    }
+}
+
+extension FileFacts {
+    fileprivate func hasTime(of version: Catalog.Version) -> Bool {
+        Self.isSameSourceTime(modifiedNanoseconds, version.modifiedNanoseconds)
+    }
+}
+
+extension Array {
+    fileprivate func chunks(of size: Int) -> [[Element]] {
+        stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
+    }
+}

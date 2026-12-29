@@ -1,0 +1,145 @@
+import Foundation
+
+/// The top folders that a photo preset fills through the catalog.
+enum PhotoArea: Int, Sendable, CaseIterable {
+    case photos = 0
+    /// The lists, and files that would only get in the way next to the photos.
+    case library = 1
+
+    var name: RelativePath {
+        switch self {
+        case .photos: try! RelativePath(Preset.Source.photosName)
+        case .library: try! RelativePath("Library")
+        }
+    }
+}
+
+/// Which item of the library has which files in the backup.
+///
+/// A path is chosen once and stays, whatever happens to the item. So this knows more than the catalog has entries:
+/// also items that are not backed up yet, and those that are gone.
+struct PhotoRegistry: Sendable {
+    /// Finds the same file again at the next look.
+    struct Key: Hashable, Sendable {
+        let role: PhotoRole
+        /// In lower case. An edit can turn a HEIC into a JPEG, and that is another file.
+        let fileExtension: String
+        /// Counts files that share everything else.
+        let position: Int
+    }
+
+    struct Place: Hashable, Sendable {
+        let area: PhotoArea
+        /// Below the area.
+        let path: RelativePath
+
+        var fullPath: RelativePath { area.name.appending(path) }
+    }
+
+    enum State: Int, Sendable {
+        case present = 0
+        /// Not in the library any more, and nobody knows why.
+        case missing = 1
+        case deleted = 2
+    }
+
+    struct Photo: Sendable {
+        /// Empty until it is saved.
+        var row: Int64?
+        var id: String
+        var cloudID: String?
+        /// Year and month, below the area.
+        let folder: String
+        let stem: String
+        var state = State.present
+        /// What Photos said about it when it was last there, for the list of items.
+        var details = Data()
+        var files: [Key: Place] = [:]
+        var isChanged = true
+    }
+
+    private(set) var photos: [Photo] = []
+    private(set) var positions: [String: Int] = [:]
+    /// From the last look at the library that was complete.
+    var token: [UInt8]?
+
+    init() {}
+
+    init(_ photos: [Photo], token: [UInt8]?) {
+        self.photos = photos
+        self.token = token
+        positions = Dictionary(photos.enumerated().map { ($1.id, $0) }) { first, _ in first }
+    }
+
+    subscript(id: String) -> Photo? { positions[id].map { photos[$0] } }
+
+    mutating func add(_ photo: Photo) {
+        positions[photo.id] = photos.count
+        photos.append(photo)
+    }
+
+    mutating func change(at position: Int, _ body: (inout Photo) -> Void) {
+        let old = photos[position].id
+        body(&photos[position])
+        photos[position].isChanged = true
+        guard photos[position].id != old else { return }
+        positions[old] = nil
+        positions[photos[position].id] = position
+    }
+
+    mutating func setState(_ state: State, at position: Int) {
+        if photos[position].state != state { change(at: position) { $0.state = state } }
+    }
+}
+
+extension Catalog {
+    /// Empty for a backup without photos.
+    func photoRegistry() throws -> PhotoRegistry {
+        var files: [Int64: [PhotoRegistry.Key: PhotoRegistry.Place]] = [:]
+        _ = try database.query("SELECT photo_id, role, extension, position, area, path FROM photo_file") { row in
+            guard let area = PhotoArea(rawValue: Int(row.int(4))), let path = try? RelativePath(validating: row.blob(5)) else {
+                throw CatalogError.damaged("photo \(row.int(0))")
+            }
+            let key = PhotoRegistry.Key(role: .init(rawValue: Int(row.int(1))), fileExtension: row.text(2), position: Int(row.int(3)))
+            files[row.int(0), default: [:]][key] = .init(area: area, path: path)
+        }
+        let photos = try database.query("SELECT id, local_id, cloud_id, folder, stem, state, details FROM photo ORDER BY id") { row in
+            guard let state = PhotoRegistry.State(rawValue: Int(row.int(5))) else { throw CatalogError.damaged("photo \(row.int(0))") }
+            return PhotoRegistry.Photo(
+                row: row.int(0), id: row.text(1), cloudID: row.optionalText(2), folder: row.text(3), stem: row.text(4), state: state,
+                details: Data(row.blob(6)), files: files[row.int(0)] ?? [:], isChanged: false)
+        }
+        return try PhotoRegistry(photos, token: database.query("SELECT token FROM photo_library") { $0.optionalBlob(0) }.first ?? nil)
+    }
+
+    /// Saves what has changed, all of it or nothing.
+    func save(_ registry: PhotoRegistry) throws {
+        try database.transaction {
+            let changed = registry.photos.filter(\.isChanged)
+            // An identifier may pass from one item to another, for example when the library was repaired twice.
+            for photo in changed { if let row = photo.row { try database.run("UPDATE photo SET local_id = 'moving ' || id WHERE id = ?", [row]) } }
+            for photo in changed {
+                let row: Int64
+                if let known = photo.row {
+                    row = known
+                    try database.run(
+                        "UPDATE photo SET local_id = ?, cloud_id = ?, state = ?, details = ? WHERE id = ?",
+                        [photo.id, photo.cloudID, Int64(photo.state.rawValue), Array(photo.details), known])
+                } else {
+                    row = try database.query(
+                        "INSERT INTO photo (local_id, cloud_id, folder, stem, state, details) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+                        [photo.id, photo.cloudID, photo.folder, photo.stem, Int64(photo.state.rawValue), Array(photo.details)]) { $0.int(0) }[0]
+                }
+                for (key, place) in photo.files {
+                    try database.run(
+                        """
+                        INSERT INTO photo_file (photo_id, role, extension, position, area, path) VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT (photo_id, role, extension, position) DO NOTHING
+                        """,
+                        [row, Int64(key.role.rawValue), key.fileExtension, Int64(key.position), Int64(place.area.rawValue), place.path.bytes])
+                }
+            }
+            try database.run("INSERT INTO photo_library (id, token) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET token = excluded.token", [registry.token])
+        }
+    }
+}

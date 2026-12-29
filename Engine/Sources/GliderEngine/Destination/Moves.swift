@@ -91,7 +91,7 @@ extension DestinationStore {
 
     /// Names that an SMB server accepts but stores as something else. Noticing it afterwards would take a
     /// listing for every file.
-    private static func isReserved(_ name: ArraySlice<UInt8>) -> Bool {
+    static func isReserved(_ name: ArraySlice<UInt8>) -> Bool {
         let base = String(decoding: name.prefix { $0 != UInt8(ascii: ".") }, as: UTF8.self).uppercased()
         if reservedNames.contains(base) { return true }
         // macOS sends these private characters in place of ones like ":", which is what comes back.

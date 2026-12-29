@@ -134,6 +134,8 @@ public struct RunReport: Sendable {
         case changedWhileCopying
         /// Gone since the scan.
         case vanished
+        /// Photos lists the item, but not its original.
+        case noOriginal
         case unreadable(errno: Int32)
 
         /// Another item of the source has a name the destination may treat as the same.
@@ -204,6 +206,7 @@ extension RunReport.Reason {
         case .notEnoughLocalSpace(let needed): "notEnoughLocalSpace:\(needed)"
         case .changedWhileCopying: "changedWhileCopying"
         case .vanished: "vanished"
+        case .noOriginal: "noOriginal"
         case .unreadable(let errno): "unreadable:\(errno)"
         case .sameName(let other): "sameName:\(other)"
         case .nameTaken(let name): "nameTaken:\(name)"
@@ -231,6 +234,8 @@ public enum RunFailure: Error, Hashable {
     case incompleteScan
     /// Another run of this backup set is under way on this Mac.
     case alreadyRunning
+    /// The preset backs up photos, which needs macOS 27.
+    case photosNotAvailable
     /// The set has complete earlier states, and another strategy would destroy them.
     case strategyNeedsNewBackupSet
     /// An earlier run was interrupted, and these files do not tell what it had done. Nothing is changed

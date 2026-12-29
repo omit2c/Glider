@@ -17,7 +17,8 @@ protocol SourceAccess: Sendable {
     /// Sends what there is, starting with the source itself. Returns nothing if nobody listens any more, and
     /// otherwise whether everything could be read.
     func scan(_ matcher: RuleMatcher, _ thresholds: SuggestionThresholds, to channel: ScanChannel) -> Bool?
-    func open(_ path: RelativePath, watch: SourceWatch) throws -> SourceFile
+    /// Can take long if the contents have to be fetched from somewhere first. Then `checkpoint` is called again and again.
+    func open(_ path: RelativePath, watch: SourceWatch, checkpoint: () throws -> Void) throws -> SourceFile
     /// What the source says about a file or folder, without opening it.
     func facts(of path: RelativePath, kind: FileKind) throws -> FileFacts
     /// True only if the source can be opened and has nothing at this path.
@@ -61,7 +62,9 @@ struct FolderAccess: SourceAccess {
         return walk.run() ? walk.isComplete : nil
     }
 
-    func open(_ path: RelativePath, watch: SourceWatch) throws -> SourceFile { try SourceFile(path, in: source, watch: watch) }
+    func open(_ path: RelativePath, watch: SourceWatch, checkpoint: () throws -> Void) throws -> SourceFile {
+        try SourceFile(path, in: source, watch: watch)
+    }
 
     func facts(of path: RelativePath, kind: FileKind) throws -> FileFacts { try SourceFile.facts(of: path, in: source, kind: kind) }
 

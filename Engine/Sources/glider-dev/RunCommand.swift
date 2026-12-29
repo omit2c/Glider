@@ -52,7 +52,7 @@ enum RunCommand {
             preset: preset, profiles: RuleProfile.builtIn, catalogFolder: options.catalogs,
             writer: Writer(macID: macID, macName: Host.current().localizedName ?? "Mac"),
             approvals: options.approvals, acceptingUnclear: options.acceptsUnclear, patience: .init(), batchSize: batchSize, cloud: cloud,
-            save: { try PresetStore.write($0, to: file) }, hook: stop)
+            photos: photos, save: { try PresetStore.write($0, to: file) }, hook: stop)
 
         if options.isDryRun {
             let plan = try await coordinator.preview()
@@ -94,6 +94,9 @@ enum RunCommand {
     private static let cloud: any CloudAccess =
         ProcessInfo.processInfo.environment["GLIDER_FAKE_CLOUD"].map { FakeCloud(storage: URL(filePath: $0)) } ?? ICloudAccess()
 
+    private static let photos: (any PhotoLibrary)? =
+        ProcessInfo.processInfo.environment["GLIDER_FAKE_PHOTOS"].flatMap { try? FakePhotoLibrary(file: URL(filePath: $0)) }
+
     /// With `GLIDER_STOP=published:3`, the process kills itself when it gets to this point the third time.
     /// That leaves everything as it is, like a crash or `kill -9`.
     static let stop: @Sendable (RunPoint) throws -> Void = {
@@ -110,6 +113,7 @@ enum RunCommand {
     #else
     private static let batchSize = 256
     private static let cloud: any CloudAccess = ICloudAccess()
+    private static let photos: (any PhotoLibrary)? = nil
     static let stop: @Sendable (RunPoint) throws -> Void = { _ in }
     #endif
 

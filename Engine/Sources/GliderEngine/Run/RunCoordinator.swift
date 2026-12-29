@@ -60,8 +60,8 @@ public final class RunCoordinator: Sendable {
     private let activeStore = Mutex(ActiveStore())
     private let activeLedger = Mutex<RunLedger?>(nil)
     private let lock = Mutex<RunLock?>(nil)
-    /// Tests put sources here that are no folders.
-    let openSource = Mutex(RunPlaces.openFolder)
+    /// Tests put sources here that are neither folders nor photos.
+    let openSource: Mutex<RunPlaces.Opener>
     /// The threads that change what is already at the destination, of the current connection.
     private let moves = Mutex<IOThreadPool?>(nil)
     /// For everything besides copying, such as flushing while the workers continue.
@@ -79,15 +79,16 @@ public final class RunCoordinator: Sendable {
     /// - `connect` tries to bring back a destination that was lost, each time before the run looks for it. It
     ///   returns another reference if the folder is in a new place.
     /// - `throttle` limits the speed. Its limit can change during the run. Without it, the limit of the preset stays.
+    /// - `photos` is needed for a preset that backs up photos.
     public convenience init(
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience = Patience(),
-        cloud: any CloudAccess = ICloudAccess(), throttle: Throttle? = nil,
+        cloud: any CloudAccess = ICloudAccess(), photos: (any PhotoLibrary)? = nil, throttle: Throttle? = nil,
         connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: @escaping @Sendable (Preset) throws -> Void
     ) {
         self.init(
             preset: preset, profiles: profiles, catalogFolder: catalogFolder, writer: writer, approvals: approvals,
-            acceptingUnclear: acceptingUnclear, patience: patience, batchSize: 256, cloud: cloud, throttle: throttle, connect: connect, save: save, hook: { _ in })
+            acceptingUnclear: acceptingUnclear, patience: patience, batchSize: 256, cloud: cloud, photos: photos, throttle: throttle, connect: connect, save: save, hook: { _ in })
     }
 
     /// `checksCompleted` says whether to distrust what the destination had confirmed before an
@@ -95,7 +96,8 @@ public final class RunCoordinator: Sendable {
     package init(
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience, batchSize: Int,
-        checksCompleted: Bool? = nil, stallLimit: Duration = stallLimit, cloud: any CloudAccess = ICloudAccess(), throttle: Throttle? = nil,
+        checksCompleted: Bool? = nil, stallLimit: Duration = stallLimit, cloud: any CloudAccess = ICloudAccess(),
+        photos: (any PhotoLibrary)? = nil, throttle: Throttle? = nil,
         connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: @escaping @Sendable (Preset) throws -> Void,
         hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
@@ -112,7 +114,9 @@ public final class RunCoordinator: Sendable {
         self.batchSize = batchSize
         self.checksCompleted = checksCompleted
         self.stallLimit = stallLimit
-        self.cloud = CloudSession(access: cloud, mode: preset.cloudMode)
+        // Nobody can release what Photos has downloaded.
+        self.cloud = CloudSession(access: cloud, mode: preset.photos != nil && preset.cloudMode == .saveSpace ? .keepLocal : preset.cloudMode)
+        openSource = Mutex(RunPlaces.opener(photos))
         self.connect = connect
         self.save = save
         self.hook = hook
@@ -136,7 +140,8 @@ public final class RunCoordinator: Sendable {
             }
         }
         var known = places.sources.map { KnownSource(name: $0.name) }
-        if let catalog = try existingCatalog() {
+        let catalog = try existingCatalog()
+        if let catalog {
             for (index, source) in places.sources.enumerated() {
                 known[index] = try await KnownSource(
                     name: source.name, volumeID: source.identity?.volumeID, rootID: source.identity?.rootID, in: catalog)
@@ -146,7 +151,7 @@ public final class RunCoordinator: Sendable {
                 known[index].damaged = damagedCopies(isPreview: true)
             }
         }
-        return try await plan(places, known)
+        return try await plan(places, known, catalog, isRun: false)
     }
 
     /// Whether a run of this plan would wait for the user before it replaces or removes copies.
@@ -473,13 +478,14 @@ public final class RunCoordinator: Sendable {
         // Not those that this run has made again before the connection broke.
         let damaged = damagedCopies(), repaired = await ledger.repairs
         for index in known.indices { known[index].damaged = damaged.filter { repaired[$0.key] == nil } }
-        let plan = try await plan(places, known)
+        let plan = try await plan(places, known, catalog, isRun: true)
         let sources = zip(zip(places.sources, known), plan.sources).map {
             CopyPhase.Source(access: $0.0.access, known: $0.1, protection: protection(for: $1))
         }
         var held: [RelativePath: ChangePlan.Extent] = [:]
         for (source, part) in zip(sources, plan.sources) where source.protection.isHeld { held[part.name] = part.extent }
         await ledger.note(plan, held: held)
+        if let photos = places.photos { await ledger.omit(photos.omissions) }
         if !cloud.hasPlan { try await resumeDownloads(plan, sources) }
         cloud.note(plan)
 
@@ -500,7 +506,12 @@ public final class RunCoordinator: Sendable {
         tuner.report(to: meter)
         let tuning = Task { [tuner, gate, throttle, meter] in await tuner.run(pools, gate, throttle, meter) }
         defer { tuning.cancel() }
-        do { try await phase.run(plan, of: sources) } catch where Self.mayComeBack(error) {
+        do {
+            try await phase.run(plan, of: sources)
+            if let photos = places.photos, let library = sources.first(where: { $0.name == PhotoArea.library.name }) {
+                try await phase.backUpLists(photos.lists(catalog), of: library)
+            }
+        } catch where Self.mayComeBack(error) {
             tuner.connectionFailed()
             throw error
         }
@@ -545,7 +556,9 @@ public final class RunCoordinator: Sendable {
         // In a task of its own, because a stop is the main reason for downloads that are left.
         await Task {
             try? await onSources {
-                let folders = try left.isEmpty ? [] : sources.map { try ScanSource(name: RelativePath($0.folderName), url: $0.folder.locate()) }
+                let folders = try left.isEmpty ? [] : sources.compactMap { source in
+                    try source.folder.map { try ScanSource(name: RelativePath(source.folderName), url: $0.locate()) }
+                }
                 try DownloadRecord(left, in: folders).write(to: file)
             }
         }.value
@@ -660,7 +673,7 @@ public final class RunCoordinator: Sendable {
         }
     }
 
-    private func plan(_ places: RunPlaces, _ known: [KnownSource]) async throws -> ChangePlan {
+    private func plan(_ places: RunPlaces, _ known: [KnownSource], _ catalog: Catalog?, isRun: Bool) async throws -> ChangePlan {
         meter.change {
             $0.phase = .scanning
             $0.itemsFound = 0
@@ -671,6 +684,15 @@ public final class RunCoordinator: Sendable {
             $0.bytesDone = 0
             $0.downloadsDone = 0
             $0.downloadedBytes = 0
+        }
+        var known = known
+        if let photos = places.photos {
+            try await photos.prepare(&known, catalog, .init(
+                approval: approvals[PhotoArea.photos.name] ?? Approval(), isRun: isRun, stallLimit: stallLimit,
+                progress: { [meter] count in meter.change { $0.itemsFound = count } }))
+            try Task.checkCancellation()
+            if isRun { try hook(.photosNamed) }
+            meter.change { $0.itemsFound = 0 }
         }
         var planner = ChangePlanner(sources: known, matcher: matcher, cloudMode: currentPreset.cloudMode)
         for source in places.sources where source.identity == nil {

@@ -9,13 +9,59 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
         public let id: UUID
         /// Names the source at the destination and in the catalog, so it never changes.
         public let folderName: String
-        public var folder: FolderReference
+        public var place: Place
+
+        public enum Place: Hashable, Sendable {
+            case folder(FolderReference)
+            /// The Photos library of the system.
+            case photos(PhotoSettings)
+        }
+
+        /// Empty for photos, where setting it does nothing.
+        public var folder: FolderReference? {
+            get { if case .folder(let folder) = place { folder } else { nil } }
+            set { if let newValue, case .folder = place { place = .folder(newValue) } }
+        }
 
         public init(id: UUID = UUID(), folderName: String, folder: FolderReference) {
             self.id = id
             self.folderName = folderName
-            self.folder = folder
+            place = .folder(folder)
         }
+
+        static let photosName = "Photos"
+
+        public init(id: UUID = UUID(), photos: PhotoSettings) {
+            self.id = id
+            folderName = Self.photosName
+            place = .photos(photos)
+        }
+
+        private enum Keys: String, CodingKey { case id, folderName, folder, photos }
+
+        public init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: Keys.self)
+            id = try values.decode(UUID.self, forKey: .id)
+            folderName = try values.decode(String.self, forKey: .folderName)
+            if let photos = try values.decodeIfPresent(PhotoSettings.self, forKey: .photos) { place = .photos(photos) } else {
+                place = try .folder(values.decode(FolderReference.self, forKey: .folder))
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var values = encoder.container(keyedBy: Keys.self)
+            try values.encode(id, forKey: .id)
+            try values.encode(folderName, forKey: .folderName)
+            switch place {
+            case .folder(let folder): try values.encode(folder, forKey: .folder)
+            case .photos(let photos): try values.encode(photos, forKey: .photos)
+            }
+        }
+    }
+
+    /// Set if this preset backs up photos.
+    public var photos: PhotoSettings? {
+        sources.lazy.compactMap { if case .photos(let settings) = $0.place { settings } else { nil } }.first
     }
 
     public let id: UUID
@@ -91,6 +137,25 @@ public struct FolderReference: Codable, Hashable, Sendable {
     }
 }
 
+/// What a photo preset backs up besides the photos themselves.
+public struct PhotoSettings: Codable, Hashable, Sendable {
+    public enum Albums: String, Codable, Hashable, Sendable, CaseIterable {
+        case none
+        /// Which photos are in which album, for a later import.
+        case list
+        /// The list, and folders with copies of the photos.
+        case folders
+    }
+
+    public var albums: Albums
+    public var includesShared: Bool
+
+    public init(albums: Albums = .list, includesShared: Bool = false) {
+        self.albums = albums
+        self.includesShared = includesShared
+    }
+}
+
 public enum Strategy: String, Codable, Hashable, Sendable, CaseIterable {
     case mirror, incremental, versioned
 }
@@ -140,6 +205,8 @@ extension Preset {
         case sameFolderName(Source.ID, Source.ID)
         /// The inner source would be backed up twice. Both are the same folder if their paths are equal.
         case overlap(outer: Source.ID, inner: Source.ID)
+        /// Photos need a preset of their own.
+        case photosWithOthers
         case invalidRetention
         case invalidConcurrency
         /// Budget or reserve.
@@ -157,8 +224,11 @@ extension Preset {
         }
         // Only the location matters here, and an unsafe folder name has no `RelativePath`.
         let anyName = try! RelativePath("source")
-        let folders = sources.map { ScanSource(name: anyName, url: URL(filePath: $0.folder.lastKnownPath)) }
-        found += SourceOverlap.find(in: folders).map { .overlap(outer: sources[$0.outer].id, inner: sources[$0.inner].id) }
+        let folders = sources.compactMap { source in
+            source.folder.map { (id: source.id, place: ScanSource(name: anyName, url: URL(filePath: $0.lastKnownPath))) }
+        }
+        found += SourceOverlap.find(in: folders.map(\.place)).map { .overlap(outer: folders[$0.outer].id, inner: folders[$0.inner].id) }
+        if photos != nil, sources.count > 1 { found.append(.photosWithOthers) }
         if let subfolder = destinationSubfolder,
            !subfolder.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ Self.isSafe(folderName: String($0)) }) {
             found.append(.unsafeSubfolder)

@@ -51,14 +51,12 @@ private final class MemorySource: SourceAccess {
         return true
     }
 
-    func open(_ path: RelativePath, watch: SourceWatch) throws -> SourceFile {
+    func open(_ path: RelativePath, watch: SourceWatch, checkpoint: () throws -> Void) throws -> SourceFile {
         guard let file = file(at: path) else { throw SourceError.missing(path) }
         opened.add(1, ordering: .relaxed)
-        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: UUID().uuidString)
-        try Data(file.text.utf8).write(to: temporary)
-        let result = try SourceFile(path, takingOver: temporary, facts: facts(of: file), watch: watch)
-        #expect(!FileManager.default.fileExists(atPath: temporary.path))
-        return result
+        let temporary = try SourceFile.temporaryFile()
+        _ = Array(file.text.utf8).withUnsafeBytes { write(temporary, $0.baseAddress, $0.count) }
+        return try SourceFile(path, takingOver: temporary, facts: facts(of: file), watch: watch)
     }
 
     func facts(of path: RelativePath, kind: FileKind) throws -> FileFacts {
@@ -75,7 +73,7 @@ private final class MemorySource: SourceAccess {
 
     private func run(_ fixture: BackupFixture) async -> RunReport {
         let coordinator = fixture.coordinator()
-        coordinator.openSource.withLock { $0 = { [source] _ in source } }
+        coordinator.openSource.withLock { $0 = { [source] _ in [source] } }
         return await coordinator.run()
     }
 
@@ -112,12 +110,11 @@ private final class MemorySource: SourceAccess {
     }
 
     @Test func contentsOfAnotherSizeAreNotTaken() throws {
-        let file = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: UUID().uuidString)
-        try Data("short".utf8).write(to: file)
+        let file = try SourceFile.temporaryFile()
+        _ = Array("short".utf8).withUnsafeBytes { write(file, $0.baseAddress, $0.count) }
         let path = try RelativePath("S/a.txt")
         let facts = FileFacts(
             kind: .file, size: 9, modifiedNanoseconds: 0, statusChangedNanoseconds: 0, inode: 1, mode: 0o644, isOffloaded: false)
         #expect(throws: SourceError.changed(path)) { try SourceFile(path, takingOver: file, facts: facts, watch: SourceWatch()) }
-        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }

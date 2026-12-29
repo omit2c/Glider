@@ -136,7 +136,7 @@ struct ExclusionsTab: View {
         panel.showsHiddenFiles = true
         panel.treatsFilePackagesAsDirectories = true
         panel.prompt = String(localized: "Choose")
-        panel.directoryURL = model.preset.sources.first.map { URL(filePath: $0.folder.lastKnownPath) }
+        panel.directoryURL = model.preset.sources.first?.folder.map { URL(filePath: $0.lastKnownPath) }
         guard let window = NSApp.keyWindow, await panel.beginSheetModal(for: window) == .OK else { return }
         let paths = panel.urls.map { model.preset.path(of: $0) }
         paths.compactMap(\.self).forEach(use)

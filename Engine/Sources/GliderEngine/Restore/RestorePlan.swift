@@ -23,7 +23,8 @@ public enum RestoreTarget: Hashable, Sendable {
     case original([String: URL])
 
     public static func original(of preset: Preset) -> RestoreTarget {
-        .original(Dictionary(preset.sources.map { ($0.folderName, $0.folder.locate()) }) { first, _ in first })
+        // Photos have none, because Glider never writes into the library.
+        .original(Dictionary(preset.sources.compactMap { source in source.folder.map { (source.folderName, $0.locate()) } }) { first, _ in first })
     }
 }
 

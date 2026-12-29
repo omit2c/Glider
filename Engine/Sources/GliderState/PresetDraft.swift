@@ -114,7 +114,8 @@ public struct PresetDraft: Sendable {
     private func isAffected(_ source: Preset.Source) -> Bool {
         let name = try! RelativePath("folder")
         let place = URL(filePath: preset.destination.lastKnownPath).appending(path: preset.destinationSubfolder ?? preset.suggestedSubfolder)
-        return !SourceOverlap.find(in: [URL(filePath: source.folder.lastKnownPath), place].map { ScanSource(name: name, url: $0) }).isEmpty
+        guard let folder = source.folder else { return false }
+        return !SourceOverlap.find(in: [URL(filePath: folder.lastKnownPath), place].map { ScanSource(name: name, url: $0) }).isEmpty
     }
 
     public var consequences: [Consequence] {
@@ -166,7 +167,7 @@ extension Preset {
     public func path(of item: URL) -> RelativePath? {
         let parts = item.resolvingSymlinksInPath().pathComponents
         for source in sources {
-            let folder = URL(filePath: source.folder.lastKnownPath).resolvingSymlinksInPath().pathComponents
+            guard let folder = source.folder.map({ URL(filePath: $0.lastKnownPath).resolvingSymlinksInPath().pathComponents }) else { continue }
             guard parts.count > folder.count, parts.starts(with: folder) else { continue }
             return try? RelativePath(([source.folderName] + parts.dropFirst(folder.count)).joined(separator: "/"))
         }

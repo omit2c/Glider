@@ -135,6 +135,7 @@ enum Texts {
         case .unsafeSubfolder: String(localized: "The folder for this backup has a name that cannot be used.")
         case .sameFolderName: String(localized: "Two folders have the same name at the destination.")
         case .overlap: String(localized: "Two folders contain the same files.")
+        case .photosWithOthers: String(localized: "Photos need a preset of their own.")
         case .invalidRetention: String(localized: "Earlier versions have to be kept for at least one day.")
         case .invalidConcurrency: String(localized: "At least one file has to be copied at a time.")
         case .invalidDownloadLimit: String(localized: "The limits for downloads are not valid.")
@@ -302,6 +303,7 @@ enum Texts {
         case "nameReserved": return String(localized: "The destination reserves its name")
         case "linksNotSupported": return String(localized: "The destination does not support links")
         case "inTheWay": return String(localized: "Something that must not be deleted is in its place")
+        case "noOriginal": return String(localized: "Photos does not hand out the original")
         case "insideOmittedFolder": return String(localized: "Its folder could not be backed up")
         case "destinationChanged": return String(localized: "Someone changed its copy at the destination")
         case "notWritten": return String(localized: "It could not be written (\(errorText(detail)))")
@@ -410,6 +412,7 @@ enum Texts {
         case .missingCatalog: String(localized: "This Mac has lost its record of this backup. It can be read from the destination.")
         case .notEnoughSpace(let needed, let free):
             String(localized: "The destination has \(bytes(free)) free, but \(bytes(needed)) are needed.")
+        case .photosNotAvailable: String(localized: "Backing up photos needs macOS 27 or later.")
         case .incompleteScan: String(localized: "Not all folders could be read. New files were backed up, but this is no complete state.")
         case .alreadyRunning:
             String(localized: "Glider is still waiting for the destination to answer an earlier request. Try again later. If that does not help, reconnect the server or restart Glider.")

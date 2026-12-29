@@ -218,7 +218,7 @@ import Testing
 
     @Test func aBookmarkFindsAMovedSource() async throws {
         try place.write("1", to: "one")
-        saved.value.sources[0].folder.bookmark = try place.source.bookmarkData()
+        saved.value.sources[0].folder?.bookmark = try place.source.bookmarkData()
         #expect(await run().copied.files == 1)
         let moved = place.root.appending(path: "moved")
         try FileManager.default.moveItem(at: place.source, to: moved)
@@ -373,7 +373,7 @@ import Testing
         try FileManager.default.moveItem(at: place.source, to: library)
         defer { try? FileManager.default.moveItem(at: library, to: place.source) }
         try Data("1".utf8).write(to: library.appending(path: "photo"))
-        saved.value.sources[0].folder.lastKnownPath = library.path
+        saved.value.sources[0].folder?.lastKnownPath = library.path
         #expect(await run().status == .complete)
         #expect(read("photo") == "1")
     }
