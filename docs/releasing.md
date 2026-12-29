@@ -1,10 +1,10 @@
 # Releasing Glider
 
-Publishing needs the maintainer's go-ahead. The update itself has been tried on one Mac, see [0006](decisions/0006-updates.md). The archive, the notarization and the upload have not been tried yet.
+Publishing needs the maintainer's go-ahead. The update itself, the archive and the export have been tried on one Mac, see [0006](decisions/0006-updates.md). The notarization and the upload have not been tried yet.
 
 ## Once
 
-- `Config/Local.xcconfig` contains `DEVELOPMENT_TEAM`.
+- `Config/Local.xcconfig` contains `DEVELOPMENT_TEAM`. A build for yourself works without it, an archive does not.
 - The private update key is in the login keychain, under the account `io.github.omit2c.Glider`. Keep a copy in a safe place that is not this Mac, for example a password manager. Sparkle's tools are in `build/SourcePackages/artifacts/sparkle/Sparkle/bin` after a build. This writes the key to a file, which you delete afterwards:
 
   ```sh
@@ -25,7 +25,15 @@ Publishing needs the maintainer's go-ahead. The update itself has been tried on 
      GLIDER_FEED_URL=https://github.com/omit2c/Glider/releases/latest/download/appcast.xml archive
    ```
 
-3. Export the archive with the method `developer-id`, in Xcode's Organizer or with `xcodebuild -exportArchive`. This also signs the helpers inside Sparkle.
+3. Export the archive. This also signs the helpers inside Sparkle. The second command must print nothing, and the third one the address from step 2.
+
+   ```sh
+   xcodebuild -exportArchive -archivePath build/Glider.xcarchive -exportPath build/release \
+     -exportOptionsPlist Config/ExportOptions.plist
+   codesign --verify --deep --strict build/release/Glider.app
+   /usr/libexec/PlistBuddy -c "Print :SUFeedURL" build/release/Glider.app/Contents/Info.plist
+   ```
+
 4. Notarize the app with `notarytool submit --keychain-profile glider --wait` and attach the result with `stapler staple`.
 5. Pack it into a folder of its own, together with the release notes under the same name: `ditto -c -k --keepParent Glider.app updates/Glider-0.2.zip` and `updates/Glider-0.2.md`.
 6. Write the signed update list:
@@ -35,5 +43,5 @@ Publishing needs the maintainer's go-ahead. The update itself has been tried on 
      --download-url-prefix https://github.com/omit2c/Glider/releases/download/v0.2/ updates
    ```
 
-7. Create the release `v0.2` on GitHub with the zip file, its checksum and `appcast.xml`. Every release needs `appcast.xml`, because Glider reads the one of the latest release. Do not mark it as a pre-release, or Glider will not see it.
+7. Create the release `v0.2` on GitHub with the zip file, its checksum from `shasum -a 256` and `appcast.xml`. Every release needs `appcast.xml`, because Glider reads the one of the latest release. Do not mark it as a pre-release, or Glider will not see it.
 8. Update a copy of the previous version before telling anybody.

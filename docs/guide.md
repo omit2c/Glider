@@ -1,0 +1,123 @@
+# Glider user guide
+
+Glider backs up iCloud Drive and other folders to an external drive or a server, for example a Synology NAS. The copies stay normal files, so you can open them in Finder without Glider.
+
+Glider needs macOS 15 or later. **It has not been used for real data for long. Keep your other backups.**
+
+![A preset in Glider](images/overview.png)
+
+## The first backup
+
+1. Click **New Preset…**. A preset says what to back up, where to and how. You can have several, each with its own destination.
+2. Click **Add Folder**. For all of iCloud Drive, choose **iCloud Drive With App Folders**. macOS then asks whether Glider may read these folders.
+3. Choose a **Destination**. Glider creates a folder named `Glider Backups` there. For a server, connect to it in Finder first and choose a folder on it.
+4. Pick a strategy, see below, and click **Create**.
+5. Click **Back Up…**. Glider first shows a preview. Nothing is copied or downloaded until you click **Back Up Now**.
+
+You can close the window during a backup. Glider goes on from the menu bar. Quitting with ⌘Q stops the backup, and the next one continues where it stopped.
+
+## Strategies
+
+| | Changed file | Deleted file | You can restore |
+| --- | --- | --- | --- |
+| **Versioned** | The previous version is kept | Its last version is kept | Any earlier backup, or one version of a file |
+| **Mirror** | Replaced | Moves to a separate folder | The current files and the deleted ones |
+| **Incremental** | Replaced | Stays in the backup | The last version of each file |
+
+New presets are versioned. Nothing old is deleted unless you turn on **Delete old versions** and say how many days to keep them.
+
+## Files in iCloud
+
+macOS removes files from your Mac when space gets tight and keeps them only in iCloud. Each preset has a setting for them:
+
+- **Save space** downloads these files, backs them up and removes the download again. Files that were on your Mac before stay there. This is the default.
+- **Keep downloaded files** leaves the downloads on your Mac.
+- **Local files only** downloads nothing. The files that are missing are listed.
+
+At most 10 GB of downloads wait on your Mac at the same time, and downloads always leave 5 GB free. A single file that is larger than the limit is left out and listed. You can change both numbers under **Advanced**.
+
+Photos that are only in iCloud Photos are not part of a backup. Glider does not support the Photos library.
+
+## Leaving things out
+
+![Exclusions of a preset](images/exclusions.png)
+
+Folders such as `node_modules` have thousands of small files that a program can create again. Glider recommends to exclude such folders, and you decide.
+
+- **Recommended** lists folders with very many files, more than 5 GB or a typical name. **Exclude** leaves the folder out, **Ignore** keeps backing it up.
+- **Profiles** are lists of rules for a purpose, such as Development or Python. All presets share them. You can edit them and add your own in Settings.
+- **Rules of This Preset** exclude a folder name, a file extension, a pattern or certain items.
+- **Always Back Up** makes an exception from all of these.
+
+Files that are already in the backup stay there when you exclude them. **Remove From Backup…** deletes them at the destination. Glider shows the list first, because this cannot be undone.
+
+## Backing up by itself
+
+The **Automation** tab starts a preset at intervals or at fixed times, after Glider is opened, or when the drive or server is connected. You can add conditions: mains power, certain Wi-Fi networks, or enough space at the destination.
+
+- The first backup of a preset is always yours to start.
+- Glider only backs up while it is open. Turn on **Open Glider at login** in Settings. It then waits in the menu bar.
+- Glider makes up for a missed backup once the Mac is awake and Glider is open.
+- Glider connects to the server by itself if macOS has saved the login in the keychain.
+- If the connection breaks during a backup, Glider waits and goes on when the destination is back.
+
+Allow notifications in Settings, so you hear about a backup that failed or needs a decision.
+
+## When Glider asks you
+
+- **Many files changed or are gone.** If 1,000 items, or at least 20 that make up a tenth of one of your folders, would be replaced or removed, Glider keeps their copies as they are and asks. Click **Review…** to see the list. If you did not expect this, look at your files first.
+- **A folder is empty or was replaced.** Its backup stays as it is until you confirm that this is right.
+- **Files are missing.** Some files could not be backed up. The list says why. **Accept** tells Glider that a file may be missing.
+- **Another Mac is using this backup.** Only one Mac can write to a backup. **Take Over** moves it to this one. Make sure that no backup is running on the other Mac.
+
+The **Activity** section shows every step of the last job. You can save it to a file for a bug report. It contains the names of your files.
+
+## Restoring
+
+![Restoring files](images/restore.png)
+
+1. Open the **Restore** tab.
+2. For a versioned preset, choose under **State** which backup you want to see. The search looks through all of them, also for deleted files.
+3. Select a file or a folder and click **Restore Selected…**, or click **Restore Everything…**. Below the list you find the earlier versions of a file.
+4. Choose where to. **Into a new folder** touches nothing on your Mac. **Original Location** first shows what is in the way, and you choose between skipping, keeping both and replacing.
+
+Glider checks every file that it restores.
+
+### On a new Mac
+
+Install Glider, connect the drive or server, and choose **Connect Existing Backup…** from the + menu. Select the folder that contains `Glider Backups`. You can then restore right away. To continue the backup on this Mac, also choose where its folders are now.
+
+### Without Glider
+
+Open the folder of the preset at the destination:
+
+```text
+Glider Backups/Home to NAS/
+  Current/    your files as of the last backup, with an incremental preset also deleted ones
+  Versions/   earlier versions, one folder per backup
+  Deleted/    deleted files, one folder per backup
+  .glider/    records for Glider, hidden in Finder
+```
+
+You can copy files out of it. Do not change, move or delete anything in it, or Glider may no longer be able to restore earlier states.
+
+## Checking a backup
+
+**Check Backup** in the overview reads every copy and compares it with what Glider has recorded. It finds copies that are damaged or missing. This reads the whole backup, so it can take hours over a network. Now and then, also restore a folder and look at the files. That is the best test.
+
+## What is not kept
+
+Glider restores contents, names, dates, permissions, links and most other attributes. It does not keep:
+
+- access control lists
+- Finder tags and custom icons of folders. Those of files are kept if the destination can store them.
+
+After a backup, the overview lists such losses under **What the copies do not have**.
+
+## Updates
+
+A released copy asks whether it may look for updates once a day. **Update Available** then appears at the bottom of the sidebar. Glider installs nothing without your click and never interrupts a backup for it. A copy that you built yourself does not update itself.
+
+## Removing Glider
+
+Quit Glider and move it to the Trash. Your backups stay. The presets and records on this Mac are in `~/Library/Application Support/Glider`. If you remove them, too, you can still connect the backup again later.
