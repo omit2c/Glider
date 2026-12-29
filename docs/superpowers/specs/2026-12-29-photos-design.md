@@ -1,0 +1,180 @@
+# Backing up the Photos library
+
+Draft of December 29, 2026, waiting for approval. It extends the [design of Glider](2026-12-28-glider-design.md), whose rules stay valid unless this document says otherwise.
+
+## What it is for
+
+A library in iCloud Photos has only one real copy, the one at Apple. Most originals are not even on the Mac if it optimizes its storage. Glider should put a second copy on storage the user owns, as ordinary files that open without Glider.
+
+The backup has three jobs, in this order:
+
+1. A complete, safe copy of the originals and their edits.
+2. Photos that can be browsed on the NAS, first of all with Synology Photos.
+3. Enough information to rebuild photos, Live Photos, edits and albums in the Photos app one day.
+
+## Goals
+
+- Every photo and video of the user's own library, with originals, edited versions, Live Photo movies, RAW files and everything else Photos hands out for an item.
+- No original is downloaded or copied twice because Photos touched an item, a date was corrected or an album changed. Albums as folders are copies by nature.
+- The free space of the Mac never falls below the reserve because of Glider.
+- A photo is never taken for deleted unless Photos says so.
+- Every item that is missing in the backup is counted and can be looked up, with its reason.
+
+## Not in this version
+
+- Importing back into Photos. The files and lists for it are written from the first backup on.
+- Photos and folders in one preset.
+- macOS 15 and 26. Photo presets need macOS 27, because only there Photos announces sizes. Without them, Glider could neither keep the reserve nor show how much is left. Everything else in Glider still runs on macOS 15.
+- Connecting to a photo backup from a second Mac to continue it. Restoring from it to a folder works.
+- Libraries other than the System Photo Library.
+- Names of people, smart albums and Recently Deleted, because Apple gives apps no access to them.
+
+It would be a failure if Glider filled up the Mac, removed good copies because a library looked empty, or reported a backup as complete that is not.
+
+## Decided by the user
+
+| Question | Decision |
+| --- | --- |
+| Versions of an edited photo | Original and edited |
+| Albums | A setting per preset: as a list, as folders with copies, or not at all. The list is the default |
+| Shared albums | Off, can be turned on per preset. They get a folder of their own |
+| When the Mac is full | The backup ends, says how much is left, and the next one goes on |
+| Viewer on the NAS | Synology Photos |
+
+## What we know
+
+Measured with the [Photos Probe](../../../Experiments/PhotosProbe/README.md) on one Mac with macOS 27.3 and a library of several thousand items, optimized storage on:
+
+- Going through all items with all their files takes about 3 ms per item, so every backup can look at everything.
+- Without network access, a request for an original that is only in iCloud is refused within 0.02 s with error 3164. That is the only official way to tell.
+- All downloads had exactly the size that macOS 27 announces. Older versions of macOS announce none.
+- 41 downloads were all still on the Mac right afterwards. Apple offers no call to release them. Its engineers say that macOS makes room when it needs it. **We have not seen that yet.**
+- Downloads made Photos report about two thirds of these items as changed.
+- 1 to 6 MB/s, the best with 4 downloads at once. A small sample.
+- Items of shared albums have no size. They answer without network access, but take about 5 s, so Photos probably fetches them anyway.
+- About a third of the items share their name with another one of the same month. That includes shared albums.
+- Files of types that Apple does not document do occur, for example next to edits.
+
+From Apple's documentation: access is all or nothing (there is no read-only permission), items in a locked Hidden album are not returned, a Shared Library cannot be told apart from the own one, and changes can be asked for since a token that expires at some point.
+
+## Approaches
+
+| Approach | For | Against |
+| --- | --- | --- |
+| **A. Photos as a second kind of source** in the engine | One run, report, catalog, pause, retry, check and restore for everything. Can be tested with a simulated library | The scan and the reading of files have to be separated from the file system first |
+| B. Export into a folder, then back that up | Little work in the engine | Needs the space of the whole library on the Mac. If the export is trimmed, the next backup sees deletions |
+| C. A separate path for photos | Leaves the file backup alone | Doubles retries, progress, protection and repair, and the two drift apart |
+
+**Proposal: A.** B does not fit on a Mac with little space, which is the case this is for. C costs more and is harder to trust.
+
+Copying the library package itself is no option here. With optimized storage, the originals are missing in it.
+
+## Using it
+
+A new preset offers **Files and Folders** or **Photos**. The kind cannot be changed later. A photo preset shows neither folders nor exclusion rules, but:
+
+- What to back up: albums (list, folders, none), shared albums (off).
+- The strategy. **Incremental** is chosen at first, unlike for files: deleted photos stay where they are, and there are no `Versions` and `Deleted` folders, which Synology Photos would show like all others. To keep it that way, the names of deleted photos stay taken, so nothing ever has to make room for a new one. With another strategy, the editor says so.
+- iCloud: **Download and back up** (default) or **Only what is on this Mac**. "Save space" and "Keep local" make no difference here, because Glider cannot release what Photos has downloaded. The reserve of free space is the same setting as for files.
+
+Glider asks for access to Photos when the user creates the preset, never during a backup. Without full access it explains what to do in System Settings.
+
+The preview shows how many items and bytes are new, how many have to come from iCloud, and that a large library takes several backups if it does not fit. The overview shows "3,120 of 8,700 photos backed up" until everything is there once.
+
+The editor says that photos in a locked Hidden album are missing, and that a Shared Library is included.
+
+## Layout
+
+```
+Glider Backups/Photos/
+  Current/
+    Photos/
+      2024/2024-07/
+        IMG_0010.HEIC              Live Photo, still
+        IMG_0010.MOV               Live Photo, movie
+        IMG_0020.HEIC              original
+        IMG_0020_edited.HEIC       current look
+        IMG_0020.AAE               edit steps
+        DSC_0030.NEF, DSC_0030.JPG RAW with JPEG
+        IMG_0001.HEIC
+        IMG_0001_K7Q2MX.HEIC       another photo with the same name
+      Without Date/
+    Shared Albums/<album>/         only if turned on
+    Albums/<folder>/<album>/       only if chosen, copies
+    Library/                       lists of items and albums
+  .glider/
+```
+
+- Year and month come from the date Photos shows at the first backup, in the time zone of the photo if known, otherwise in that of the Mac.
+- **A path is chosen once and stays.** Correcting a date or renaming does not move a file. The lists in `Library` hold the current date.
+- All files of an item share one stem. If any of their names is taken, all of them get the same short suffix from the identifier of the item. Upper and lower case and Unicode forms count as equal.
+- The bytes are those Photos hands out. Glider never writes into a photo.
+- Files of unknown types are saved, too, below `Library/Other` so that no viewer trips over them.
+- `Library/items.json` has, for every item: identifier on this Mac and in iCloud, original name, dates, time zone, place, favorite, hidden, caption, keywords, and its files with type and checksum. `Library/albums.json` has the albums with their folders, order and items.
+
+**A limit of Synology Photos:** it shows the date inside the file. If a date was corrected in Photos, the viewer goes on showing the old one, because the original stays as it is. Original and edited version probably appear as two photos.
+
+### Albums as folders
+
+These folders are made from the backup, not from Photos, and can be made again at any time. They are no part of the history.
+
+- They always look like the albums do now, whatever the strategy is. A photo that leaves an album leaves the folder, and a renamed album gets a renamed folder. The photo below `Photos` is not touched.
+- They contain the current look of each photo, and the movie of a Live Photo. Originals of edited photos and edit steps are only below `Photos`.
+- Glider copies them from the files at the destination, so nothing is downloaded again.
+- They do not count toward the limits for many changes. Glider only removes files there that it made itself.
+
+## Detecting changes
+
+An item is known by its identifier, not by its path.
+
+| In Photos | In the backup |
+| --- | --- |
+| New item | All its files |
+| Edited, or the edit was changed or reverted | Edited version and edit steps are replaced or treated as deleted. The original is not touched |
+| Date, place, album, favorite, caption | Only the lists |
+| "Changed" without any of these, for example by a download | Nothing |
+| Missing, and Photos confirms the deletion | Deleted, handled by the strategy |
+| Missing without confirmation | The copy stays, listed as not confirmed |
+
+- Edits are recognized by the date of the edit.
+- Photos confirms deletions through its list of changes since the last backup. If that list has expired or belongs to another library, nothing counts as deleted.
+- Items that are missing without confirmation are only listed. They do not make a backup incomplete and do not hold up retention. The list offers **Treat as Deleted**.
+- An item with a new identifier on this Mac, for example after the library was repaired, is found again by its iCloud identifier and keeps its paths.
+- If most of the known items are missing even so, Glider takes it for another library. Unlike for files, it then copies nothing new either, or a whole second library would end up in the same backup. It asks: **Same Library**, which goes on and copies what is new, or a new preset for the other one.
+- The limits for many changes are the same as for files. The files of one item are published together as far as possible, and an item counts as backed up only when all its files are.
+
+## Downloads and space
+
+1. First everything that is on the Mac.
+2. Then the downloads, from small to large, up to 4 at once.
+3. Before each download, Glider checks that the reserve stays free, counting the temporary copy and the one Photos keeps.
+4. If it would not, no further download starts. What has arrived is backed up, and the backup ends with "Not enough space on this Mac. 5,580 photos are left." The next one goes on there.
+
+In the catalog this is a backup with omissions like any other, with one reason for all photos that are left. So time travel, confirmed deletions and retention need no new rules. Only the app shows it differently: as progress of a first backup and not as thousands of problems. Automatic backups keep their schedule, and Glider reports it once, not every day.
+
+Items of shared albums have no announced size. They come last and one at a time, and only while 1 GB more than the reserve is free.
+
+A download without any progress for 5 minutes is cancelled and tried again later. After several failures in a row, the backup stops asking iCloud, as it does for files.
+
+**The largest risk:** if Photos does not give space back, the first backup stops for good once the free space is used up. The probe looks at its downloads again after some hours and days. Milestone 3 does not start before that is known. If the space does not come back, the choices are a library on an external drive, or freeing space by hand, and we decide again.
+
+## Restore
+
+Search, history, Quick Look and restoring to a folder work as for files. Selecting one file offers all files of the item. Glider never writes into the library, and "original location" is not offered.
+
+## Left to the builder
+
+The interfaces between scan, reading and Photos, how an identifier is stored in the catalog, how temporary files are handled, the exact format of the lists, and what the many small views look like.
+
+## Steps
+
+Each one leaves Glider working, and file backups never change.
+
+0. **Probe**, done except for two things. The later look at the downloads has to be known before step 3. A check with sample pictures in Synology Photos has to be done before step 2 fixes the names, because paths never move: Live Photo pairs, edited versions, edit steps, long names. If it does not pair a Live Photo by name, the names stay, because Photos and other viewers do.
+1. **Separate the source** from the file system, without any change in behavior. All existing tests pass.
+2. **Photos in the engine**, with a simulated library: names, changes, deletions, interruptions, a library that is empty, half there or another one.
+3. **Downloads and space**, with the simulated library.
+4. **The real library and the app**: access, preset, preview, overview, texts in both languages, guide. Then a small first backup that the user watches.
+5. **Albums as folders and shared albums.**
+
+Later: import into Photos, a second Mac, photos and files in one preset.
