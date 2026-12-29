@@ -4,7 +4,8 @@ Publishing needs the maintainer's go-ahead. The update itself, the archive and t
 
 ## Once
 
-- `Config/Local.xcconfig` contains `DEVELOPMENT_TEAM`. A build for yourself works without it, an archive does not.
+- `xcodebuild` belongs to Xcode 27.3. If `xcode-select -p` shows the command line tools, run `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` with the path of your Xcode first.
+- `Config/Local.xcconfig` contains `DEVELOPMENT_TEAM`, or you add `DEVELOPMENT_TEAM=<your team ID>` to the archive command. A build for yourself works without it, an archive does not.
 - The private update key is in the login keychain, under the account `io.github.omit2c.Glider`. Keep a copy in a safe place that is not this Mac, for example a password manager. Sparkle's tools are in `build/SourcePackages/artifacts/sparkle/Sparkle/bin` after a build. This writes the key to a file, which you delete afterwards:
 
   ```sh
@@ -16,11 +17,11 @@ Publishing needs the maintainer's go-ahead. The update itself, the archive and t
 
 ## For each release
 
-1. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `Config/Base.xcconfig`. Sparkle compares the second one, so it has to grow every time.
-2. Archive with the address of the update list. Without it, this version never finds another update.
+1. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `Config/Base.xcconfig`. Sparkle compares the second one, so it has to grow every time. Add the version to `CHANGELOG.md` and write its notes in `docs/releases`.
+2. Archive with the address of the update list. Without it, this version never finds another update. The build has a folder of its own, so the app in `build/Build` stays as it is.
 
    ```sh
-   xcodebuild -project Glider.xcodeproj -scheme Glider -derivedDataPath build \
+   xcodebuild -project Glider.xcodeproj -scheme Glider -derivedDataPath build/Publish \
      -archivePath build/Glider.xcarchive CODE_SIGN_IDENTITY="Developer ID Application" \
      GLIDER_FEED_URL=https://github.com/omit2c/Glider/releases/latest/download/appcast.xml archive
    ```
