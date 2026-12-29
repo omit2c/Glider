@@ -26,15 +26,17 @@ You need macOS 15 or later. Glider was only used on a Mac with Apple silicon and
 3. Open **System Settings**, then **Privacy & Security**. Scroll down to the message about Glider, click **Open Anyway** and confirm. You only do this once.
 4. Follow [The first backup](docs/guide.md#the-first-backup).
 
-macOS blocks Glider because this release is signed with a Developer ID, but not notarized. That means Apple has not checked it for malware. If you do not want to allow it, [build Glider yourself](#build). Only allow a copy that comes from the releases of this repository. Its checksum is on the release page, and `shasum -a 256 Glider-0.1.zip` shows the one of your download.
+macOS blocks Glider because this release is signed with a Developer ID, but not notarized. That means Apple has not checked it for malware. If you do not want to allow it, [build Glider yourself](#build). Only allow a copy that comes from the releases of this repository. Its checksum is on the release page, and `shasum -a 256 Glider-0.2.zip` shows the one of your download.
 
 Glider asks before it looks for updates, and installs none without your click.
 
 ## Before you rely on it
 
-**This is the first release. Keep another backup, and restore a few files now and then to see that it works.**
+**Glider is new. Keep another backup, and restore a few files now and then to see that it works.**
 
 What was tested, and how, is in the [acceptance report](docs/acceptance.md). Two points in it are still open. A restore was only checked on the same Mac with a new identity, not on a second Mac or in another user account. And how automatic backups behave when the Mac sleeps, when the server goes away and after login is only covered by tests with a simulated system.
+
+Photo backups came with 0.2. They were tried with one library and up to 500 photos and videos at a time, not with a whole library. Videos in shared albums and more than one shared album were not tried with a real library.
 
 Known limits:
 

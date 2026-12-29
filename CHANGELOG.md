@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2
+
+December 29, 2026. After the update, 0.1 can no longer open your presets and backups.
 
 - Backup of the Photos library on macOS 27: originals and edited versions as normal files, sorted by year and month, also those that are only in iCloud
 - Albums as a list or as folders with copies, and shared albums if you turn them on
