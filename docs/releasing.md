@@ -1,6 +1,6 @@
 # Releasing Glider
 
-Publishing needs the maintainer's go-ahead. The update itself, the archive and the export have been tried on one Mac, see [0006](decisions/0006-updates.md). The notarization has not been tried yet, and 0.1 goes without it.
+Publishing needs the maintainer's go-ahead. 0.1 was released this way on December 29, 2026, without the notarization, which has not been tried yet. The update was only tried between test copies on one Mac, see [0006](decisions/0006-updates.md).
 
 ## Once
 
@@ -13,11 +13,12 @@ Publishing needs the maintainer's go-ahead. The update itself, the archive and t
   ```
 
   Anyone who has this key and the Developer ID certificate can send updates to every Mac with Glider. If the key is lost, a new one works only as long as the certificate stays the same. Never replace both in one release.
+- The Developer ID certificate in the keychain is still valid. `security find-certificate -c "Developer ID Application" -p | openssl x509 -noout -enddate` shows until when. A new one needs an active membership in the Apple Developer Program.
 - For the notarization, `notarytool` has a stored login, here called `glider`: `xcrun notarytool store-credentials glider`. This needs an active membership in the Apple Developer Program with all agreements accepted. Otherwise Apple answers with error 403.
 
 ## For each release
 
-1. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `Config/Base.xcconfig`. Sparkle compares the second one, so it has to grow every time. Add the version to `CHANGELOG.md` and write its notes in `docs/releases`.
+1. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `Config/Base.xcconfig`. Sparkle compares the second one, so it has to grow every time. Add the version to `CHANGELOG.md` and write its notes in `docs/releases`. Push `main` and leave it alone until the release is out, so that the app, CI and the tag have the same commit.
 2. Archive with the address of the update list. Without it, this version never finds another update. The build has a folder of its own, so the app in `build/Build` stays as it is.
 
    ```sh
@@ -36,7 +37,7 @@ Publishing needs the maintainer's go-ahead. The update itself, the archive and t
    ```
 
 4. Notarize the app with `notarytool submit --keychain-profile glider --wait` and attach the result with `stapler staple`. Without this step, the app still works, but macOS blocks its first start. The README, the guide and the release notes then have to say how to allow it.
-5. Pack it into a folder of its own, together with the release notes under the same name: `ditto -c -k --keepParent Glider.app updates/Glider-0.2.zip` and `updates/Glider-0.2.md`.
+5. Pack it into a folder of its own, for example `build/release/updates`, together with the release notes under the same name: `ditto -c -k --keepParent Glider.app updates/Glider-0.2.zip` and `updates/Glider-0.2.md`.
 6. Write the signed update list:
 
    ```sh
@@ -44,5 +45,17 @@ Publishing needs the maintainer's go-ahead. The update itself, the archive and t
      --download-url-prefix https://github.com/omit2c/Glider/releases/download/v0.2/ updates
    ```
 
-7. Create the release `v0.2` on GitHub with the zip file, its checksum from `shasum -a 256` and `appcast.xml`. Every release needs `appcast.xml`, because Glider reads the one of the latest release. Do not mark it as a pre-release, or Glider will not see it.
-8. Update a copy of the previous version before telling anybody.
+7. Create the release `v0.2` on GitHub as a draft, which only the maintainer sees. It gets the zip file, its checksum from `shasum -a 256` and `appcast.xml`. Every release needs `appcast.xml`, because Glider reads the one of the latest release.
+
+   ```sh
+   gh release create v0.2 --draft --target <commit> --title "Glider 0.2" --notes-file docs/releases/0.2.md \
+     updates/Glider-0.2.zip updates/Glider-0.2.zip.sha256 updates/appcast.xml
+   ```
+
+8. Publish it once CI has passed for this commit: `gh release edit v0.2 --draft=false --latest`. GitHub does not always have a Mac free and gives up after 15 minutes. `gh run rerun` tries again. Do not mark the release as a pre-release, or Glider will not see it.
+9. Download the zip file from GitHub and check it with `codesign --verify --deep --strict` and `spctl -a -t exec -vv`. Without the notarization, `spctl` answers "Unnotarized Developer ID". Open the address from step 2 and see that it shows the new version.
+10. Update a copy of the previous version before telling anybody.
+
+## Afterwards
+
+Building and checking can register the copies in `build/release`, `build/Publish` and the archive with macOS. They have the bundle ID of the real app, and once they are deleted, macOS may no longer show its Live Activity. Remove each of them with `lsregister -u <path of the app>` before you delete it. The tool is in `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support`.

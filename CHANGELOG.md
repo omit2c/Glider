@@ -2,7 +2,7 @@
 
 ## 0.1
 
-The first release.
+December 29, 2026. The first release.
 
 - Presets with their own folders, destination and strategy: versioned, mirror or incremental
 - iCloud Drive with the folders of apps. Files that are only in iCloud are downloaded, backed up and removed from the Mac again
