@@ -152,7 +152,9 @@ import SwiftUI
         }
     }
 
-    var selection: Preset.ID?
+    var selection: Preset.ID? { didSet { if selection != nil { showsStatistics = false } } }
+    /// The page about all presets, in place of one of them.
+    var showsStatistics = false { didSet { if showsStatistics { selection = nil } } }
     var tab = Tab.overview
     var sheet: Sheet?
     var settings = PageHistory(SettingsPage.general)
@@ -253,6 +255,9 @@ struct AppCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                     .disabled(model.map { !Navigation.Tab.all(for: $0).contains(tab) } ?? true)
             }
+            Button("Statistics") { navigation.showsStatistics = true }
+                .keyboardShortcut("5")
+                .disabled(app.presets.isEmpty)
             Divider()
         }
     }

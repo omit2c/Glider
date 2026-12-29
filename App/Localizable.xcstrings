@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@ copied" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kopiert"
+          }
+        }
+      }
+    },
     "%@ copy" : {
       "localizations" : {
         "de" : {
@@ -83,6 +93,22 @@
         }
       }
     },
+    "%@ in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ in %2$@"
+          }
+        }
+      }
+    },
     "%@ is in place" : {
       "localizations" : {
         "de" : {
@@ -119,6 +145,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ ist wieder nur in iCloud"
+          }
+        }
+      }
+    },
+    "%@ less than after the first backup on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ weniger als nach dem ersten Backup am %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ less than after the first backup on %2$@"
+          }
+        }
+      }
+    },
+    "%@ more than after the first backup on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ mehr als nach dem ersten Backup am %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ more than after the first backup on %2$@"
           }
         }
       }
@@ -227,12 +285,102 @@
         }
       }
     },
+    "%lld backups" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Backup"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Backups"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld backup"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld backups"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld changed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld geändert"
+          }
+        }
+      }
+    },
+    "%lld characters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Zeichen"
+          }
+        }
+      }
+    },
+    "%lld days" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Tag"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Tage"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days"
+                }
+              }
+            }
           }
         }
       }
@@ -480,6 +628,46 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld files could not be restored."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files exist only in the backup" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Datei gibt es nur noch im Backup"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dateien gibt es nur noch im Backup"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file exists only in the backup"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files exist only in the backup"
                 }
               }
             }
@@ -1475,6 +1663,16 @@
         }
       }
     },
+    "After the first backup, you see here what your files are like and how they change." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach dem ersten Backup siehst du hier, was für Dateien du hast und wie sie sich ändern."
+          }
+        }
+      }
+    },
     "After the next complete backup, Glider deletes %@ in earlier versions. %lld earlier states can then no longer be restored." : {
       "localizations" : {
         "de" : {
@@ -1535,12 +1733,32 @@
         }
       }
     },
+    "All Presets" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Presets"
+          }
+        }
+      }
+    },
     "All extended attributes" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle erweiterten Attribute"
+          }
+        }
+      }
+    },
+    "All of this comes from the records of your backups on this Mac. Glider sends none of it anywhere." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das alles stammt aus den Aufzeichnungen deiner Backups auf diesem Mac. Glider schickt nichts davon weg."
           }
         }
       }
@@ -1611,6 +1829,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Außerdem sichern"
+          }
+        }
+      }
+    },
+    "Also Found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Außerdem gefunden"
           }
         }
       }
@@ -1755,6 +1983,26 @@
         }
       }
     },
+    "Archives" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive"
+          }
+        }
+      }
+    },
+    "Archives take up the most space" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive brauchen den meisten Platz"
+          }
+        }
+      }
+    },
     "As a list" : {
       "localizations" : {
         "de" : {
@@ -1771,6 +2019,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Als Liste und als Ordner"
+          }
+        }
+      }
+    },
+    "As much as after the first backup on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So viel wie nach dem ersten Backup am %@"
           }
         }
       }
@@ -1861,6 +2119,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attribut „%@“"
+          }
+        }
+      }
+    },
+    "Audio" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        }
+      }
+    },
+    "Audio takes up the most space" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio braucht den meisten Platz"
           }
         }
       }
@@ -2005,6 +2283,22 @@
         }
       }
     },
+    "Backed up on %lld of %lld days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An %1$lld von %2$lld Tagen gesichert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Backed up on %1$lld of %2$lld days"
+          }
+        }
+      }
+    },
     "Backing up photos needs macOS 27 or later." : {
       "localizations" : {
         "de" : {
@@ -2055,6 +2349,22 @@
         }
       }
     },
+    "By the year of their last change. The oldest is “%@” from %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach dem Jahr ihrer letzten Änderung. Die älteste ist „%1$@“ vom %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "By the year of their last change. The oldest is “%1$@” from %2$@."
+          }
+        }
+      }
+    },
     "CHECK" : {
       "localizations" : {
         "de" : {
@@ -2081,6 +2391,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "KOPIE"
+          }
+        }
+      }
+    },
+    "Calendar of the last year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kalender des letzten Jahres"
           }
         }
       }
@@ -2345,6 +2665,16 @@
         }
       }
     },
+    "Choose which backups the statistics are about" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählen, um welche Backups es in der Statistik geht"
+          }
+        }
+      }
+    },
     "Choose…" : {
       "localizations" : {
         "de" : {
@@ -2371,6 +2701,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schließen"
+          }
+        }
+      }
+    },
+    "Code and data" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code und Daten"
+          }
+        }
+      }
+    },
+    "Code and data take up the most space" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code und Daten brauchen den meisten Platz"
           }
         }
       }
@@ -2621,6 +2971,16 @@
         }
       }
     },
+    "Date" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datum"
+          }
+        }
+      }
+    },
     "Days" : {
       "localizations" : {
         "de" : {
@@ -2791,6 +3151,16 @@
         }
       }
     },
+    "Documents take up the most space" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokumente brauchen den meisten Platz"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "de" : {
@@ -2887,6 +3257,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Duplizieren"
+          }
+        }
+      }
+    },
+    "Duplicates" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplikate"
           }
         }
       }
@@ -3277,12 +3657,32 @@
         }
       }
     },
+    "Files of other kinds take up the most space" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien anderer Art brauchen den meisten Platz"
+          }
+        }
+      }
+    },
     "Files that exist already" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schon vorhandene Dateien"
+          }
+        }
+      }
+    },
+    "Files with the same contents as another one in the same backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien mit demselben Inhalt wie eine andere im selben Backup"
           }
         }
       }
@@ -3563,6 +3963,16 @@
         }
       }
     },
+    "Glider cannot read its records of “%@”. The overview of the preset says more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider kann seine Aufzeichnungen zu „%@“ nicht lesen. Mehr dazu steht in der Übersicht des Presets."
+          }
+        }
+      }
+    },
     "Glider creates a folder “Glider Backups” in the folder you choose." : {
       "localizations" : {
         "de" : {
@@ -3599,6 +4009,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glider vergisst die unklaren Kopien und sichert die aktuellen Dateien neu. Frühere Versionen dieser Dateien können verloren gehen."
+          }
+        }
+      }
+    },
+    "Glider has copied %@ so far." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider hat bisher %@ kopiert."
           }
         }
       }
@@ -3833,6 +4253,16 @@
         }
       }
     },
+    "Hours of the week" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stunden der Woche"
+          }
+        }
+      }
+    },
     "If the Mac was asleep or Glider was not open at that time." : {
       "localizations" : {
         "de" : {
@@ -3919,6 +4349,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im Backup"
+          }
+        }
+      }
+    },
+    "In the last year. All backups together have copied %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im letzten Jahr. Alle Backups zusammen haben %@ kopiert."
           }
         }
       }
@@ -4233,6 +4673,16 @@
         }
       }
     },
+    "Largest file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größte Datei"
+          }
+        }
+      }
+    },
     "Last Backup" : {
       "localizations" : {
         "de" : {
@@ -4303,6 +4753,16 @@
         }
       }
     },
+    "Less" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weniger"
+          }
+        }
+      }
+    },
     "Less than a minute left" : {
       "localizations" : {
         "de" : {
@@ -4349,6 +4809,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anmelden …"
+          }
+        }
+      }
+    },
+    "Longest name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Längster Name"
           }
         }
       }
@@ -4529,6 +4999,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geändert: %@"
+          }
+        }
+      }
+    },
+    "More" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
           }
         }
       }
@@ -4763,6 +5243,26 @@
         }
       }
     },
+    "No Statistics Yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Statistik"
+          }
+        }
+      }
+    },
+    "No backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Backup"
+          }
+        }
+      }
+    },
     "No folders yet" : {
       "localizations" : {
         "de" : {
@@ -4829,6 +5329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch keine Presets"
+          }
+        }
+      }
+    },
+    "None" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine"
           }
         }
       }
@@ -4943,6 +5453,16 @@
         }
       }
     },
+    "Not finished" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht abgeschlossen"
+          }
+        }
+      }
+    },
     "Not found" : {
       "localizations" : {
         "de" : {
@@ -4989,6 +5509,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht wiederhergestellt"
+          }
+        }
+      }
+    },
+    "Nothing changes as often as “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts ändert sich so oft wie „%@“"
           }
         }
       }
@@ -5089,6 +5619,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "An"
+          }
+        }
+      }
+    },
+    "On how many days something changed in each hour of the week" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An wie vielen Tagen sich in jeder Stunde der Woche etwas geändert hat"
           }
         }
       }
@@ -5229,6 +5769,16 @@
         }
       }
     },
+    "Open Restore" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederherstellen öffnen"
+          }
+        }
+      }
+    },
     "Open Source" : {
       "localizations" : {
         "de" : {
@@ -5305,6 +5855,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andere Macs können dieses Backup noch nicht sehen. Das nächste versucht es noch einmal. %@"
+          }
+        }
+      }
+    },
+    "Other files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Dateien"
           }
         }
       }
@@ -5465,6 +6025,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fotos, die du löschst, bleiben im Backup. Eine bearbeitete Version wird durch die nächste ersetzt."
+          }
+        }
+      }
+    },
+    "Pictures" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilder"
+          }
+        }
+      }
+    },
+    "Pictures take up the most space" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilder brauchen den meisten Platz"
           }
         }
       }
@@ -6345,6 +6925,22 @@
         }
       }
     },
+    "Since %@. All backups together have copied %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seit dem %1$@. Alle Backups zusammen haben %2$@ kopiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Since %1$@. All backups together have copied %2$@."
+          }
+        }
+      }
+    },
     "Size" : {
       "localizations" : {
         "de" : {
@@ -6625,6 +7221,16 @@
         }
       }
     },
+    "Statistics" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statistik"
+          }
+        }
+      }
+    },
     "Still faster than tidying up." : {
       "localizations" : {
         "de" : {
@@ -6861,6 +7467,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Backup von „%@“ hat begonnen."
+          }
+        }
+      }
+    },
+    "The backup of “%@” is missing here, because Glider cannot read its records." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Backup von „%@“ fehlt hier, weil Glider seine Aufzeichnungen nicht lesen kann."
           }
         }
       }
@@ -7151,6 +7767,26 @@
         }
       }
     },
+    "The files with the most versions since the first backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien mit den meisten Versionen seit dem ersten Backup"
+          }
+        }
+      }
+    },
+    "The first backup was today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das erste Backup war heute"
+          }
+        }
+      }
+    },
     "The folder could not be found or opened. Its backup stays as it is." : {
       "localizations" : {
         "de" : {
@@ -7257,6 +7893,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der neueste Katalog des Backups war beschädigt, deshalb wurde ein älterer verwendet."
+          }
+        }
+      }
+    },
+    "The newest state of your files. How it grows shows after the next backups." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der neueste Stand deiner Dateien. Wie er wächst, siehst du nach den nächsten Backups."
           }
         }
       }
@@ -7607,6 +8253,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese Fotos wurden gelöscht oder ihre Bearbeitung wurde zurückgenommen. Die Strategie des Presets entscheidet, was mit ihren Kopien geschieht."
+          }
+        }
+      }
+    },
+    "They are gone from the folders you back up. Glider still has them, %@ in all." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In den gesicherten Ordnern gibt es sie nicht mehr. Glider hat sie noch, zusammen %@."
           }
         }
       }
@@ -8133,6 +8789,26 @@
         }
       }
     },
+    "Videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos"
+          }
+        }
+      }
+    },
+    "Videos take up the most space" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos brauchen den meisten Platz"
+          }
+        }
+      }
+    },
     "View" : {
       "localizations" : {
         "de" : {
@@ -8369,6 +9045,16 @@
         }
       }
     },
+    "Year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr"
+          }
+        }
+      }
+    },
     "You can also choose the drive or server folder that contains “Glider Backups”." : {
       "localizations" : {
         "de" : {
@@ -8385,6 +9071,48 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du kannst diese Fotos in einem Ordner wiederherstellen. Dieser Mac kann das Backup nicht fortsetzen. Um seine Fotos zu sichern, lege ein neues Preset an."
+          }
+        }
+      }
+    },
+    "You take photos most often on a %@ after %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du fotografierst am häufigsten an einem %1$@ nach %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You take photos most often on a %1$@ after %2$@"
+          }
+        }
+      }
+    },
+    "Your files change most often on a %@ after %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Dateien ändern sich am häufigsten an einem %1$@ nach %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your files change most often on a %1$@ after %2$@"
+          }
+        }
+      }
+    },
+    "Your files go back to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Dateien reichen bis %@ zurück"
           }
         }
       }
@@ -8615,6 +9343,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "keine Berechtigung"
+          }
+        }
+      }
+    },
+    "nothing new" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nichts Neues"
           }
         }
       }

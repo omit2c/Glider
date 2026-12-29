@@ -138,6 +138,8 @@ public struct ChangePlan: Sendable {
         /// Contents of files.
         public var bytes: Int64 = 0
 
+        public init(files: Int = 0, folders: Int = 0, bytes: Int64 = 0) { (self.files, self.folders, self.bytes) = (files, folders, bytes) }
+
         public var count: Int { files + folders }
 
         mutating func add(_ kind: FileKind, size: Int64) {

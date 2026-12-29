@@ -7,11 +7,28 @@ struct MainWindow: View {
     @Environment(Navigation.self) private var navigation
     @State private var removing: PresetModel?
 
+    private enum SidebarItem: Hashable { case preset(Preset.ID), statistics }
+
+    private var sidebarSelection: Binding<SidebarItem?> {
+        Binding { navigation.showsStatistics ? .statistics : navigation.selection.map(SidebarItem.preset) } set: { new in
+            switch new {
+            case .preset(let id): navigation.selection = id
+            case .statistics: navigation.showsStatistics = true
+            case nil: (navigation.selection, navigation.showsStatistics) = (nil, false)
+            }
+        }
+    }
+
     var body: some View {
         @Bindable var navigation = navigation
         NavigationSplitView {
-            List(app.presets, selection: $navigation.selection) { model in
-                PresetRow(model: model).contextMenu { menu(for: model) }
+            List(selection: sidebarSelection) {
+                ForEach(app.presets) { model in
+                    PresetRow(model: model).contextMenu { menu(for: model) }.tag(SidebarItem.preset(model.id))
+                }
+                if !app.presets.isEmpty {
+                    Section { Label("Statistics", systemImage: "chart.xyaxis.line").tag(SidebarItem.statistics) }
+                }
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
             .onDeleteCommand { removing = app.model(navigation.selection).flatMap { $0.isBusy ? nil : $0 } }
@@ -32,6 +49,8 @@ struct MainWindow: View {
         } detail: {
             if let model = app.model(navigation.selection) {
                 PresetView(model: model).id(model.id)
+            } else if navigation.showsStatistics, !app.presets.isEmpty {
+                StatisticsPage()
             } else if app.presets.isEmpty {
                 ContentUnavailableView {
                     Label("No Presets", systemImage: "externaldrive")
@@ -105,7 +124,7 @@ struct MainWindow: View {
     private func remove(_ model: PresetModel) {
         do {
             try app.remove(model)
-            navigation.selection = app.presets.first?.id
+            if !navigation.showsStatistics || app.presets.isEmpty { navigation.selection = app.presets.first?.id }
         } catch { app.problem = error }
     }
 }

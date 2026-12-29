@@ -165,6 +165,7 @@ import Observation
         (model.runs, model.lastComplete, model.omissions, model.found, model.photos, model.missingPhotos) = ([], nil, [], [], nil, [])
         model.health = BackupHealth()
         (model.space, model.spaceHistory, model.storage) = (nil, SpaceHistory(), nil)
+        (model.statistics, model.hasOldStatistics) = (nil, true)
         setAttempt(nil, of: model)
     }
 
@@ -223,6 +224,7 @@ import Observation
 
     func refresh(_ model: PresetModel) async {
         guard model.hasBackup else { return }
+        model.hasOldStatistics = true
         do {
             let catalog = try catalog(of: model.preset)
             model.runs = try await catalog.runsByFolder().values.filter(\.isBackup).sorted { $0.id > $1.id }
@@ -425,6 +427,19 @@ import Observation
         guard let id = model.preset.backupSetID else { return }
         if let totals = try? await catalog(of: model.preset).storageTotals(), model.preset.backupSetID == id { model.storage = totals }
         await measureSpace(of: model, isAfterBackup: false)
+    }
+
+    /// Reads the whole catalog, so what is known stays until something has changed it.
+    public func loadStatistics(of model: PresetModel) async throws {
+        guard model.hasOldStatistics, let id = model.preset.backupSetID else { return }
+        model.hasOldStatistics = false
+        do {
+            let new = try await catalog(of: model.preset).statistics().owned(by: model.id)
+            if model.preset.backupSetID == id { model.statistics = new }
+        } catch {
+            model.hasOldStatistics = true
+            throw error
+        }
     }
 
     private func setAttempt(_ attempt: Attempt?, of model: PresetModel) {

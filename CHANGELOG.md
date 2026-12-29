@@ -4,6 +4,7 @@
 
 - Backup of the Photos library on macOS 27: originals and edited versions as normal files, sorted by year and month, also those that are only in iCloud
 - Albums as a list or as folders with copies, and shared albums if you turn them on
+- Statistics about your files and backups: how they grow, when they change, how old they are and which ones exist only in the backup
 
 ## 0.1
 

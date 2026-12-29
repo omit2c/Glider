@@ -47,6 +47,13 @@ private func photo(_ name: String, _ text: String, on number: Double = 0) -> Ite
 
     // MARK: Layout
 
+    @Test func statisticsLeaveOutTheLists() async throws {
+        try library.change { $0.items["a"] = photo("IMG_1.HEIC", "still") }
+        #expect(await run().status == .complete)
+        let result = try await backup.catalog().statistics()
+        #expect(result.current == .init(files: 1, bytes: 5) && result.years == [2024: .init(files: 1, bytes: 5)])
+    }
+
     @Test func everyFileOfAnItemGetsAName() async throws {
         try library.change { state in
             var live = Item([

@@ -49,6 +49,10 @@ import Observation
     var spaceHistory = SpaceHistory()
     /// What the backup takes up there. Only known once somebody wanted to see it.
     public internal(set) var storage: StorageUse.Totals?
+    /// What the catalog tells about the files. Only known once somebody wanted to see it.
+    public internal(set) var statistics: BackupStatistics?
+    /// Something has changed the catalog since.
+    @ObservationIgnored var hasOldStatistics = true
 
     init(_ preset: Preset) {
         id = preset.id

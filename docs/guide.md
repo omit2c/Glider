@@ -203,6 +203,16 @@ Right-click a folder or file in that list to exclude it. **Exclude** leaves its 
 
 Glider measures the space after every backup. It warns you when little is left, or when the destination would be full within 30 days if your backups keep growing as before. It needs about two weeks of backups to know that. To make room, exclude folders and remove them from the backup, keep earlier versions for a shorter time, or use **Remove Deleted Files…** if your preset has that.
 
+## Statistics
+
+**Statistics** in the sidebar shows what the records of your backups tell about your files: how much they have grown, on which days you backed up, at which hours files change, how old they are, what takes up the most space and which files change most often. Move the pointer over a chart to read single values. With several presets, choose one at the top right or look at all of them together. A part only appears once there is enough to show.
+
+- **Files that exist only in the backup** are gone from the folders you back up, and no other file there has the same contents. A file you only renamed or moved does not count.
+- **When files change** counts days and not files, so that unpacking one large archive does not outweigh a year of work. For photos, it is the time they were taken.
+- **Duplicates** have the same contents as another file in the same backup. Glider only counts them and removes nothing.
+
+Glider reads all of this from its records on this Mac, so the destination may be away.
+
 ## What is not kept
 
 The copies are normal files, so Glider does not encrypt them. If others can get at the drive or server, use an encrypted one.
