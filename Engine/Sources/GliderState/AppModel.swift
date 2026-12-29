@@ -145,6 +145,7 @@ import Observation
         copy.includesCloudApps = old.includesCloudApps
         copy.automation = old.automation
         copy.destinationShare = old.destinationShare
+        copy.checksParts = old.checksParts
         return try save(copy)
     }
 
@@ -163,6 +164,7 @@ import Observation
     private func forgetResults(of model: PresetModel) {
         (model.report, model.failure, model.cleanupReport, model.integrityReport) = (nil, nil, nil, nil)
         (model.runs, model.lastComplete, model.omissions, model.found) = ([], nil, [], [])
+        model.health = BackupHealth()
         setAttempt(nil, of: model)
     }
 
@@ -225,6 +227,9 @@ import Observation
             let catalog = try catalog(of: model.preset)
             model.runs = try await catalog.runsByFolder().values.filter(\.isBackup).sorted { $0.id > $1.id }
             model.lastComplete = try await catalog.lastCompleteRun()
+            if let id = model.preset.backupSetID {
+                model.health = try await BackupHealth(of: id, catalogFolder: files.catalogs, catalog)
+            }
             if let newest = model.runs.first(where: { [.complete, .omissions].contains($0.status) }) {
                 let sources = try await Dictionary(uniqueKeysWithValues: catalog.sources().map { ($0.id, $0.folderName) })
                 let accepted = model.preset.acceptedOmissions
@@ -241,7 +246,7 @@ import Observation
     // MARK: Backup
 
     /// One preset backs up at a time, with many files in parallel. Others wait for their turn, but not for a
-    /// destination that is away.
+    /// destination that is away or while another one is checked.
     public func startBackup(
         _ model: PresetModel, approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, isAutomatic: Bool = false
     ) {
@@ -252,7 +257,7 @@ import Observation
     }
 
     func startNext() {
-        guard running.allSatisfy({ $0.job?.progress.phase == .waitingForDestination }),
+        guard running.allSatisfy({ [.waitingForDestination, .checking].contains($0.job?.progress.phase) }),
               let index = queue.firstIndex(where: { request in !running.contains { sharesDestination($0, request.model) } }) else { return }
         let request = queue.remove(at: index)
         running.append(request.model)
@@ -289,7 +294,10 @@ import Observation
             (model.failure, model.cleanupReport) = (nil, nil)
             let report = await job.run(coordinator.progress, coordinator.takeActivity) { await coordinator.run() }
             await finish(model, report, startedAt: job.startedAt)
-            if [.complete, .omissions].contains(report.status), !job.isStopping { await applyRetention(model, job) }
+            if [.complete, .omissions].contains(report.status), !job.isStopping {
+                await applyRetention(model, job)
+                if model.preset.checksParts != false, !job.isStopping { await checkPart(of: model, job) }
+            }
         } catch {
             model.failure = error
             setAttempt(Attempt(date: .now, outcome: .failed, message: describe(error)), of: model)
@@ -385,6 +393,13 @@ import Observation
         }
     }
 
+    /// Reads what is due. The backup itself is complete by now, so if this does not work, the next one tries
+    /// again, and nobody has to know.
+    private func checkPart(of model: PresetModel, _ job: Job) async {
+        guard let check = try? await IntegrityCheck(location(of: model), part: .init()) else { return }
+        _ = await job.run(check.progress, check.takeActivity) { await check.run() }
+    }
+
     private func setAttempt(_ attempt: Attempt?, of model: PresetModel) {
         model.attempt = attempt
         let file = files.attempt(model.id)
@@ -460,6 +475,15 @@ import Observation
             model.job = job
             model.integrityReport = await job.run(check.progress, check.takeActivity) { await check.run() }
         }
+    }
+
+    /// The preset does not warn about the damaged copies any more that are known by now.
+    public func markDamageSeen(_ model: PresetModel) {
+        guard let id = model.preset.backupSetID else { return }
+        do {
+            try BackupHealth.markSeen(of: id, catalogFolder: files.catalogs)
+            Task { await refresh(model) }
+        } catch { problem = error }
     }
 
     private func start(_ kind: Job.Kind, for model: PresetModel, _ work: @escaping @MainActor () async throws -> Void) {

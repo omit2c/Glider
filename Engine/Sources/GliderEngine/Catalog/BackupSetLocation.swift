@@ -31,6 +31,7 @@ public struct BackupSetLocation: Hashable, Sendable {
     }
 
     var catalogFile: URL { catalogFolder.appending(path: "\(id.uuidString).sqlite") }
+    var checkRecord: URL { CheckRecord.file(for: id, in: catalogFolder) }
 
     /// Fails if this Mac has no catalog. An empty one in its place would claim that nothing is backed up.
     public func openCatalog() throws -> Catalog {

@@ -25,19 +25,37 @@ public struct IntegrityReport: Sendable {
 /// It changes nothing at the destination and may run next to a backup, but not next to a cleanup. A backup
 /// moves files while they are read, so whatever looks wrong is looked at again in the end. It only counts as
 /// a problem if no backup was under way then. Canceling the task stops the check.
+///
+/// With a `Part`, it reads only what is due, and again whatever was wrong the last time.
 public final class IntegrityCheck: Sendable {
     /// The phase is `checking`.
     public var progress: AsyncStream<RunProgress> { meter.stream }
     /// What has happened since the last call, step by step.
     public func takeActivity() -> [Activity] { meter.takeActivity() }
 
+    public struct Part: Sendable {
+        /// Every copy should be read once in this time.
+        public var period: TimeInterval = 30 * 86_400
+        /// Nothing new is started after this time, so that a slow server does not take all day. The next part
+        /// is larger then.
+        public var limit = Duration.seconds(600)
+
+        public init() {}
+    }
+
     private let location: BackupSetLocation
+    private let part: Part?
+    private let now: Date
     private let stallLimit = RunCoordinator.stallLimit
     private let meter = ProgressMeter()
     private let gate = PauseGate()
     private let pool = IOThreadPool(name: "Glider check", threads: ConcurrencyLimits.small.start)
 
-    public init(_ location: BackupSetLocation) { self.location = location }
+    public init(_ location: BackupSetLocation, part: Part? = nil, now: Date = .now) {
+        self.location = location
+        self.part = part
+        self.now = now
+    }
 
     // MARK: Pause
 
@@ -78,37 +96,82 @@ public final class IntegrityCheck: Sendable {
         let reader = try await CopyReader(location, catalog, pool, stallLimit: stallLimit)
         // It would miss everything the other Mac has moved.
         guard try await !reader.isCatalogOutdated() else { throw RunFailure.outdatedCatalog }
-        let entries = try await catalog.copies()
+        var record = CheckRecord.read(location.checkRecord) ?? CheckRecord(now: now)
+        // Something that is not good any more has to stay known, also if this check is stopped.
+        let selection = try await select(from: catalog, &record), entries = selection.known + selection.next
+        let began = ContinuousClock.now
         meter.change {
             $0.phase = .checking
             $0.filesTotal = entries.count
             $0.bytesTotal = entries.reduce(0) { $0 + ($1.version.kind == .file ? $1.version.size : 0) }
         }
-        var suspects: [IntegrityReport.Problem] = []
+        var suspects: [IntegrityReport.Problem] = [], skipped: Set<Catalog.Entry.ID> = []
         // In parts, so that a check that is stopped can still tell what it has found.
         for start in stride(from: 0, to: entries.count, by: 1_024) {
             let part = Array(entries[start..<min(start + 1_024, entries.count)])
-            let results: [(Catalog.Entry, RestoreProblem?)]
+            let results: [(Catalog.Entry, Finding)]
             do {
-                results = try await concurrently(part) { entry in try await (entry, self.problem(with: entry, reader)) }
+                results = try await concurrently(part) { entry in
+                    // The first one is always read, or a part might never get anywhere.
+                    if let limit = self.part?.limit, entry.id != selection.next.first?.id, ContinuousClock.now - began >= limit {
+                        return (entry, .skipped)
+                    }
+                    return try await (entry, self.problem(with: entry, reader).map(Finding.problem) ?? .intact)
+                }
             } catch {
                 report.uncertain = suspects
                 throw error
             }
-            for (entry, problem) in results {
-                if let problem {
-                    suspects.append(.init(version: entry, path: reader.places.fullPath(of: entry), reason: problem))
-                } else { report.intact.add(entry) }
+            for (entry, finding) in results {
+                switch finding {
+                case .intact: report.intact.add(entry)
+                case .problem(let problem): suspects.append(.init(version: entry, path: reader.places.fullPath(of: entry), reason: problem))
+                case .skipped: skipped.insert(entry.id)
+                }
             }
             let errors = suspects.count
             meter.change { $0.errors = errors }
         }
-        guard !suspects.isEmpty else { return }
-        do { try await lookAgain(at: suspects, catalog, &report) } catch {
-            report.problems = []
-            report.uncertain = suspects
-            throw error
+        if !suspects.isEmpty {
+            do { try await lookAgain(at: suspects, catalog, &report) } catch {
+                report.problems = []
+                report.uncertain = suspects
+                throw error
+            }
         }
+        // What was not read or is not certain comes again.
+        let open = skipped.union(report.uncertain.map(\.version.id))
+        let checked = Set(entries.map(\.id)).subtracting(open), seen = Set(record.findings.filter(\.isSeen).map(\.entry))
+        record.findings.removeAll { checked.contains($0.entry) }
+        record.findings += report.problems.map { .init(entry: $0.version.id, reason: $0.reason, isSeen: seen.contains($0.version.id)) }
+        let done = selection.next.map(\.id).prefix { !open.contains($0) }
+        if let last = done.last { record.advance(to: last, at: now) }
+        if done.count == selection.next.count, try await catalog.checkEffort(after: record.position) == 0 { record.completeRound(at: now) }
+        try record.write(to: location.checkRecord)
+    }
+
+    private enum Finding { case intact, problem(RestoreProblem), skipped }
+
+    /// Known problems and what is next in this round, by number.
+    private func select(
+        from catalog: Catalog, _ record: inout CheckRecord
+    ) async throws -> (known: [Catalog.Entry], next: [Catalog.Entry]) {
+        guard let part else {
+            record.startOver()
+            return ([], try await catalog.copies(after: 0, effort: .max))
+        }
+        let share = record.share(at: now, period: part.period), left = try await catalog.checkEffort(after: record.position)
+        let next = try await catalog.copies(after: record.position, effort: share < 1 ? Int64(Double(left) * share) : left)
+        let chosen = Set(next.map(\.id))
+        var known: [Catalog.Entry] = []
+        for finding in record.findings where !chosen.contains(finding.entry) {
+            guard let entry = try await catalog.entry(finding.entry), entry.location != .removed else { continue }
+            known.append(entry)
+        }
+        // Whatever is not known any more was removed since.
+        let ids = chosen.union(known.map(\.id))
+        record.findings.removeAll { !ids.contains($0.entry) }
+        return (known, next)
     }
 
     private func lookAgain(

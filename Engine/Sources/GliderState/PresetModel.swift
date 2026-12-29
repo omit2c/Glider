@@ -33,6 +33,8 @@ import Observation
     public internal(set) var lastComplete: Catalog.Run?
     /// Of the newest run that counts as a state.
     public internal(set) var omissions: [OmittedItem] = []
+    /// Of the copies, as far as they were read again.
+    public internal(set) var health = BackupHealth()
 
     init(_ preset: Preset) {
         id = preset.id
@@ -70,8 +72,8 @@ import Observation
         case .canceled: return .stopped
         case .omissions:
             let isSettled = !omissions.isEmpty && openOmissions.isEmpty && report?.deletionBlocks.isEmpty ?? true
-            return isSettled && holds.isEmpty ? .complete : .needsAttention
-        case .complete: return holds.isEmpty ? .complete : .needsAttention
+            return isSettled && holds.isEmpty && !health.hasNews ? .complete : .needsAttention
+        case .complete: return holds.isEmpty && !health.hasNews ? .complete : .needsAttention
         }
     }
 

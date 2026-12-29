@@ -141,6 +141,8 @@ public struct CatalogImport: Sendable {
     /// After a crash in between, this Mac has no catalog, and the import has to be repeated.
     private func replaceCatalog(with draft: URL) throws {
         let files = FileManager.default, file = location.catalogFile
+        // Its entries may have other numbers.
+        try? files.removeItem(at: location.checkRecord)
         let old = file.appendingPathExtension("replaced")
         if files.fileExists(atPath: file.path) {
             Self.remove(old)

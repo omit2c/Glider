@@ -103,6 +103,19 @@ private final class FakeServer: DestinationAccess {
         #expect(fixture.runs == 2 && other.status == .neverRun && other.nextStart == nil)
     }
 
+    @Test func damagedCopiesAreWorthANotice() async throws {
+        let fixture = try await PilotFixture(hourly), model = fixture.model
+        let catalogs = fixture.files.root.appending(path: "support/Catalogs")
+        let copy = fixture.files.destination.appending(path: model.preset.destinationSubfolder! + "/Current/Documents/a.txt")
+        try Data("two".utf8).write(to: copy)
+        try JSONEncoder().encode(CheckRecord(now: .now - 40 * 86_400))
+            .write(to: catalogs.appending(path: "\(model.preset.backupSetID!.uuidString).sqlite.checked"))
+        await fixture.wait(minutes: 61)
+        #expect(fixture.runs == 2 && fixture.notices == [.damaged])
+        await fixture.wait(minutes: 61)
+        #expect(fixture.runs == 3 && fixture.notices == [.damaged])
+    }
+
     @Test func nothingStartsAfterTheEnd() async throws {
         let fixture = try await PilotFixture(hourly)
         fixture.pilot.stop()

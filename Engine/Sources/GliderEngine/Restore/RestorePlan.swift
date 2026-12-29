@@ -159,7 +159,7 @@ public struct RestoreReport: Sendable {
 }
 
 /// Why one item was not restored.
-public enum RestoreProblem: Error, Hashable {
+public enum RestoreProblem: Error, Hashable, Codable {
     /// The version was removed from the backup on purpose.
     case removedFromBackup
     /// The copy is not where the catalog says.

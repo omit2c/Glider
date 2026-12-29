@@ -12,11 +12,22 @@ struct MaintenanceSection: View {
             Section("Maintenance") {
                 if let report = model.integrityReport { IntegrityResult(report: report) }
                 if let report = model.cleanupReport { CleanupResult(report: report) }
+                if !model.health.hasNews { DamagedCopies(health: model.health) }
                 LabeledContent {
                     Button("Check Backup") { app.startCheck(of: model) }.disabled(model.isBusy)
                 } label: {
                     Text("Read every copy")
-                    Text("Finds files that are damaged or missing at the destination.")
+                    if let date = model.health.completedAt {
+                        Text("Last done \(Texts.recent(date, inSentence: true)). Finds files that are damaged or missing at the destination.")
+                    } else {
+                        Text("Finds files that are damaged or missing at the destination.")
+                    }
+                }
+                Toggle(isOn: Binding { model.preset.checksParts != false } set: { isOn in
+                    app.change(model) { $0.checksParts = isOn ? nil : false }
+                }) {
+                    Text("Check a part after each backup")
+                    Text(partsText)
                 }
                 if model.preset.strategy != .versioned {
                     LabeledContent {
@@ -30,6 +41,40 @@ struct MaintenanceSection: View {
             }
         }
     }
+
+    private var partsText: String {
+        let health = model.health, plain = String(localized: "Reads every copy about once a month.")
+        guard model.preset.checksParts != false, let start = health.roundStartedAt, health.share >= 0.01 else { return plain }
+        let share = min(health.share, 0.99).formatted(.percent.precision(.fractionLength(0)))
+        return plain + " " + String(localized: "\(share) done since \(start.formatted(date: .abbreviated, time: .omitted)).")
+    }
+}
+
+/// Copies that could not be restored the last time somebody read them. New ones come first on the page.
+struct DamageSection: View {
+    @Environment(AppModel.self) private var app
+    let model: PresetModel
+
+    var body: some View {
+        Section {
+            Notice("\(model.health.problems.count) versions cannot be restored.", .failure)
+            DamagedCopies(health: model.health)
+            LabeledContent {
+                Button("Stop Warning") { app.markDamageSeen(model) }.disabled(model.isBusy)
+            } label: {
+                Text("Your files on this Mac are not affected")
+                Text("Glider makes a new copy of a file once it changes. If there are many damaged copies, check the drive or server.")
+            }
+        }
+    }
+}
+
+private struct DamagedCopies: View {
+    let health: BackupHealth
+
+    var body: some View {
+        PathGroup("Damaged or missing", health.problems.map { ($0.path, Texts.restoreProblem($0.reason)) })
+    }
 }
 
 private struct IntegrityResult: View {
@@ -42,10 +87,6 @@ private struct IntegrityResult: View {
             Notice("The check was stopped.", .stopped)
         } else if report.problems.isEmpty {
             Notice("The backup is intact. \(Texts.total(report.intact)) checked.", .success)
-        }
-        if !report.problems.isEmpty {
-            Notice("\(report.problems.count) versions cannot be restored.", .failure)
-            PathGroup("Damaged or missing", report.problems.map { ($0.path, Texts.restoreProblem($0.reason)) })
         }
         PathGroup("Uncertain, check again", report.uncertain.map { ($0.path, Texts.restoreProblem($0.reason)) })
     }

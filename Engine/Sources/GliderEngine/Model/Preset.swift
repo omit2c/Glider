@@ -53,6 +53,8 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
     public var automation: Automation?
     /// How to connect the destination if it is on a server. Learned as soon as it is there.
     public var destinationShare: ShareAddress?
+    /// Whether each backup reads a part of the copies again. Empty means yes.
+    public var checksParts: Bool?
 
     public init(id: UUID = UUID(), name: String, sources: [Source], destination: FolderReference, strategy: Strategy) {
         self.id = id

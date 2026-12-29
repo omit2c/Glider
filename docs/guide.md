@@ -103,7 +103,11 @@ You can copy files out of it. Do not change, move or delete anything in it, or G
 
 ## Checking a backup
 
-**Check Backup** in the overview reads every copy and compares it with what Glider has recorded. It finds copies that are damaged or missing. This reads the whole backup, so it can take hours over a network. Now and then, also restore a folder and look at the files. That is the best test.
+After each backup, Glider reads a small part of the copies and compares them with what it has recorded. Every copy gets its turn about once a month. A part takes up to about ten minutes and starts no new file after that, so a very large backup on a slow server can take longer than a month. You can turn this off under **Maintenance** in the overview.
+
+If a copy is damaged or missing, the preset says so at the top of its overview, and Glider sends a notification. Your files on this Mac are not affected. Glider does not replace a damaged copy by itself, but it makes a new one once the file changes. **Stop Warning** keeps the list and ends the warning.
+
+**Check Backup** reads every copy right away. That can take hours over a network. Now and then, also restore a folder and look at the files. That is the best test.
 
 ## What is not kept
 

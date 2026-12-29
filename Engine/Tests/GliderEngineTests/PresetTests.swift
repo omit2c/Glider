@@ -62,6 +62,7 @@ import Testing
         preset.destinationVolume = .network(share: "backups")
         preset.destinationSubfolder = "Glider Backups/Projects"
         preset.backupSetID = UUID()
+        preset.checksParts = false
         preset.suggestions.files = 7
         preset.suggestions.folderNames = ["out"]
         try store.save(preset)

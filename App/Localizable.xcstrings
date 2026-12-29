@@ -4,6 +4,16 @@
     "%@ Make sure that no backup is running there. The other Mac cannot write to this backup afterwards." : {},
     "%@ This one time, Glider can back up in spite of that." : {},
     "%@ copy" : {},
+    "%@ done since %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ done since %2$@."
+          }
+        }
+      }
+    },
     "%@ files/s" : {},
     "%@ is in place" : {},
     "%@ is in place, the previous version is in Versions" : {},
@@ -574,6 +584,7 @@
     "Change…" : {},
     "Check Backup" : {},
     "Check Now" : {},
+    "Check a part after each backup" : {},
     "Check for Updates…" : {},
     "Check for updates automatically" : {},
     "Checking the backup" : {},
@@ -710,6 +721,7 @@
     "Glider has no access to these items." : {},
     "Glider is still waiting for the destination to answer an earlier request. Try again later. If that does not help, reconnect the server or restart Glider." : {},
     "Glider keeps looking for the destination and goes on by itself." : {},
+    "Glider makes a new copy of a file once it changes. If there are many damaged copies, check the drive or server." : {},
     "Glider may not see the name of the Wi-Fi network" : {},
     "Glider only backs up while it is open. The menu bar item is enough." : {},
     "Glider shows a preview before it copies anything." : {},
@@ -759,6 +771,7 @@
     "Last check" : {},
     "Last check: %@" : {},
     "Last complete backup: %@" : {},
+    "Last done %@. Finds files that are damaged or missing at the destination." : {},
     "Leave Out" : {},
     "Left alone, because someone changed them" : {},
     "Less than a minute left" : {},
@@ -895,6 +908,7 @@
     "Read every copy" : {},
     "Reading the catalog at the destination" : {},
     "Reading the copy of %@ back" : {},
+    "Reads every copy about once a month." : {},
     "Ready to Update" : {},
     "Recommend to exclude folders from" : {},
     "Recommended" : {},
@@ -967,6 +981,8 @@
     "Skip" : {},
     "Skipped" : {},
     "Small files at once" : {},
+    "Some copies are damaged" : {},
+    "Some copies in the backup are damaged or missing. Open Glider to see which." : {},
     "Someone changed files at the destination." : {},
     "Someone changed its copy at the destination" : {},
     "Someone changed the backup while it was read. Try again." : {},
@@ -984,6 +1000,7 @@
     "State" : {},
     "Still in the backup, but not part of it any more" : {},
     "Stop" : {},
+    "Stop Warning" : {},
     "Stopped" : {},
     "Stopping…" : {},
     "Strategy" : {},
@@ -1151,6 +1168,7 @@
     "Without some of their attributes, such as Finder tags" : {},
     "Working" : {},
     "You can also choose the drive or server folder that contains “Glider Backups”." : {},
+    "Your files on this Mac are not affected" : {},
     "backup in progress" : {},
     "days" : {},
     "deleted" : {},

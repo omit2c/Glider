@@ -32,7 +32,7 @@ public enum SystemEvent: Hashable, Sendable {
 
     /// Worth a notification.
     public enum Notice: Hashable, Sendable {
-        case failed, decision, filesMissing, login
+        case failed, decision, damaged, filesMissing, login
         /// The destination has been away for a long time.
         case overdue
     }
@@ -140,7 +140,9 @@ public enum SystemEvent: Hashable, Sendable {
         case .failed where record.needsLogin: tell(.login, about: model)
         case .failed where !record.isDue: tell(.failed, about: model)
         case .complete, .omissions:
-            if !model.holds.isEmpty { tell(.decision, about: model) } else if !model.openOmissions.isEmpty {
+            if !model.holds.isEmpty { tell(.decision, about: model) } else if model.health.hasNews {
+                tell(.damaged, about: model)
+            } else if !model.openOmissions.isEmpty {
                 tell(.filesMissing, about: model)
             } else { records[model.id]!.lastNotice = nil }
         default: break

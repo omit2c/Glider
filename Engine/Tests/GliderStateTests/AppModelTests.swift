@@ -261,6 +261,41 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(model.integrityReport?.problems.map(\.path) == [path("Documents/a.txt")])
     }
 
+    /// Everything is due after a month, and the backup finds the damage by itself.
+    private func makeCheckDue(_ fixture: AppFixture, _ model: PresetModel) throws {
+        let file = fixture.root.appending(path: "support/Catalogs/\(model.preset.backupSetID!.uuidString).sqlite.checked")
+        try JSONEncoder().encode(CheckRecord(now: .now - 40 * 86_400)).write(to: file)
+    }
+
+    @Test func aBackupChecksAPartAndWarnsAboutDamage() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        #expect(model.health.roundStartedAt != nil && model.health.completedAt == nil && model.status == .complete)
+        let copy = fixture.destination.appending(path: model.preset.destinationSubfolder! + "/Current/Documents/a.txt")
+        try Data("two".utf8).write(to: copy)
+
+        app.change(model) { $0.checksParts = false }
+        try makeCheckDue(fixture, model)
+        await fixture.backUp(model)
+        #expect(model.status == .complete && model.health.problems.isEmpty)
+
+        app.change(model) { $0.checksParts = nil }
+        await fixture.backUp(model)
+        #expect(model.attempt?.outcome == .complete && model.failure == nil)
+        #expect(model.status == .needsAttention && model.health.problems.map(\.path) == [path("Documents/a.txt")])
+
+        // A new start still knows.
+        let again = AppModel(folder: fixture.root.appending(path: "support"))
+        await again.load()
+        #expect(again.presets[0].status == .needsAttention)
+
+        app.markDamageSeen(model)
+        while model.health.hasNews { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.status == .complete && model.health.problems.count == 1)
+    }
+
     @Test func aLostCatalogComesBackFromTheDestination() async throws {
         let fixture = try AppFixture()
         try fixture.write("one", to: "a.txt")

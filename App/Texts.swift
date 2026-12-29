@@ -58,8 +58,9 @@ enum Texts {
         case .neverRun: return String(localized: "Never backed up")
         case .complete: return model.attempt.map { String(localized: "Backed up \(recent($0.date, inSentence: true))") } ?? ""
         case .needsAttention:
-            return model.holds.isEmpty
-                ? String(localized: "\(model.openOmissions.count) files are missing") : String(localized: "Waiting for your decision")
+            if !model.holds.isEmpty { return String(localized: "Waiting for your decision") }
+            return model.health.hasNews
+                ? String(localized: "Some copies are damaged") : String(localized: "\(model.openOmissions.count) files are missing")
         case .failed: return String(localized: "The last backup failed")
         case .stopped: return String(localized: "The last backup was stopped")
         }
@@ -150,6 +151,7 @@ enum Texts {
         case .failed: model.failure.map(error) ?? String(localized: "The last backup failed")
         case .decision: String(localized: "Many files changed or are gone. Glider needs your decision before it changes the backup.")
         case .filesMissing: String(localized: "\(model.openOmissions.count) files are missing in the last backup")
+        case .damaged: String(localized: "Some copies in the backup are damaged or missing. Open Glider to see which.")
         case .login: String(localized: "The server asks for a login. Open Glider to enter it.")
         case .overdue: String(localized: "There has been no backup for more than 10 days, because the destination was not there.")
         }

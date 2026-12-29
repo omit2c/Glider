@@ -93,6 +93,7 @@ struct OverviewTab: View {
             }
             FailureSection(model: model)
             if !model.isBusy { HoldsSection(model: model) }
+            if model.health.hasNews { DamageSection(model: model) }
             OmissionsSection(items: model.openOmissions, model: model)
             Section { SetupSection(model: model) }
             if !model.suggestions.isEmpty {
