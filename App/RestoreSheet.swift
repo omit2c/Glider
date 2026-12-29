@@ -120,7 +120,7 @@ private struct RestorePlanView: View {
                                 Text(note(conflict))
                             }
                         }
-                        if plan.conflicts.count > Self.maximum { Text("And \(plan.conflicts.count - Self.maximum) more").foregroundStyle(.secondary) }
+                        if plan.conflicts.count > Self.maximum { Text("And \(plan.conflicts.count - Self.maximum) more").foregroundStyle(.secondary).fillsRow() }
                     }
                 } header: { Text("\(plan.conflicts.count) items exist already") }
             }
@@ -183,8 +183,8 @@ private struct RestoreResult: View {
             }
             Section {
                 PathGroup("Not restored", report.problems.map { ($0.path, Texts.restoreProblem($0.reason)) })
-                PathGroup("Restored under a new name", report.renamed.map { ($0.path, $0.url.lastPathComponent) })
-                PathGroup("Without some of their attributes, such as Finder tags", report.attributeLosses.map { ($0, "") })
+                PathGroup("Restored under a new name", notes: report.renamed.map { ($0.path, $0.url.lastPathComponent) })
+                PathGroup("Without some of their attributes, such as Finder tags", report.attributeLosses)
                 if !report.keptPackages.isEmpty {
                     LabeledContent("Replaced packages that were kept", value: report.keptPackages.map(\.lastPathComponent).formatted(.list(type: .and)))
                 }

@@ -275,7 +275,7 @@ private struct FailureSection: View {
                 }
         case RunFailure.unclearAfterInterruption(let paths)?:
             DisclosureGroup("Affected files") {
-                ForEach(paths.prefix(200), id: \.self) { Text($0.description).textSelection(.enabled) }
+                ForEach(paths.prefix(200), id: \.self) { Text($0.description).textSelection(.enabled).fillsRow() }
             }
             Button("Continue Without These Files…") { isGivingUp = true }
                 .confirmationDialog("Continue without these files?", isPresented: $isGivingUp) {
@@ -361,7 +361,7 @@ struct OmissionsSection: View {
                             }
                         }
                     }
-                    if items.count > Self.maximum { Text("And \(items.count - Self.maximum) more").foregroundStyle(.secondary) }
+                    if items.count > Self.maximum { Text("And \(items.count - Self.maximum) more").foregroundStyle(.secondary).fillsRow() }
                 } label: {
                     Notice("\(items.count) files are missing in the last backup", .warning)
                 }
@@ -415,12 +415,12 @@ private struct ReportSection: View {
                 Notice("Other Macs cannot see this backup yet. The next one tries again. \(Texts.error(failure))", .info)
             }
             PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value)) })
-            PathGroup("Missing copies that were made again", report.missingCopies.map { ($0.fullPath, "") })
-            PathGroup("Still in the backup, but not part of it any more", report.outOfScope.map { ($0.fullPath, "") })
-            PathGroup("Not found, but not deleted for certain", report.unconfirmed.map { ($0.fullPath, "") })
+            PathGroup("Missing copies that were made again", report.missingCopies.map(\.fullPath))
+            PathGroup("Still in the backup, but not part of it any more", report.outOfScope.map(\.fullPath))
+            PathGroup("Not found, but not deleted for certain", report.unconfirmed.map(\.fullPath))
             if !report.metadataLosses.isEmpty || report.losesPermissions {
                 DisclosureGroup("What the copies do not have") {
-                    if report.losesPermissions { Text("Permissions. Glider remembers them and restores them.") }
+                    if report.losesPermissions { Text("Permissions. Glider remembers them and restores them.").fillsRow() }
                     ForEach(report.metadataLosses.sorted { $0.value.count > $1.value.count }, id: \.key) { loss, affected in
                         LabeledContent(Texts.loss(loss), value: String(localized: "\(affected.count) items"))
                     }
@@ -430,31 +430,77 @@ private struct ReportSection: View {
     }
 }
 
-/// A list of paths that opens on demand. Shows nothing if it is empty.
+/// A list of paths that opens on demand, under the reasons they share. Shows nothing if it is empty.
 struct PathGroup: View {
-    private let title: LocalizedStringKey
-    private let rows: [(path: RelativePath, note: String)]
-    private static let maximum = 500
-
-    init(_ title: LocalizedStringKey, _ rows: [(RelativePath, String)]) {
-        self.title = title
-        self.rows = rows.sorted { $0.0 < $1.0 }
+    private struct Row {
+        let path: RelativePath
+        var note = ""
     }
 
+    private struct Part {
+        let reason: String
+        let count: Int
+        let rows: ArraySlice<Row>
+    }
+
+    private let title: LocalizedStringKey
+    private let count: Int
+    private var parts: [Part] = []
+    private static let maximum = 500
+
+    init(_ title: LocalizedStringKey, _ rows: [(path: RelativePath, reason: String)]) {
+        (self.title, count) = (title, rows.count)
+        // The rare reasons first, because the long list of a common one would hide them.
+        let sorted = Dictionary(grouping: rows, by: \.reason).sorted { ($0.value.count, $0.key) < ($1.value.count, $1.key) }
+        var left = Self.maximum
+        for (reason, rows) in sorted where left > 0 {
+            let shown = rows.map { Row(path: $0.path) }.sorted { $0.path < $1.path }.prefix(left)
+            parts.append(Part(reason: reason, count: rows.count, rows: shown))
+            left -= shown.count
+        }
+    }
+
+    /// For notes that differ from file to file.
+    init(_ title: LocalizedStringKey, notes: [(path: RelativePath, note: String)]) {
+        (self.title, count) = (title, notes.count)
+        let rows = notes.map { Row(path: $0.path, note: $0.note) }.sorted { $0.path < $1.path }
+        parts = [Part(reason: "", count: count, rows: rows.prefix(Self.maximum))]
+    }
+
+    init(_ title: LocalizedStringKey, _ paths: [RelativePath]) { self.init(title, paths.map { ($0, "") }) }
+
     var body: some View {
-        if !rows.isEmpty {
+        if count > 0 {
             DisclosureGroup {
-                ForEach(rows.prefix(Self.maximum), id: \.path) { row in
-                    VStack(alignment: .leading, spacing: 2) {
-                        PathText(path: row.path)
-                        if !row.note.isEmpty { Text(row.note).font(.subheadline).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(parts, id: \.reason) { part in
+                        if !part.reason.isEmpty { heading(part).padding(.top, part.reason == parts[0].reason ? 2 : 10) }
+                        ForEach(Array(part.rows.enumerated()), id: \.offset) { _, row in
+                            PathText(path: row.path)
+                            if !row.note.isEmpty { Text(row.note).font(.subheadline).foregroundStyle(.secondary).padding(.bottom, 6) }
+                        }
                     }
+                    if count > Self.maximum { Text("And \(count - Self.maximum) more").foregroundStyle(.secondary) }
                 }
-                if rows.count > Self.maximum { Text("And \(rows.count - Self.maximum) more").foregroundStyle(.secondary) }
+                .padding(.leading, 12)   // below the title and not below its triangle
+                .fillsRow()
             } label: {
-                LabeledContent(title) { Text(rows.count, format: .number) }
+                LabeledContent(title) { Text(count, format: .number) }
             }
         }
+    }
+
+    private func heading(_ part: Part) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(part.reason)
+            Spacer()
+            // With a single reason, the number is in the line above already.
+            if parts.count > 1 { Text(part.count, format: .number) }
+        }
+        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+        .padding(.trailing, 4)   // in line with the number above
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -126,6 +126,9 @@ struct RemoveButton: View {
 }
 
 extension View {
+    /// Inside a disclosure group, a form centers every row that is narrower than itself.
+    func fillsRow() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
+
     /// Liquid Glass for all buttons and button-like menus inside, on every macOS that has it. The toolbar brings its own.
     @ViewBuilder func glassButtons() -> some View {
         if #available(macOS 26, *) {
