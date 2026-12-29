@@ -399,4 +399,40 @@ import Testing
         #expect(await task.value.status == .canceled)
         #expect(batches.withLock { $0 } == 0)
     }
+
+    /// A move that never returns must not hold up a stop. The next run finds out what became of it.
+    @Test(arguments: [false, true]) func stoppingDoesNotWaitForAMoveThatHangs(_ isPaused: Bool) async throws {
+        let backup = try BackupFixture(.versioned)
+        try backup.write("old", to: "a")
+        #expect(await backup.run().status == .complete)
+        try backup.write("new, a", to: "a")
+        let go = DispatchSemaphore(value: 0), isHanging = Mutex(false)
+        let coordinator = backup.coordinator(stopLimit: .milliseconds(300), hook: { point in
+            guard case .archived(path("S/a")) = point, !isHanging.withLock({ $0 }) else { return }
+            isHanging.withLock { $0 = true }
+            go.wait()
+        })
+        let run = Task { await coordinator.run() }
+        while !isHanging.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+        // A pause publishes what is ready, so it waits for the same move.
+        let pause = isPaused ? Task { await coordinator.pause() } : nil
+        if isPaused { try await Task.sleep(for: .milliseconds(50)) }
+        let start = ContinuousClock.now
+        run.cancel()
+        let report = await run.value
+        await pause?.value
+        #expect(ContinuousClock.now - start < .seconds(20))
+        #expect(report.status == .canceled, "\(String(describing: report.failure))")
+
+        go.signal()
+        var next = await backup.run()
+        for _ in 0..<200 where next.failure as? RunFailure == .alreadyRunning {
+            try await Task.sleep(for: .milliseconds(20))
+            next = await backup.run()
+        }
+        #expect(next.status == .complete, "\(String(describing: next.failure))")
+        #expect(try backup.current() == ["a": "file new, a"])
+        #expect(try await backup.state(of: 1) == ["a": "file old"])
+        try await backup.requireConsistency()
+    }
 }

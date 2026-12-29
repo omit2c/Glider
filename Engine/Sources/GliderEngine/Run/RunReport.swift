@@ -107,6 +107,8 @@ public struct RunReport: Sendable {
         case notUploaded
         /// Its copy could not be confirmed at the destination.
         case copyNotConfirmed
+        /// Its copy at the destination has other contents. That is an omission, too.
+        case copyDamaged
         /// Says how macOS refused, without any path.
         case refused(String)
         /// The run ended first, or the file could not be backed up.
@@ -148,12 +150,14 @@ public struct RunReport: Sendable {
         /// Someone changed the destination, for example by putting a link in the path.
         case destinationChanged
         case notWritten(errno: Int32)
+        /// Read back from the destination, the copy had other contents.
+        case copyDamaged
 
         /// Too much would be replaced or removed at once, or the source is another folder now.
         case awaitingConfirmation
 
         /// False for reasons that call for a decision about the backup and not about the item.
-        public var canBeAccepted: Bool { self != .awaitingConfirmation && self != .destinationChanged }
+        public var canBeAccepted: Bool { ![.awaitingConfirmation, .destinationChanged, .copyDamaged].contains(self) }
 
         /// The item itself is fine, but its contents did not get here.
         var isMissingDownload: Bool {
@@ -209,6 +213,7 @@ extension RunReport.Reason {
         case .insideOmittedFolder: "insideOmittedFolder"
         case .destinationChanged: "destinationChanged"
         case .notWritten(let errno): "notWritten:\(errno)"
+        case .copyDamaged: "copyDamaged"
         case .awaitingConfirmation: "awaitingConfirmation"
         }
     }

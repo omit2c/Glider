@@ -39,17 +39,23 @@ struct CopyRelease: Sendable {
 
     // MARK: At the destination
 
-    /// Returns whether the recorded copy is in `Current`. Errors concern the whole destination.
-    func isConfirmed(_ job: IOJob) throws -> Bool {
-        guard version.kind == .file, version.sha256 != nil, let copy = version.destination else { return false }
+    /// Returns nothing if the recorded copy is in `Current`, or else the reason to keep the local one. Errors
+    /// concern the whole destination.
+    func doubt(_ job: IOJob) throws -> RunReport.KeptReason? {
+        guard version.kind == .file, version.sha256 != nil, let copy = version.destination else { return .copyNotConfirmed }
         do {
             switch proof {
-            case .flushed: return try store.look(at: .current(path))?.matches(copy) == true
-            case .readBack: return try store.holds(version, at: .current(path), checkpoint: job.checkpoint)
-            case .none: return false
+            case .flushed: return try store.look(at: .current(path))?.matches(copy) == true ? nil : .copyNotConfirmed
+            case .readBack:
+                return switch try store.readBack(version, at: .current(path), checkpoint: job.checkpoint) {
+                case .intact: nil
+                case .damaged: .copyDamaged
+                case .different: .copyNotConfirmed
+                }
+            case .none: return .copyNotConfirmed
             }
         } catch where RunReport.Reason(error) != nil {
-            return false
+            return .copyNotConfirmed
         }
     }
 

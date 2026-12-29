@@ -609,6 +609,19 @@ import Testing
         #expect(report.keptDownloads.map(\.value) == [reason])
     }
 
+    @Test func aDamagedFileOfAPackageIsNamed() async throws {
+        let backup = try BackupFixture(.versioned)
+        try writePackage(in: backup)
+        try backup.offload("Note.rtfd")
+        let report = await backup.run(checksCompleted: true) { point in
+            guard case .recorded = point else { return }
+            try Data("x".utf8).write(to: backup.set.appending(path: "Current/S/Note.rtfd/1"))
+        }
+        #expect(report.keptDownloads.map(\.value) == [.copyDamaged])
+        #expect(report.omissions.map(\.item.fullPath) == [path("S/Note.rtfd/1")])
+        #expect(report.omissions.map(\.reason) == [.copyDamaged])
+    }
+
     @Test func onlyANewStatusDoesNotKeepAPackage() async throws {
         let backup = try BackupFixture(.versioned)
         try writePackage(in: backup)

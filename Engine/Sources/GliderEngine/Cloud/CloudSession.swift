@@ -139,7 +139,7 @@ extension RunReport.KeptReason {
     /// What macOS refuses stays for good, and so does whatever may belong to the user.
     fileprivate var mayBeGoneLater: Bool {
         switch self {
-        case .stillDownloading, .notUploaded, .copyNotConfirmed: true
+        case .stillDownloading, .notUploaded, .copyNotConfirmed, .copyDamaged: true
         case .wasLocal, .sourceChanged, .refused, .unfinished: false
         }
     }

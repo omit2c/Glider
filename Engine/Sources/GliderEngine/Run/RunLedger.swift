@@ -236,7 +236,8 @@ actor RunLedger {
         var error = error
         if error.map(Self.isDestinationLost) != true, failure == nil {
             do { try await commitAll() } catch let failure {
-                if error == nil || error is CancellationError { error = failure }
+                // Whoever stops a run whose destination is silent knows why it ends.
+                if error == nil || error is CancellationError && !Self.isDestinationLost(failure) { error = failure }
             }
         }
         if error == nil, !isScanComplete { error = RunFailure.incompleteScan }

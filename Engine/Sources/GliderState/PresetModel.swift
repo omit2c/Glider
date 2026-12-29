@@ -132,7 +132,7 @@ public struct OmittedItem: Hashable, Sendable, Identifiable {
     public var id: RelativePath { path }
 
     /// Some reasons call for a decision about the whole backup.
-    public var canBeAccepted: Bool { !["awaitingConfirmation", "destinationChanged"].contains(code) }
+    public var canBeAccepted: Bool { !["awaitingConfirmation", "destinationChanged", "copyDamaged"].contains(code) }
 
     init(_ omission: RunReport.Omission) {
         path = omission.item.fullPath

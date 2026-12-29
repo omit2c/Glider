@@ -135,24 +135,41 @@ extension DestinationStore {
     }
 
     package func holds(_ copy: Catalog.Version, at place: DestinationPlace, checkpoint: () throws -> Void = {}) throws -> Bool {
+        try readBack(copy, at: place, checkpoint: checkpoint) == .intact
+    }
+
+    enum ReadBack: Sendable {
+        case intact
+        /// The file is there, but with other contents.
+        case damaged
+        /// Missing, or something else is in its place, or it was touched. Its contents may be right.
+        case different
+    }
+
+    func readBack(_ copy: Catalog.Version, at place: DestinationPlace, checkpoint: () throws -> Void = {}) throws -> ReadBack {
         let path = try path(place)
-        guard let found = try root.find(path, for: place) else { return false }
+        guard let found = try root.find(path, for: place) else { return .different }
         if let name = root.nameOnDisk(path), String(decoding: name, as: UTF8.self) != String(decoding: path.name, as: UTF8.self) {
-            return false
+            return .different
         }
-        if let target = copy.linkTarget { return try found.kind == .link && root.readLink(path, for: place) == target }
-        guard found.kind == .file, let known = copy.destination, found.matches(known) else { return false }
+        if let target = copy.linkTarget {
+            return try found.kind == .link && root.readLink(path, for: place) == target ? .intact : .different
+        }
+        guard found.kind == .file, let known = copy.destination else { return .different }
+        guard found.copy.size == known.size else { return .damaged }
+        guard found.matches(known) else { return .different }
         let file = try root.openFile(path, for: place)
         defer { close(file) }
         // What this Mac remembers of its own writes says nothing about the server.
         if root.isNetwork { root.uncache(file, at: path) }
-        return try Checksum.sha256(checkpoint: checkpoint) { buffer in
+        let checksum = try Checksum.sha256(checkpoint: checkpoint) { buffer in
             while true {
                 let count = Darwin.read(file, buffer.baseAddress, buffer.count)
                 if count >= 0 { return count }
                 if errno != EINTR { throw root.error(errno, place) }
             }
-        } == copy.sha256
+        }
+        return checksum == copy.sha256 ? .intact : .damaged
     }
 
     // MARK: Contents

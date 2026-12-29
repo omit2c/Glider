@@ -22,6 +22,9 @@ public final class RunCoordinator: Sendable {
         /// How long a file stays after its download before it is released. Measured was that macOS fetches it
         /// again if that takes less than 0.7 seconds, but not from 0.9 seconds on.
         public var settling = Duration.seconds(3)
+        /// How long a call at the destination may be silent once the run is stopped. What it leaves behind is
+        /// sorted out by the next run.
+        public var stopping = Duration.seconds(20)
 
         public init() {}
 
@@ -161,7 +164,13 @@ public final class RunCoordinator: Sendable {
     /// Call this once.
     public func run() async -> RunReport {
         meter.start()
-        var report = await runThrough()
+        var report = await withTaskCancellationHandler {
+            await runThrough()
+        } onCancel: {
+            // A batch is published to its end, but only as long as the destination answers.
+            control.hurry(patience.stopping)
+            moves.withLock { $0 }?.hurry(patience.stopping)
+        }
         meter.stop()
         report.times = meter.times
         return report
@@ -430,6 +439,7 @@ public final class RunCoordinator: Sendable {
             small: pool("Glider copy", counts.small), large: pool("Glider copy large", counts.large),
             moves: pool("Glider moves", counts.small))
         moves.withLock { $0 = pools.moves }
+        if Task.isCancelled { pools.moves.hurry(patience.stopping) }
         let journal = try await onControl { try Journal(for: ledger.run, in: store) }
         try await ledger.connect(StepPublisher(
             store: store, journal: journal, runner: StepRunner(store: store, run: ledger.run, lock: lock.withLock { $0 }, hook: hook),

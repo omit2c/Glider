@@ -272,6 +272,7 @@ enum Texts {
         case "insideOmittedFolder": return String(localized: "Its folder could not be backed up")
         case "destinationChanged": return String(localized: "Someone changed its copy at the destination")
         case "notWritten": return String(localized: "It could not be written (\(errorText(detail)))")
+        case "copyDamaged": return String(localized: "Its copy at the destination is damaged")
         case "awaitingConfirmation": return String(localized: "Waiting for your decision")
         default: return code
         }
@@ -289,6 +290,7 @@ enum Texts {
         case .stillDownloading: String(localized: "macOS was still busy with it")
         case .notUploaded: String(localized: "iCloud does not have its latest version yet")
         case .copyNotConfirmed: String(localized: "The copy at the destination could not be confirmed")
+        case .copyDamaged: String(localized: "The copy at the destination is damaged")
         case .refused(let answer): String(localized: "macOS did not release it (\(answer))")
         case .unfinished: String(localized: "The backup ended first")
         }
@@ -359,6 +361,7 @@ enum Texts {
         case let error as CatalogImportError: catalogImport(error)
         case let error as RestoreError: restore(error)
         case let error as CatalogError: catalog(error)
+        case IOThreadPoolError.noThreads: String(localized: "macOS does not let Glider start more threads. Quit Glider and open it again.")
         case is IOThreadPoolError: String(localized: "The disk or server did not answer.")
         case let error as SourceError: source(error)
         case is CancellationError: String(localized: "It was stopped.")

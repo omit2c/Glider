@@ -5,6 +5,8 @@ public enum IOThreadPoolError: Error {
     /// The call gave no sign of life for too long and was abandoned. It may still take effect later.
     case stalled
     case tooManyHungCalls
+    /// macOS does not let this process start another thread. Later it may.
+    case noThreads
 }
 
 /// Runs blocking calls on threads of its own, so a dead network share never blocks Swift's threads.
@@ -28,11 +30,19 @@ public final class IOThreadPool: Sendable {
 
     /// `setup` runs once at the start of every thread, also of those that replace a hung one.
     /// `cancelGrace` is how long canceled work may take to reach a checkpoint before it is abandoned.
-    public init(
+    public convenience init(
         name: String, threads: Int, cancelGrace: Duration = .seconds(5), maximumHung: Int = 64,
         setup: (@Sendable () -> Void)? = nil
     ) {
-        core = IOThreadPoolCore(name: name, cancelGrace: cancelGrace, maximumHung: maximumHung, setup: setup)
+        self.init(name: name, threads: threads, cancelGrace: cancelGrace, maximumHung: maximumHung, setup: setup, start: Self.startThread)
+    }
+
+    /// `start` runs a closure on a new thread of that name. It returns false if there is no thread.
+    init(
+        name: String, threads: Int, cancelGrace: Duration = .seconds(5), maximumHung: Int = 64,
+        setup: (@Sendable () -> Void)? = nil, start: @escaping StartThread
+    ) {
+        core = IOThreadPoolCore(name: name, cancelGrace: cancelGrace, maximumHung: maximumHung, setup: setup, start: start)
         resize(to: threads)
     }
 
@@ -45,6 +55,10 @@ public final class IOThreadPool: Sendable {
         precondition(threads > 0, "Waiting work would never run")
         core.resize(to: threads)
     }
+
+    /// From now on, no call may be silent for longer than this, whatever its own limit is. Calls under way
+    /// get the whole time once more.
+    public func hurry(_ limit: Duration) { core.hurry(limit.nanoseconds) }
 
     /// Runs `work` on one of the threads and waits for it.
     ///
@@ -103,6 +117,7 @@ private final class IOThreadPoolCore: @unchecked Sendable {
     private let cancelGrace: UInt64
     private let maximumHung: Int
     private let setup: (@Sendable () -> Void)?
+    private let start: IOThreadPool.StartThread
 
     // Guards everything below.
     private let condition = NSCondition()
@@ -113,12 +128,17 @@ private final class IOThreadPoolCore: @unchecked Sendable {
     private var waiting: [IOJob] = []
     private var running: [ObjectIdentifier: IOJob] = [:]
     private var isWatching = false
+    /// Applies to every job, also to those without a limit.
+    private var hurry: UInt64?
 
-    init(name: String, cancelGrace: Duration, maximumHung: Int, setup: (@Sendable () -> Void)?) {
+    init(
+        name: String, cancelGrace: Duration, maximumHung: Int, setup: (@Sendable () -> Void)?, start: @escaping IOThreadPool.StartThread
+    ) {
         self.name = name
         self.cancelGrace = cancelGrace.nanoseconds
         self.maximumHung = maximumHung
         self.setup = setup
+        self.start = start
     }
 
     var status: IOThreadPool.Status {
@@ -140,10 +160,21 @@ private final class IOThreadPoolCore: @unchecked Sendable {
         }
     }
 
+    func hurry(_ limit: UInt64) {
+        condition.withLock {
+            hurry = limit
+            for job in running.values { job.lastSign.store(IOJob.now, ordering: .relaxed) }
+            if !running.isEmpty { startWatching() }
+        }
+    }
+
     func submit(_ job: IOJob) {
         let refusal: (any Error)? = condition.withLock {
             if job.isCanceled.load(ordering: .relaxed) { return CancellationError() }
             if hung >= maximumHung { return IOThreadPoolError.tooManyHungCalls }
+            // Some may be missing because macOS did not allow more at the time. A single one is enough.
+            startMissingThreads()
+            if threads == 0 { return IOThreadPoolError.noThreads }
             waiting.append(job)
             condition.signal()
             return nil
@@ -179,18 +210,16 @@ private final class IOThreadPoolCore: @unchecked Sendable {
     /// Needs the lock.
     private func startMissingThreads() {
         while threads < target {
-            threads += 1
             // The lowest free number, so that resizing does not lead to ever new ones.
             let worker = (1...).first { !workers.contains($0) }!
-            workers.insert(worker)
-            let thread = Thread { [self] in
+            let isStarted = start(name) { [self] in
                 setup?()
                 while let job = next(for: worker), job.perform(job) {}
                 _ = condition.withLock { workers.remove(worker) }
             }
-            thread.name = name
-            thread.qualityOfService = .utility
-            thread.start()
+            guard isStarted else { return }
+            threads += 1
+            workers.insert(worker)
         }
     }
 
@@ -208,7 +237,7 @@ private final class IOThreadPoolCore: @unchecked Sendable {
                     job.lastSign.store(IOJob.now, ordering: .relaxed)
                     job.worker = worker
                     running[ObjectIdentifier(job)] = job
-                    if job.stallLimit != nil { startWatching() }
+                    if job.stallLimit != nil || hurry != nil { startWatching() }
                     return job
                 }
                 condition.wait()
@@ -235,7 +264,7 @@ private final class IOThreadPoolCore: @unchecked Sendable {
             var nextLook: UInt64?
             for (id, job) in running {
                 let isCanceled = job.isCanceled.load(ordering: .relaxed)
-                guard let limit = isCanceled ? min(cancelGrace, job.stallLimit ?? .max) : job.stallLimit else { continue }
+                guard let limit = [job.stallLimit, hurry, isCanceled ? cancelGrace : nil].compactMap(\.self).min() else { continue }
                 let last = job.lastSign.load(ordering: .relaxed)
                 let quiet = now > last ? now - last : 0
                 if quiet < limit {
@@ -252,6 +281,9 @@ private final class IOThreadPoolCore: @unchecked Sendable {
             if hung >= maximumHung {
                 failed += waiting.map { ($0, .tooManyHungCalls) }
                 waiting = []
+            } else if threads == 0, target > 0 {
+                failed += waiting.map { ($0, .noThreads) }
+                waiting = []
             }
             isWatching = nextLook != nil
             // Looks again soon in any case, because a job with a shorter limit may have started.
@@ -259,6 +291,37 @@ private final class IOThreadPoolCore: @unchecked Sendable {
         }
         for (job, error) in failed { job.fail(error) }
         return pause
+    }
+}
+
+// MARK: Starting a thread
+
+extension IOThreadPool {
+    typealias StartThread = @Sendable (_ name: String, _ body: @escaping @Sendable () -> Void) -> Bool
+
+    private final class ThreadBody {
+        let run: () -> Void
+        init(_ run: @escaping () -> Void) { self.run = run }
+    }
+
+    /// `Thread` does not tell when macOS refuses to start one, for example at 4,096 threads per process.
+    static func startThread(_ name: String, _ body: @escaping @Sendable () -> Void) -> Bool {
+        var attributes = pthread_attr_t()
+        guard pthread_attr_init(&attributes) == 0 else { return false }
+        defer { pthread_attr_destroy(&attributes) }
+        pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED)
+        pthread_attr_set_qos_class_np(&attributes, QOS_CLASS_UTILITY, 0)
+        let run = Unmanaged.passRetained(ThreadBody {
+            Thread.current.name = name
+            body()
+        })
+        var thread: pthread_t?
+        let error = pthread_create(&thread, &attributes, {
+            Unmanaged<ThreadBody>.fromOpaque($0).takeRetainedValue().run()
+            return nil
+        }, run.toOpaque())
+        if error != 0 { run.release() }
+        return error == 0
     }
 }
 

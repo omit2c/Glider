@@ -170,7 +170,15 @@ import Testing
             close(file)
             utimensat(AT_FDCWD, copy.path, [info.st_mtimespec, info.st_mtimespec], 0)
         }
-        try requireKept(report, .copyNotConfirmed, backup)
+        #expect(report.keptDownloads.map(\.value) == [.copyDamaged])
+        #expect(try !backup.isOffloaded("file"))
+        #expect(report.status == .omissions)
+        #expect(report.omissions.map(\.item.fullPath) == [path("S/file")])
+        #expect(report.omissions.map(\.reason) == [.copyDamaged])
+
+        // Nothing has changed at the source, but the damage is still there.
+        let next = await backup.run(checksCompleted: true)
+        #expect(next.status == .omissions && next.omissions.map(\.reason) == [.copyDamaged])
     }
 
     @Test func aServerThatHoldsTheCopyIsEnough() async throws {

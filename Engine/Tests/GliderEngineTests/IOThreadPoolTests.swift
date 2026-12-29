@@ -161,6 +161,67 @@ import Testing
         try await pool.run { _ in }
     }
 
+    // MARK: Hurry
+
+    @Test func inAHurryHungCallsAreAbandonedSooner() async throws {
+        let pool = IOThreadPool(name: "test", threads: 2), gate = Gate()
+        let hung = Task { try await pool.run(stallLimit: .seconds(600)) { _ in gate.wait() } }
+        let alive = Task {
+            try await pool.run(stallLimit: .seconds(600)) { job in
+                for _ in 0..<40 {
+                    try job.checkpoint()
+                    usleep(20_000)
+                }
+                return true
+            }
+        }
+        try await eventually { pool.status.running == 2 }
+        pool.hurry(.milliseconds(400))
+        await #expect(throws: IOThreadPoolError.stalled) { try await hung.value }
+        #expect(try await alive.value)
+        // Also for what starts later, and for work without a limit of its own.
+        await #expect(throws: IOThreadPoolError.stalled) { try await pool.run { _ in gate.wait() } }
+        gate.open(2)
+        try await eventually { pool.status.hung == 0 }
+    }
+
+    // MARK: Threads that cannot be started
+
+    /// Starts only as many threads as it is allowed to.
+    private final class Limit: Sendable {
+        private let left: Mutex<Int>
+        init(_ count: Int) { left = Mutex(count) }
+        func allow(_ count: Int) { left.withLock { $0 = count } }
+        func start(_ name: String, _ body: @escaping @Sendable () -> Void) -> Bool {
+            guard left.withLock({ if $0 > 0 { $0 -= 1; return true } else { return false } }) else { return false }
+            return IOThreadPool.startThread(name, body)
+        }
+    }
+
+    @Test func workDoesNotWaitForThreadsThatCannotBeStarted() async throws {
+        let limit = Limit(0), pool = IOThreadPool(name: "test", threads: 2, start: limit.start)
+        #expect(pool.status.threads == 0)
+        await #expect(throws: IOThreadPoolError.noThreads) { try await pool.run { _ in } }
+        // As soon as there are threads again, the pool works.
+        limit.allow(1)
+        #expect(try await pool.run { $0.worker } == 1)
+        #expect(pool.status.threads == 1)
+        limit.allow(1)
+        try await pool.run { _ in }
+        #expect(pool.status.threads == 2)
+    }
+
+    @Test func waitingWorkFailsIfAHungThreadCannotBeReplaced() async throws {
+        let limit = Limit(1), pool = IOThreadPool(name: "test", threads: 1, start: limit.start), gate = Gate()
+        let hung = Task { try await pool.run(stallLimit: .milliseconds(200)) { _ in gate.wait() } }
+        try await eventually { pool.status.running == 1 }
+        let waiting = Task { try await pool.run { _ in } }
+        await #expect(throws: IOThreadPoolError.stalled) { try await hung.value }
+        await #expect(throws: IOThreadPoolError.noThreads) { try await waiting.value }
+        gate.open()
+        try await eventually { pool.status.hung == 0 }
+    }
+
     @Test func threadsEndWithThePool() async throws {
         weak var marker: Marker?
         do {

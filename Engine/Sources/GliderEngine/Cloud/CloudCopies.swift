@@ -422,12 +422,8 @@ extension CopyPhase {
         guard let folder = whole.facts[package.path], let version = versions[package.path] else {
             return keep(package.path, .copyNotConfirmed)
         }
-        let confirmed = try await concurrently(Array(copies.values)) { copy in
-            try await gate.wait()
-            if cloud.proof == .readBack { meter.log(.readingBack(copy.version.size), copy.path) }
-            return try await cloud.releases.run(stallLimit: stallLimit) { try copy.isConfirmed($0) }
-        }
-        guard confirmed.allSatisfy(\.self) else { return keep(package.path, .copyNotConfirmed) }
+        let doubts = try await concurrently(Array(copies.values)) { try await doubt($0) }.compactMap(\.self)
+        guard doubts.isEmpty else { return keep(package.path, doubts.contains(.copyDamaged) ? .copyDamaged : .copyNotConfirmed) }
         _ = try await release(copyRelease(package.path, version, folder: folder)) { [copies] in
             // Then macOS was faster, and looking into it would fetch it again.
             if try await isOffloaded(package) { return true }
@@ -505,12 +501,19 @@ extension CopyPhase {
         let release = CopyRelease(
             session: cloud.session, store: store, proof: cloud.proof, source: source, path: path, version: version,
             patience: cloud.releaseTime)
-        try await gate.wait()
-        if cloud.proof == .readBack { meter.log(.readingBack(version.size), path) }
-        guard try await cloud.releases.run(stallLimit: stallLimit, { try release.isConfirmed($0) }) else {
-            return keep(path, .copyNotConfirmed)
-        }
+        if let doubt = try await doubt(release) { return keep(path, doubt) }
         if let facts = try await self.release(release) { await ledger.noteRelease(of: item, facts) }
+    }
+
+    /// A damaged copy is more than a reason to keep the local file: the backup does not have the contents.
+    private func doubt(_ release: CopyRelease) async throws -> RunReport.KeptReason? {
+        try await gate.wait()
+        if cloud.proof == .readBack { meter.log(.readingBack(release.version.size), release.path) }
+        let doubt = try await cloud.releases.run(stallLimit: stallLimit) { try release.doubt($0) }
+        if doubt == .copyDamaged {
+            await ledger.omit([.init(item: .init(source: release.source.name, path: release.path.belowSource), reason: .copyDamaged)])
+        }
+        return doubt
     }
 
     /// Once the copy is confirmed. Returns what the source says afterwards, or nothing if the contents stay.
