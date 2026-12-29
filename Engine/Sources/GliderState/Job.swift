@@ -19,7 +19,7 @@ import Observation
     public var canPause: Bool { pauseWork != nil && !isStopping }
 
     @ObservationIgnored private var isWorking = false
-    @ObservationIgnored private let pauseWork: (@Sendable (Bool) async -> Void)?
+    private var pauseWork: (@Sendable (Bool) async -> Void)?
     @ObservationIgnored private var stopWork: (@Sendable () -> Void)?
     @ObservationIgnored var phaseChanged: (() -> Void)?
     /// Keeps an idle Mac from falling asleep as long as there is work to do.
@@ -64,6 +64,16 @@ import Observation
         isWorking = false
         stayAwake()
         return value
+    }
+
+    /// For the next part of the same job. Without this, a pause would still go to the part that is over.
+    func setPause(_ work: (@Sendable (Bool) async -> Void)?) {
+        pauseWork = work
+        guard isPaused else { return }
+        if let work { Task { await work(true) } } else {
+            isPaused = false
+            stayAwake()
+        }
     }
 
     public func pause() { setPaused(true) }

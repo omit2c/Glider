@@ -294,6 +294,7 @@ import Observation
             (model.failure, model.cleanupReport) = (nil, nil)
             let report = await job.run(coordinator.progress, coordinator.takeActivity) { await coordinator.run() }
             await finish(model, report, startedAt: job.startedAt)
+            job.setPause(nil)
             if [.complete, .omissions].contains(report.status), !job.isStopping {
                 await applyRetention(model, job)
                 if model.preset.checksParts != false, !job.isStopping { await checkPart(of: model, job) }
@@ -397,6 +398,7 @@ import Observation
     /// again, and nobody has to know.
     private func checkPart(of model: PresetModel, _ job: Job) async {
         guard let check = try? await IntegrityCheck(location(of: model), part: .init()) else { return }
+        job.setPause { if $0 { check.pause() } else { check.resume() } }
         _ = await job.run(check.progress, check.takeActivity) { await check.run() }
     }
 

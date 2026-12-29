@@ -1,5 +1,6 @@
 import Foundation
 @testable import GliderEngine
+import Synchronization
 import Testing
 @testable import GliderState
 
@@ -259,6 +260,19 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         fixture.app.startCheck(of: model)
         await fixture.wait(model)
         #expect(model.integrityReport?.problems.map(\.path) == [path("Documents/a.txt")])
+    }
+
+    @Test func aPauseReachesThePartOfTheJobThatRuns() async throws {
+        let calls = Mutex<Set<String>>([]), job = Job(.backup) { paused in calls.withLock { _ = $0.insert("backup \(paused)") } }
+        job.pause()
+        job.setPause { paused in calls.withLock { _ = $0.insert("check \(paused)") } }
+        #expect(job.isPaused)
+        job.resume()
+        while calls.withLock({ $0.count }) < 3 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(calls.withLock { $0 } == ["backup true", "check true", "check false"])
+        job.pause()
+        job.setPause(nil)
+        #expect(!job.isPaused && !job.canPause)
     }
 
     /// Everything is due after a month, and the backup finds the damage by itself.
