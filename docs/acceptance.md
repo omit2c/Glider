@@ -4,11 +4,12 @@ December 28, 2026. This follows the list "How we check the first version" in the
 
 ## Result
 
-**Not accepted yet.** Everything that one Mac can check without its user has passed. One bug turned up on the way and is fixed. Three things are open:
+**Not accepted yet.** Everything that one Mac can check without its user has passed. One bug turned up on the way and is fixed. Two things are open:
 
 - A restore over SMB on a second Mac, or in a second user account.
-- Schedules, sleep and login on a real Mac. The maintainer is testing them.
-- The speed target. It is met or missed depending on what counts as serial, see below.
+- Schedules, sleep and login on a real Mac.
+
+On December 29 the maintainer accepted the measured speed, see below. They also confirmed that iCloud space is freed after a backup was stopped and continued, and that Glider works in real use next to another backup app.
 
 ## How it was checked
 
