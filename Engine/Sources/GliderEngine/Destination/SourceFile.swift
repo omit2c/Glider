@@ -45,10 +45,9 @@ public final class SourceFile: Sendable {
         }
         facts = FileFacts(info, kind: .file)
         // Reading would download the file unless the process has turned that off.
-        guard !facts.isOffloaded else {
-            close(descriptor)
-            throw SourceError.offloaded(path)
-        }
+        // From here on, everything has a value, so `deinit` closes the file even if this throws. Closing it here as well
+        // could hit a file that another thread has just opened.
+        guard !facts.isOffloaded else { throw SourceError.offloaded(path) }
     }
 
     deinit { close(descriptor) }
