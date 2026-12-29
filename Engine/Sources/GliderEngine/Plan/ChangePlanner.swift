@@ -6,6 +6,8 @@ public struct ChangePlanner: Sendable {
     private var positions: [ArraySlice<UInt8>: Int] = [:]
     private var plan = ChangePlan()
     private var hasUnreadable = false
+    /// How many items of the last backup the scan has found again.
+    private(set) var seenAgain = 0
 
     /// The matcher has to be the one the scan uses. Source names must be unique.
     public init(sources: [KnownSource], matcher: RuleMatcher, cloudMode: CloudMode) {
@@ -29,7 +31,7 @@ public struct ChangePlanner: Sendable {
         switch event {
         case .entry(let entry):
             let (source, path) = locate(entry.path)
-            sources[source].add(path, entry.facts)
+            if sources[source].add(path, entry.facts) { seenAgain += 1 }
         case .offloadedPackage(let entry):
             let (source, path) = locate(entry.path)
             if let path { sources[source].addOffloadedPackage(path, entry.facts) }

@@ -14,7 +14,7 @@ Glider needs macOS 15 or later. It is in English and German and follows the lang
 2. Click **Add Folder**. For all of iCloud Drive, choose **iCloud Drive With App Folders**. macOS then asks whether Glider may read these folders.
 3. Choose a **Destination**. Glider creates a folder named `Glider Backups` there. For a server, connect to it in Finder first and choose a folder on it.
 4. Pick a strategy, see below, and click **Create**.
-5. Click **Back Up…**. Glider first shows a preview. Nothing is copied or downloaded until you click **Back Up Now**.
+5. Click **Back Up…**. Glider first shows a preview. Until it is ready, you can see which folder Glider is looking at and, once a backup exists, how far it is. Nothing is copied or downloaded until you click **Back Up Now**.
 
 You can close the window during a backup. Glider goes on from the menu bar. Quitting with ⌘Q stops the backup, and the next one continues where it stopped.
 

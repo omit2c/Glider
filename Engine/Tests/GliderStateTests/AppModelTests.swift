@@ -210,6 +210,7 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         let preview = PreviewModel(model, in: fixture.app)
         preview.start()
         await preview.finish()
+        #expect(preview.progress.itemsFound == 2)
         #expect(preview.result?.rows[.new]?.map(\.path) == [path("Documents/a.txt")])
         #expect(preview.result?.rows[.excluded]?.map(\.path) == [path("Documents/node_modules")])
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path).isEmpty)

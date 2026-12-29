@@ -664,6 +664,25 @@ import Testing
 
     // MARK: Dry run
 
+    @Test func aPreviewTellsHowFarItIs() async throws {
+        for number in 0..<4 { try place.write("x", to: "a/\(number)") }
+        func progress() async throws -> RunProgress? {
+            let coordinator = coordinator(), values = Task { await coordinator.progress.reduce(into: nil) { $0 = $1 } as RunProgress? }
+            _ = try await coordinator.preview()
+            return await values.value
+        }
+        let first = try #require(await progress())
+        #expect(first.phase == .scanning && first.itemsFound == 6 && first.scannedItem == nil)
+        #expect(first.scanned == nil)
+
+        _ = await run()
+        // Of the folder and its four files, one is gone. New items do not count.
+        try FileManager.default.removeItem(at: place.source.appending(path: "a/0"))
+        for number in 0..<9 { try place.write("x", to: "b/\(number)") }
+        let second = try #require(await progress())
+        #expect(second.itemsKnown == 5 && second.itemsSeenAgain == 4 && second.scanned == 0.8)
+    }
+
     @Test func previewWritesNothing() async throws {
         try place.write("12345", to: "a/file")
         let untouched = try snapshot(place.root)

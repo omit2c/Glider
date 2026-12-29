@@ -120,8 +120,11 @@ public final class RunCoordinator: Sendable {
 
     // MARK: Preview
 
-    /// Compares source and catalog like a run would, and checks the destination. Writes nothing.
+    /// Compares source and catalog like a run would, and checks the destination. Writes nothing. Call this once,
+    /// because `progress` ends with it.
     public func preview() async throws -> ChangePlan {
+        meter.start()
+        defer { meter.stop() }
         let places = try await locate()
         try await onControl { [preset = currentPreset] in
             if let id = preset.backupSetID {
@@ -659,6 +662,9 @@ public final class RunCoordinator: Sendable {
         meter.change {
             $0.phase = .scanning
             $0.itemsFound = 0
+            $0.scannedItem = nil
+            $0.itemsKnown = known.reduce(0) { $0 + $1.open.count }
+            $0.itemsSeenAgain = 0
             $0.filesDone = 0
             $0.bytesDone = 0
             $0.downloadsDone = 0
@@ -672,10 +678,17 @@ public final class RunCoordinator: Sendable {
             sources: places.sources.filter { $0.identity != nil }.map(\.scan), matcher: matcher,
             thresholds: currentPreset.suggestions, prepareThread: OffloadedItems.allowListing)
         for await event in scanner.scan() {
-            if case .entry = event { meter.change { $0.itemsFound += 1 } }
             planner.add(event)
+            if case .entry(let entry) = event {
+                meter.change {
+                    $0.itemsFound += 1
+                    $0.scannedItem = entry.path
+                    $0.itemsSeenAgain = planner.seenAgain
+                }
+            }
         }
         try Task.checkCancellation()
+        meter.change { $0.scannedItem = nil }
         return planner.finish()
     }
 }

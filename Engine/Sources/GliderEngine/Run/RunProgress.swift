@@ -20,6 +20,12 @@ public struct RunProgress: Hashable, Sendable {
     public var isPaused = false
     /// What the scan has seen so far.
     public internal(set) var itemsFound = 0
+    /// What the scan saw last. Empty before and after the scan.
+    public internal(set) var scannedItem: RelativePath?
+    /// How many items the last backup found, and how many of them this scan has seen again. New items count in
+    /// neither, so one always ends at or below the other.
+    public internal(set) var itemsKnown = 0
+    public internal(set) var itemsSeenAgain = 0
     /// Files and links that were copied, compared or omitted.
     public internal(set) var filesDone = 0
     public internal(set) var bytesDone: Int64 = 0
@@ -43,6 +49,9 @@ public struct RunProgress: Hashable, Sendable {
     /// Unknown until the scan has finished.
     public internal(set) var downloadsTotal: Int?
     public internal(set) var downloadBytesTotal: Int64?
+
+    /// How far the scan is, from 0 to 1. Unknown without an earlier backup to go by.
+    public var scanned: Double? { itemsKnown > 0 ? Double(itemsSeenAgain) / Double(itemsKnown) : nil }
 
     public init(
         phase: Phase = .preparing, filesDone: Int = 0, bytesDone: Int64 = 0, filesTotal: Int? = nil, bytesTotal: Int64? = nil,

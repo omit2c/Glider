@@ -34,6 +34,8 @@ import Observation
     public private(set) var result: Result?
     public private(set) var failure: (any Error)?
     public private(set) var isRunning = false
+    /// How far the search for changes is.
+    public private(set) var progress = RunProgress()
     /// What the user has confirmed in this preview.
     public private(set) var approvals: [RelativePath: Approval] = [:]
 
@@ -56,6 +58,9 @@ import Observation
             await previous?.value
             do {
                 let coordinator = try await app.coordinator(for: app.upToDate(model), nil, approvals: approvals)
+                progress = RunProgress()
+                let watcher = Task { for await value in coordinator.progress { progress = value } }
+                defer { watcher.cancel() }
                 let result = try await Self.look(coordinator)
                 guard !Task.isCancelled else { return }
                 self.result = result

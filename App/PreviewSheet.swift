@@ -67,10 +67,7 @@ struct PreviewSheet: View {
                 }
             }
         } else {
-            VStack(spacing: 12) {
-                ProgressView()
-                Text("Looking for changes in “\(preview.model.preset.name)”").foregroundStyle(.secondary)
-            }
+            LookingView(name: preview.model.preset.name, progress: preview.progress)
         }
     }
 
@@ -86,6 +83,67 @@ struct PreviewSheet: View {
             }
         }
     }
+}
+
+/// What Glider is doing until the preview is there. A large iCloud Drive can take minutes.
+struct LookingView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let name: String
+    let progress: RunProgress
+    /// Empty at first, because most previews are there before anybody gets bored.
+    @State private var remark: Int?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(step).font(.headline).lineLimit(1).truncationMode(.middle)
+            // Without an earlier backup, nobody knows how much there is, and the bar only shows that something happens.
+            ProgressView(value: progress.scanned).progressViewStyle(.linear).padding(.vertical, 8)
+            // The lines keep their places while they are empty, so that nothing jumps.
+            VStack(spacing: 4) {
+                Text("\(progress.itemsFound) items found").monospacedDigit().opacity(progress.itemsFound > 0 ? 1 : 0)
+                Text(verbatim: folder ?? " ").lineLimit(1).truncationMode(.middle)
+            }
+            .foregroundStyle(.secondary)
+            ZStack(alignment: .top) {
+                if let remark {
+                    Text(Self.remarks[remark % Self.remarks.count]).multilineTextAlignment(.center).id(remark).transition(.opacity)
+                }
+            }
+            .frame(height: 40, alignment: .top)
+            .padding(.top, 28)
+            .accessibilityHidden(true)
+        }
+        .frame(width: 440)
+        .task {
+            var next = Int.random(in: 0..<Self.remarks.count)
+            try? await Task.sleep(for: .seconds(4))
+            while !Task.isCancelled {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { remark = next }
+                next += 1
+                try? await Task.sleep(for: .seconds(7))
+            }
+        }
+    }
+
+    private var step: LocalizedStringKey {
+        if progress.phase != .scanning { return "Checking the destination" }
+        return progress.scannedItem == nil && progress.itemsFound > 0 ? "Putting the list together" : "Looking for changes in “\(name)”"
+    }
+
+    private var folder: String? { progress.scannedItem.map { ($0.parent ?? $0).description } }
+
+    /// Never about lost or deleted files. That is not funny in a backup app.
+    private static let remarks: [LocalizedStringKey] = [
+        "Opening every drawer. Even the one with the cables.",
+        "Somewhere in here is a PDF you meant to read.",
+        "Folders in folders in folders in folders.",
+        "No peeking. Glider only looks at names, sizes and dates.",
+        "“Final”, “Final 2”, “Final really”. We have all been there.",
+        "So many screenshots. They all seemed important at the time.",
+        "Still faster than tidying up.",
+        "Nothing is copied yet. This is only a look around.",
+        "Good moment for a coffee. Glider does not drink any.",
+    ]
 }
 
 /// Categories with their numbers on the left, and what belongs to the selected one on the right.

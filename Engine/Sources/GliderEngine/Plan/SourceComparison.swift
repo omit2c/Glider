@@ -40,15 +40,16 @@ struct SourceComparison: Sendable {
 
     // MARK: During the scan
 
-    mutating func add(_ path: RelativePath?, _ facts: FileFacts) {
+    /// Returns true if the last backup had found something here, too.
+    mutating func add(_ path: RelativePath?, _ facts: FileFacts) -> Bool {
         guard let path else {
             sourceWasFound = true
-            return
+            return false
         }
         hasContents = true
         let position = positions[path]
         if let position { wasFound[position] = true }
-        let previous = position.map { entries[$0] }
+        let previous = position.map { entries[$0] }, wasThere = previous.map { $0.endRun == nil } ?? false
 
         var change: Item.Change? = .new
         if let previous, previous.endRun == nil { change = Self.change(from: previous.version, to: facts) }
@@ -59,7 +60,7 @@ struct SourceComparison: Sendable {
         }
         guard let change else {
             plan.summary.unchanged.add(facts.kind, size: facts.size)
-            return
+            return wasThere
         }
         let item = Item(path: path, facts: facts, change: change, previous: previous)
         if skipsOnline, item.needsDownload {
@@ -69,6 +70,7 @@ struct SourceComparison: Sendable {
         } else {
             plan.items.append(item)
         }
+        return wasThere
     }
 
     /// The time of the folder has to tell whether anything has changed.

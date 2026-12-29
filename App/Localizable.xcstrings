@@ -2059,6 +2059,16 @@
         }
       }
     },
+    "Checking the destination" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel wird geprüft"
+          }
+        }
+      }
+    },
     "Choose" : {
       "localizations" : {
         "de" : {
@@ -3061,6 +3071,16 @@
         }
       }
     },
+    "Folders in folders in folders in folders." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner in Ordnern in Ordnern in Ordnern."
+          }
+        }
+      }
+    },
     "Folders in “%@”" : {
       "localizations" : {
         "de" : {
@@ -3413,6 +3433,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geht weiter"
+          }
+        }
+      }
+    },
+    "Good moment for a coffee. Glider does not drink any." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guter Moment für einen Kaffee. Glider trinkt keinen."
           }
         }
       }
@@ -4377,6 +4407,16 @@
         }
       }
     },
+    "No peeking. Glider only looks at names, sizes and dates." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier wird nicht gespickt. Glider sieht nur Namen, Größen und Daten an."
+          }
+        }
+      }
+    },
     "No preset uses this profile." : {
       "localizations" : {
         "de" : {
@@ -4533,6 +4573,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht wiederhergestellt"
+          }
+        }
+      }
+    },
+    "Nothing is copied yet. This is only a look around." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch wird nichts kopiert. Glider sieht sich nur um."
           }
         }
       }
@@ -4783,6 +4833,16 @@
         }
       }
     },
+    "Opening every drawer. Even the one with the cables." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Schublade wird geöffnet. Auch die mit den Kabeln."
+          }
+        }
+      }
+    },
     "Original Location" : {
       "localizations" : {
         "de" : {
@@ -4979,6 +5039,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Putting the list together" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste wird zusammengestellt"
           }
         }
       }
@@ -5759,6 +5829,16 @@
         }
       }
     },
+    "So many screenshots. They all seemed important at the time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So viele Bildschirmfotos. Damals waren sie bestimmt alle wichtig."
+          }
+        }
+      }
+    },
     "So that a backup leaves room for everything else in your network." : {
       "localizations" : {
         "de" : {
@@ -5869,6 +5949,16 @@
         }
       }
     },
+    "Somewhere in here is a PDF you meant to read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Irgendwo hier liegt ein PDF, das du noch lesen wolltest."
+          }
+        }
+      }
+    },
     "Source Code" : {
       "localizations" : {
         "de" : {
@@ -5975,6 +6065,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stand"
+          }
+        }
+      }
+    },
+    "Still faster than tidying up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geht immer noch schneller als Aufräumen."
           }
         }
       }
@@ -7897,6 +7997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "„%@“ ist nur in iCloud."
+          }
+        }
+      }
+    },
+    "“Final”, “Final 2”, “Final really”. We have all been there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Final“, „Final 2“, „Final wirklich“. Kennen wir alle."
           }
         }
       }
