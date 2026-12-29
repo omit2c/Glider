@@ -8,6 +8,8 @@ Code, comments, commit messages and documentation are in English.
 
 `Engine/Sources/GliderEngine` does the work, `Engine/Sources/GliderState` holds what the app shows, and `App` contains only views and texts. Every text a user can read belongs in `App`, so it ends up in `App/Localizable.xcstrings`. Building in Xcode adds new texts there.
 
+The app is in English and German. If you add or change a text, translate it in the catalog, too. German says "du" and uses the words Preset, Backup, Ziel and Stand for preset, backup, destination and state. `App/InfoPlist.xcstrings` has the questions macOS asks for permissions, and `App/AppShortcuts.xcstrings` has the phrases for Siri. To see the app in German, start it with `-AppleLanguages "(de)"`. More languages are welcome.
+
 To try the app without touching your presets, start a debug build with another folder for its data:
 
 ```sh

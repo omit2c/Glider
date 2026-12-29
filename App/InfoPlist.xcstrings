@@ -1,0 +1,159 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSAppDataUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider backs up the files you choose. It needs access to the folders of your apps in iCloud Drive if you back up all of it."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sichert die Dateien, die du auswählst. Es braucht Zugriff auf die Ordner deiner Apps in iCloud Drive, wenn du alles davon sicherst."
+          }
+        }
+      }
+    },
+    "NSDesktopFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider backs up the files you choose. It needs access to your Desktop if you add it to a backup."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sichert die Dateien, die du auswählst. Es braucht Zugriff auf deinen Schreibtisch, wenn du ihn zu einem Backup hinzufügst."
+          }
+        }
+      }
+    },
+    "NSDocumentsFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider backs up the files you choose. It needs access to your Documents folder if you add it to a backup."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sichert die Dateien, die du auswählst. Es braucht Zugriff auf deinen Dokumente-Ordner, wenn du ihn zu einem Backup hinzufügst."
+          }
+        }
+      }
+    },
+    "NSDownloadsFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider backs up the files you choose. It needs access to your Downloads folder if you add it to a backup."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sichert die Dateien, die du auswählst. Es braucht Zugriff auf deinen Downloads-Ordner, wenn du ihn zu einem Backup hinzufügst."
+          }
+        }
+      }
+    },
+    "NSFileProviderDomainUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider backs up the files you choose. It needs access to iCloud Drive if you add it to a backup."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sichert die Dateien, die du auswählst. Es braucht Zugriff auf iCloud Drive, wenn du es zu einem Backup hinzufügst."
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS counts the name of a Wi-Fi network as a location. Glider needs it to back up only in the networks you choose."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS zählt den Namen eines WLANs als Standort. Glider braucht ihn, um nur in den Netzwerken zu sichern, die du auswählst."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS counts the name of a Wi-Fi network as a location. Glider needs it to back up only in the networks you choose."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS zählt den Namen eines WLANs als Standort. Glider braucht ihn, um nur in den Netzwerken zu sichern, die du auswählst."
+          }
+        }
+      }
+    },
+    "NSNetworkVolumesUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider backs up the files you choose. It needs access to network folders that you back up or use as a destination."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sichert die Dateien, die du auswählst. Es braucht Zugriff auf Netzwerkordner, die du sicherst oder als Ziel verwendest."
+          }
+        }
+      }
+    },
+    "NSRemovableVolumesUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider backs up the files you choose. It needs access to external drives that you back up or use as a destination."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sichert die Dateien, die du auswählst. Es braucht Zugriff auf externe Laufwerke, die du sicherst oder als Ziel verwendest."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

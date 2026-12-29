@@ -2,7 +2,9 @@
 
 Glider backs up iCloud Drive and other folders to an external drive or a server, for example a Synology NAS. The copies stay normal files, so you can open them in Finder without Glider.
 
-Glider needs macOS 15 or later. **It has not been used for real data for long. Keep your other backups.**
+Glider needs macOS 15 or later. It is in English and German and follows the language of your Mac. To change only Glider, open **Language & Region** in System Settings and add Glider under **Applications**.
+
+**It has not been used for real data for long. Keep your other backups.**
 
 ![A preset in Glider](images/overview.png)
 

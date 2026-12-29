@@ -258,6 +258,10 @@ private struct ProfileSettings: View {
 
 extension Texts {
     static func title(_ profile: RuleProfile) -> String {
-        profile.name.isEmpty ? String(localized: "Untitled") : profile.name
+        switch profile.id {
+        case RuleProfile.development.id: String(localized: "Development")
+        case RuleProfile.temporaryFiles.id: String(localized: "Temporary files")
+        default: profile.name.isEmpty ? String(localized: "Untitled") : profile.name
+        }
     }
 }

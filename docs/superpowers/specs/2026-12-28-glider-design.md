@@ -8,7 +8,7 @@ Glider backs up files from iCloud Drive and other folders to storage the user ch
 
 At the destination, files stay readable in normal directories, for example in Finder or Synology File Station. Even if the original Mac fails, another Mac running Glider should be able to read the history of a versioned backup from the destination.
 
-Glider is open source under the MIT license. Code, documentation, commit messages and the app's interface are in English.
+Glider is open source under the MIT license. Code, documentation and commit messages are in English. The app is in English and German.
 
 ## Agreed so far
 

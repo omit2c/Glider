@@ -64,7 +64,7 @@ struct ExclusionsTab: View {
                 } set: { isOn in
                     app.setProfile(profile.id, isOn: isOn, in: model)
                 }) {
-                    Text(profile.name)
+                    Text(Texts.title(profile))
                     if !model.preset.profileIDs.contains(profile.id) {
                         Text(profile.rules.prefix(6).map { Texts.short($0.kind) }.joined(separator: ", ") + (profile.rules.count > 6 ? "…" : ""))
                     } else if !profile.rules.contains(where: \.isEnabled) {
