@@ -199,7 +199,8 @@ struct AppCommands: Commands {
     private var model: PresetModel? { app.model(navigation.selection) }
 
     var body: some Commands {
-        CommandGroup(after: .appInfo) {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Glider") { navigation.showSettings(.about) }
             if updates.isSupported { Button("Check for Updates…") { updates.check() }.disabled(updates.isWaiting) }
         }
         CommandGroup(replacing: .appSettings) {

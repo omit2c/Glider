@@ -9,12 +9,14 @@ import SwiftUI
 /// bar, and Sparkle takes over once the user clicks it.
 @MainActor @Observable final class Updates: NSObject {
     static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
 
     /// The newer version that Glider knows of.
     private(set) var available: String?
     /// The user has said yes, but something is still running.
     private(set) var isWaiting = false
     private(set) var isAutomatic = false
+    private(set) var lastCheck: Date?
 
     let isSupported = !(Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String ?? "").isEmpty
     private let app: AppModel
@@ -43,7 +45,10 @@ import SwiftUI
     }
 
     /// Sparkle asks this question, too, when Glider is opened for the second time.
-    func refresh() { isAutomatic = controller?.updater.automaticallyChecksForUpdates ?? false }
+    func refresh() {
+        isAutomatic = controller?.updater.automaticallyChecksForUpdates ?? false
+        lastCheck = controller?.updater.lastUpdateCheckDate
+    }
 
     private func found(_ item: SUAppcastItem?) {
         withAnimation { available = item?.displayVersionString }
@@ -92,7 +97,10 @@ extension Updates: SPUUpdaterDelegate {
         return true
     }
 
-    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor check: SPUUpdateCheck, error: (any Error)?) { isWaiting = false }
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor check: SPUUpdateCheck, error: (any Error)?) {
+        isWaiting = false
+        refresh()
+    }
 }
 
 extension Updates: @MainActor SPUStandardUserDriverDelegate {

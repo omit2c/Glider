@@ -3,7 +3,7 @@ import GliderState
 import ServiceManagement
 import SwiftUI
 
-enum SettingsPage: Hashable { case general, profile(RuleProfile.ID) }
+enum SettingsPage: Hashable { case general, about, profile(RuleProfile.ID) }
 
 /// Looks like System Settings: pages on the left, their settings on the right.
 struct SettingsView: View {
@@ -41,10 +41,13 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         let profiles = app.profiles.filter { matches([$0.name] + $0.rules.map { Texts.short($0.kind) }) }
-        let hasGeneral = matches(GeneralSettings.names)
+        let hasGeneral = matches(GeneralSettings.names), hasAbout = matches(AboutPage.names)
         return List(selection: Binding<SettingsPage?> { page } set: { if let new = $0 { navigation.settings.show(new) } }) {
             if hasGeneral {
                 PageLabel(name: String(localized: "General"), symbol: "gearshape.fill", color: .gray).tag(SettingsPage.general)
+            }
+            if hasAbout {
+                PageLabel(name: String(localized: "About"), symbol: "info", color: .blue).tag(SettingsPage.about)
             }
             if !profiles.isEmpty {
                 Section("Exclusion Profiles") {
@@ -59,7 +62,7 @@ struct SettingsView: View {
         .defaultFocus($isListFocused, true)
         .onAppear { isListFocused = true }
         .searchable(text: $search, placement: .sidebar, prompt: "Search")
-        .overlay { if !hasGeneral, profiles.isEmpty { ContentUnavailableView.search(text: search) } }
+        .overlay { if !hasGeneral, !hasAbout, profiles.isEmpty { ContentUnavailableView.search(text: search) } }
         .safeAreaInset(edge: .bottom) {
             Button("New Profile", systemImage: "plus") {
                 let new = RuleProfile(name: String(localized: "New Profile"), rules: [])
@@ -76,6 +79,8 @@ struct SettingsView: View {
         switch page {
         case .general:
             GeneralSettings().navigationTitle("General")
+        case .about:
+            AboutPage().navigationTitle("About")
         case .profile(let id):
             if let profile = app.profiles.first(where: { $0.id == id }) {
                 ProfileSettings(profile: profile).id(id).navigationTitle(Texts.title(profile))
@@ -129,12 +134,10 @@ private struct GeneralSettings: View {
     /// What the search finds on this page.
     static var names: [String] {
         [String(localized: "General"), String(localized: "Open Glider at login"), String(localized: "Permissions"),
-         String(localized: "Notifications"), String(localized: "Name of the Wi-Fi network"),
-         String(localized: "Updates"), String(localized: "Check for updates automatically")]
+         String(localized: "Notifications"), String(localized: "Name of the Wi-Fi network")]
     }
 
     @Environment(AutomationServices.self) private var services
-    @Environment(Updates.self) private var updates
 
     var body: some View {
         let loginItem = services.loginItem, notifications = services.notifications, monitor = services.monitor
@@ -167,20 +170,6 @@ private struct GeneralSettings: View {
                     Text("Only for presets that run in certain networks. macOS calls this permission Location Services.")
                 }
             }
-            Section("Updates") {
-                if updates.isSupported {
-                    Toggle(isOn: Binding { updates.isAutomatic } set: { updates.setAutomatic($0) }) {
-                        Text("Check for updates automatically")
-                        Text("Once a day. Glider sends nothing about your Mac or your files, and asks before it installs anything.")
-                    }
-                }
-                LabeledContent {
-                    if updates.isSupported { Button("Check Now") { updates.check() }.disabled(updates.isWaiting) }
-                } label: {
-                    Text("Glider \(Updates.current)")
-                    if !updates.isSupported { Text("This copy was built from source, so it does not update itself.") }
-                }
-            }
         }
         .formStyle(.grouped)
         .task { await refresh() }
@@ -190,7 +179,6 @@ private struct GeneralSettings: View {
 
     private func refresh() async {
         services.loginItem.refresh()
-        updates.refresh()
         await services.notifications.refresh()
     }
 }
