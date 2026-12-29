@@ -366,7 +366,7 @@ private final class Recorder: @unchecked Sendable {
 }
 
 /// Uses C calls, because Foundation may change the Unicode form of names.
-private final class TemporaryTree: Sendable {
+final class TemporaryTree: Sendable {
     let root: URL
 
     init() throws {

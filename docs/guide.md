@@ -109,6 +109,7 @@ The **Restore** tab works as for files. If you restore one file, you get all fil
 Folders such as `node_modules` have thousands of small files that a program can create again. Glider recommends to exclude such folders, and you decide.
 
 - **Recommended** lists folders with very many files, more than 5 GB or a typical name. **Exclude** leaves the folder out, **Ignore** keeps backing it up.
+- **Show Details…** shows what is in such a folder. At the top are files that are probably not needed: build output, code from others, finished apps, logs and caches. Below are all folders with their number of files. You can exclude a whole group or a single folder. Glider judges by names and sizes only, so look before you exclude: an old app may be your only copy.
 - **Profiles** are lists of rules for a purpose, such as Development or Python. All presets share them. You can edit them and add your own in Settings.
 - **Rules of This Preset** exclude a folder name, a file extension, a pattern or certain items.
 - **Always Back Up** makes an exception from all of these.

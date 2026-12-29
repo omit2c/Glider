@@ -448,6 +448,7 @@ enum Texts {
     @Sendable nonisolated static func error(_ error: any Error) -> String {
         switch error {
         case let error as RunFailure: runFailure(error)
+        case is FolderDetails.Failure: String(localized: "The folder cannot be read. It may have been moved, or its drive is not connected.")
         case let error as ShareError: share(error)
         case let error as DestinationError: destination(error)
         case let error as PresetError: preset(error)

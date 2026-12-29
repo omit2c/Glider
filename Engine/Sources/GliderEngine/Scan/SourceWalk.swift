@@ -123,7 +123,8 @@ struct SourceWalk {
             try send(.entry(ScannedEntry(path: path, facts: FileFacts(info, kind: .folder))))
             node.pointee.fts_number = Self.entered
             folders.append(Folder(path: path, decision: decision))
-            suggestions.enter(path, canBeSuggested: !isSource && decision == .include)
+            // Whoever looks into a single folder wants to know about that one, too.
+            suggestions.enter(path, canBeSuggested: (!isSource || path.parent != nil) && decision == .include)
             return true
         case FTS_DC: try send(.skipped(path, .loop))
         case FTS_F, FTS_SL:

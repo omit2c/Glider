@@ -137,6 +137,7 @@ import SwiftUI
         case cleanup(CleanupModel)
         case run(RunDetails)
         case storage(StorageDetails)
+        case folder(FolderDetails)
 
         var id: String {
             switch self {
@@ -148,6 +149,7 @@ import SwiftUI
             case .cleanup(let model): "cleanup \(ObjectIdentifier(model))"
             case .run(let details): "run \(ObjectIdentifier(details))"
             case .storage(let details): "storage \(ObjectIdentifier(details))"
+            case .folder(let details): "folder \(ObjectIdentifier(details))"
             }
         }
     }

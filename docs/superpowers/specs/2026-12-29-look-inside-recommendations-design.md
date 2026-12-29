@@ -1,6 +1,6 @@
 # Look inside a recommended exclusion
 
-Status: draft, waiting for approval
+Status: approved by Timo on December 29, 2026, and built
 
 ## Why
 
@@ -26,7 +26,7 @@ All Folders
 
 - A group opens to show its folders. Each folder can be shown in Finder and excluded alone.
 - The tree has the most files first. If the folder was recommended for its size, the largest comes first. Every folder in it can be excluded.
-- "Exclude…" on a group asks where: only inside this folder, or everywhere in this preset. Both are one rule and also apply to folders that appear later. If folders of that name exist here that do not look like the group, the question says how many, because the rule covers them too.
+- "Exclude…" on a group asks where: only inside this folder, or everywhere in this preset. Both are one rule and also apply to folders that appear later. If the group is a single folder, the first choice is only that one. If folders of that name exist here that do not look like the group, the question says how many, because the rule covers them too.
 - After an exclusion, the numbers are counted again. The recommendation then shows what is left, or disappears if that is no longer conspicuous.
 - Copies that are already in the backup stay. The question says so, and the exclusions tab offers to remove them, as it does today.
 - Without any group, the window only shows the tree.
@@ -37,11 +37,11 @@ By names and sizes only. Glider opens no file and downloads nothing. The outermo
 
 | Group | Recognized by |
 | --- | --- |
-| Build output | A folder that the built-in profiles know, or `Debug`, `Release`, `x64`, `bin`, `obj` or `out` that contains typical build files such as `.o`, `.obj`, `.pdb`, `.tlog` or `.class` |
-| Code from others | `vendor`, `Pods`, `Carthage` and similar names, or a folder in which at least three folders have a license file of their own |
-| Finished apps | `.app`, `.framework`, `.xcframework` and `.xcarchive` |
+| Build output | A folder that the built-in profiles know, except for packages and caches, or `Debug`, `Release`, `x64`, `bin`, `obj` or `out` that contains typical build files such as `.o`, `.obj`, `.pdb`, `.tlog` or `.class` |
+| Code from others | `node_modules`, `vendor`, `Pods`, `Carthage` and similar names, `.framework` and `.xcframework`, or a folder in which at least three folders have a license file of their own |
+| Finished apps | `.app` and `.xcarchive` |
 | Logs | `log` or `logs`, if at least half of the files are `.log` |
-| Caches | `Cache`, `Caches` or `.cache` |
+| Caches | `Cache`, `Caches`, `.cache` and those of Python |
 
 A trial of these rules on two real folders explained 35 % and 46 % of their files.
 

@@ -200,6 +200,18 @@ import Observation
         change(model) { $0.exclude(path) }
     }
 
+    /// The rule belongs to this preset alone, because others may share its profiles.
+    public func exclude(_ rule: Rule.Kind, in model: PresetModel) {
+        if case .path(let path) = rule { return exclude(path, in: model) }
+        change(model) {
+            if let index = $0.rules.firstIndex(where: { $0.kind == rule }) {
+                $0.rules[index].isEnabled = true
+            } else {
+                $0.rules.append(Rule(kind: rule))
+            }
+        }
+    }
+
     public func ignore(_ suggestion: FolderSuggestion, in model: PresetModel) {
         change(model) { if !$0.ignoredSuggestions.contains(suggestion.path) { $0.ignoredSuggestions.append(suggestion.path) } }
     }

@@ -55,6 +55,12 @@ public struct RuleMatcher: Sendable {
         return decision(for: path, isFolder: isFolder, parent: decision(for: parent, isFolder: true))
     }
 
+    /// No rule can leave it out, because it lies in an exception.
+    func alwaysIncludes(_ path: RelativePath) -> Bool {
+        guard !exceptions.isEmpty else { return false }
+        return exceptions.contains(where: path.looselySpelled.isInside)
+    }
+
     /// Faster when walking down a tree, where the answer for the parent is already known.
     func decision(for path: RelativePath, isFolder: Bool, parent: RuleDecision) -> RuleDecision {
         if parent == .exclude { return .exclude }

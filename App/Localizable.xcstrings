@@ -475,6 +475,46 @@
         }
       }
     },
+    "%lld files are directly in this folder." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Datei liegt direkt in diesem Ordner."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dateien liegen direkt in diesem Ordner."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file is directly in this folder."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files are directly in this folder."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files are missing" : {
       "localizations" : {
         "de" : {
@@ -1033,6 +1073,46 @@
         }
       }
     },
+    "%lld other folders here have the same name but may be something else. They are left out, too." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld anderer Ordner hier heißt genauso, ist aber vielleicht etwas anderes. Er wird auch ausgelassen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld andere Ordner hier heißen genauso, sind aber vielleicht etwas anderes. Sie werden auch ausgelassen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other folder here has the same name but may be something else. It is left out, too."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other folders here have the same name but may be something else. They are left out, too."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld presets cannot be read" : {
       "localizations" : {
         "de" : {
@@ -1329,6 +1409,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "A build can create it again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Build kann sie neu erzeugen"
           }
         }
       }
@@ -1729,6 +1819,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alben"
+          }
+        }
+      }
+    },
+    "All Folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Ordner"
           }
         }
       }
@@ -2349,6 +2449,16 @@
         }
       }
     },
+    "Build output" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build-Ausgaben"
+          }
+        }
+      }
+    },
     "By the year of their last change. The oldest is “%@” from %@." : {
       "localizations" : {
         "de" : {
@@ -2365,6 +2475,26 @@
         }
       }
     },
+    "Caches" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caches"
+          }
+        }
+      }
+    },
+    "Can usually be downloaded again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt sich meist wieder laden"
+          }
+        }
+      }
+    },
     "CHECK" : {
       "localizations" : {
         "de" : {
@@ -2375,12 +2505,42 @@
         }
       }
     },
+    "Check first whether these are the only copies of an app that you still need." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüf vorher, ob es die einzigen Kopien einer App sind, die du noch brauchst."
+          }
+        }
+      }
+    },
+    "Code from others" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code von anderen"
+          }
+        }
+      }
+    },
     "COMPARE" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "VERGLEICH"
+          }
+        }
+      }
+    },
+    "Copies that are already in the backup stay until you remove them in the Exclusions tab." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopien, die schon im Backup sind, bleiben, bis du sie unter „Ausschlüsse“ entfernst."
           }
         }
       }
@@ -2867,6 +3027,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ wird kopiert"
+          }
+        }
+      }
+    },
+    "Counting again…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird neu gezählt …"
           }
         }
       }
@@ -3451,6 +3621,16 @@
         }
       }
     },
+    "Everywhere in This Preset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überall in diesem Preset"
+          }
+        }
+      }
+    },
     "Example: %@" : {
       "localizations" : {
         "de" : {
@@ -3497,6 +3677,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schließ Ordner aus, die du nicht brauchst, oder entferne gelöschte Dateien aus dem Backup."
+          }
+        }
+      }
+    },
+    "Exclude “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ausschließen"
           }
         }
       }
@@ -3703,6 +3893,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Findet Dateien, die am Ziel beschädigt sind oder fehlen."
+          }
+        }
+      }
+    },
+    "Finished apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertige Apps"
           }
         }
       }
@@ -4813,6 +5013,16 @@
         }
       }
     },
+    "Logs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protokolle"
+          }
+        }
+      }
+    },
     "Longest name" : {
       "localizations" : {
         "de" : {
@@ -4869,6 +5079,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sieht gleich aus"
+          }
+        }
+      }
+    },
+    "May be the only copies of older versions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vielleicht die einzigen Kopien älterer Versionen"
           }
         }
       }
@@ -5019,6 +5239,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die meisten Fotos im Backup sind nicht in dieser Mediathek. Es wird nichts kopiert oder entfernt, bis du bestätigst, dass es dieselbe ist. Für eine andere lege ein neues Preset an."
+          }
+        }
+      }
+    },
+    "Mostly %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor allem %@"
           }
         }
       }
@@ -5533,6 +5763,16 @@
         }
       }
     },
+    "Nothing Left" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts mehr übrig"
+          }
+        }
+      }
+    },
     "Nothing to Do" : {
       "localizations" : {
         "de" : {
@@ -5695,6 +5935,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur in iCloud"
+          }
+        }
+      }
+    },
+    "Only Inside “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur in „%@“"
+          }
+        }
+      }
+    },
+    "Only This Folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur dieser Ordner"
           }
         }
       }
@@ -6099,6 +6359,16 @@
         }
       }
     },
+    "Probably Not Needed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wahrscheinlich nicht nötig"
+          }
+        }
+      }
+    },
     "Problems" : {
       "localizations" : {
         "de" : {
@@ -6115,6 +6385,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Profile"
+          }
+        }
+      }
+    },
+    "Programs fill them again by themselves" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programme füllen sie von selbst wieder"
           }
         }
       }
@@ -7021,6 +7301,16 @@
         }
       }
     },
+    "Some items could not be read, so there may be more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einiges konnte nicht gelesen werden. Es kann also mehr sein."
+          }
+        }
+      }
+    },
     "Someone changed files at the destination." : {
       "localizations" : {
         "de" : {
@@ -7347,6 +7637,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temporäre Dateien"
+          }
+        }
+      }
+    },
+    "The folder cannot be read. It may have been moved, or its drive is not connected." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Ordner lässt sich nicht lesen. Vielleicht wurde er verschoben, oder sein Laufwerk ist nicht verbunden."
+          }
+        }
+      }
+    },
+    "The next backup copies nothing from this folder any more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das nächste Backup kopiert nichts mehr aus diesem Ordner."
+          }
+        }
+      }
+    },
+    "The next backups leave out %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die nächsten Backups lassen %@ aus."
           }
         }
       }
@@ -8267,6 +8587,16 @@
         }
       }
     },
+    "This also applies to such folders that you add later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das gilt auch für solche Ordner, die später dazukommen."
+          }
+        }
+      }
+    },
     "This Is Correct" : {
       "localizations" : {
         "de" : {
@@ -9045,6 +9375,16 @@
         }
       }
     },
+    "Written by programs while they run" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreiben Programme, während sie laufen"
+          }
+        }
+      }
+    },
     "Year" : {
       "localizations" : {
         "de" : {
@@ -9491,6 +9831,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "„%@“ ist nur in iCloud."
+          }
+        }
+      }
+    },
+    "“Everywhere” also applies to other folders with this name, now and later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Überall“ gilt auch für andere Ordner mit diesem Namen, jetzt und später."
           }
         }
       }

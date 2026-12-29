@@ -430,6 +430,7 @@ struct OmissionsSection: View {
 
 struct SuggestionList: View {
     @Environment(AppModel.self) private var app
+    @Environment(Navigation.self) private var navigation
     let model: PresetModel
 
     var body: some View {
@@ -441,6 +442,7 @@ struct SuggestionList: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button("Show Details…") { navigation.sheet = .folder(FolderDetails(suggestion, of: model, in: app)) }
                 Button("Ignore") { app.ignore(suggestion, in: model) }.help("Keep backing up this folder")
                 Button("Exclude") { app.exclude(suggestion.path, in: model) }
             }

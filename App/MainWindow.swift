@@ -67,6 +67,7 @@ struct MainWindow: View {
                 case .cleanup(let cleanup): CleanupSheet(cleanup: cleanup)
                 case .run(let details): RunSheet(details: details)
                 case .storage(let details): StorageSheet(details: details)
+                case .folder(let details): FolderSheet(details: details)
                 }
             }
             .glassButtons()
