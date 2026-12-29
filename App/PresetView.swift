@@ -98,7 +98,7 @@ struct OverviewTab: View {
             if !model.suggestions.isEmpty {
                 Section("Recommended Exclusions") { SuggestionList(model: model) }
             }
-            if let report = model.report, !model.isBusy { ReportSection(report: report) }
+            if let report = model.report, !model.isBusy { ReportSection(report: report, preset: model.preset) }
             MaintenanceSection(model: model)
             if !model.runs.isEmpty { HistorySection(runs: model.runs) }
         }
@@ -360,6 +360,7 @@ struct OmissionsSection: View {
                                     .help("This file may be missing from now on")
                             }
                         }
+                        .showsInFinder(item.path, of: model.preset)
                     }
                     if items.count > Self.maximum { Text("And \(items.count - Self.maximum) more").foregroundStyle(.secondary).fillsRow() }
                 } label: {
@@ -386,12 +387,14 @@ struct SuggestionList: View {
                 Button("Ignore") { app.ignore(suggestion, in: model) }.help("Keep backing up this folder")
                 Button("Exclude") { app.exclude(suggestion.path, in: model) }
             }
+            .showsInFinder(suggestion.path, of: model.preset)
         }
     }
 }
 
 private struct ReportSection: View {
     let report: RunReport
+    let preset: Preset
 
     var body: some View {
         Section("Last Backup") {
@@ -399,10 +402,9 @@ private struct ReportSection: View {
             if report.replaced.count > 0 { LabeledContent("Of these, changed files", value: Texts.total(report.replaced)) }
             if report.deleted.count > 0 { LabeledContent("Deleted on this Mac", value: Texts.total(report.deleted)) }
             LabeledContent("Unchanged", value: Texts.total(report.planned.unchanged))
-            if report.downloaded.files > 0 {
-                LabeledContent("Downloaded from iCloud", value: Texts.total(report.downloaded))
-                LabeledContent("Space freed again", value: Texts.total(report.released))
-            }
+            if report.downloaded.files > 0 { LabeledContent("Downloaded from iCloud", value: Texts.total(report.downloaded)) }
+            // Also without a download, if an earlier backup was stopped before it got there.
+            if report.downloaded.files + report.released.files > 0 { LabeledContent("Space freed again", value: Texts.total(report.released)) }
             if !report.times.isEmpty {
                 LabeledContent("Duration", value: Texts.duration(report.times.values.reduce(.zero, +)))
             }
@@ -414,10 +416,10 @@ private struct ReportSection: View {
             if let failure = report.catalogExportFailure {
                 Notice("Other Macs cannot see this backup yet. The next one tries again. \(Texts.error(failure))", .info)
             }
-            PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value)) })
-            PathGroup("Missing copies that were made again", report.missingCopies.map(\.fullPath))
-            PathGroup("Still in the backup, but not part of it any more", report.outOfScope.map(\.fullPath))
-            PathGroup("Not found, but not deleted for certain", report.unconfirmed.map(\.fullPath))
+            PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value)) }, of: preset)
+            PathGroup("Missing copies that were made again", report.missingCopies.map(\.fullPath), of: preset)
+            PathGroup("Still in the backup, but not part of it any more", report.outOfScope.map(\.fullPath), of: preset)
+            PathGroup("Not found, but not deleted for certain", report.unconfirmed.map(\.fullPath), of: preset)
             if !report.metadataLosses.isEmpty || report.losesPermissions {
                 DisclosureGroup("What the copies do not have") {
                     if report.losesPermissions { Text("Permissions. Glider remembers them and restores them.").fillsRow() }
@@ -445,11 +447,13 @@ struct PathGroup: View {
 
     private let title: LocalizedStringKey
     private let count: Int
+    /// Set if the paths name files on this Mac, which Finder can show then.
+    private let preset: Preset?
     private var parts: [Part] = []
     private static let maximum = 500
 
-    init(_ title: LocalizedStringKey, _ rows: [(path: RelativePath, reason: String)]) {
-        (self.title, count) = (title, rows.count)
+    init(_ title: LocalizedStringKey, _ rows: [(path: RelativePath, reason: String)], of preset: Preset? = nil) {
+        (self.title, count, self.preset) = (title, rows.count, preset)
         // The rare reasons first, because the long list of a common one would hide them.
         let sorted = Dictionary(grouping: rows, by: \.reason).sorted { ($0.value.count, $0.key) < ($1.value.count, $1.key) }
         var left = Self.maximum
@@ -462,12 +466,14 @@ struct PathGroup: View {
 
     /// For notes that differ from file to file.
     init(_ title: LocalizedStringKey, notes: [(path: RelativePath, note: String)]) {
-        (self.title, count) = (title, notes.count)
+        (self.title, count, preset) = (title, notes.count, nil)
         let rows = notes.map { Row(path: $0.path, note: $0.note) }.sorted { $0.path < $1.path }
         parts = [Part(reason: "", count: count, rows: rows.prefix(Self.maximum))]
     }
 
-    init(_ title: LocalizedStringKey, _ paths: [RelativePath]) { self.init(title, paths.map { ($0, "") }) }
+    init(_ title: LocalizedStringKey, _ paths: [RelativePath], of preset: Preset? = nil) {
+        self.init(title, paths.map { ($0, "") }, of: preset)
+    }
 
     var body: some View {
         if count > 0 {
@@ -476,7 +482,11 @@ struct PathGroup: View {
                     ForEach(parts, id: \.reason) { part in
                         if !part.reason.isEmpty { heading(part).padding(.top, part.reason == parts[0].reason ? 2 : 10) }
                         ForEach(Array(part.rows.enumerated()), id: \.offset) { _, row in
-                            PathText(path: row.path)
+                            if let preset {
+                                PathText(path: row.path).fillsRow().showsInFinder(row.path, of: preset)
+                            } else {
+                                PathText(path: row.path)
+                            }
                             if !row.note.isEmpty { Text(row.note).font(.subheadline).foregroundStyle(.secondary).padding(.bottom, 6) }
                         }
                     }

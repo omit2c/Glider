@@ -11,7 +11,7 @@ In "save space" mode, Glider downloads files that are only in iCloud, backs them
 A file is released only if all of this holds, and any doubt keeps the local copy:
 
 1. The preset saves space.
-2. The file was offloaded at the first scan of this run.
+2. The file was offloaded at the first scan of this run. Or an earlier run has downloaded it, and nobody has touched it since, see below.
 3. Glider requested the download, and nobody else had before.
 4. The copy is in `Current`, the journal step is done and the catalog has recorded it.
 5. The destination confirms the copy, see below.
@@ -59,17 +59,36 @@ Nobody knows the size of a package that is new. It gets half of the space that i
 
 Because the times are cut, the first download of a package that was backed up before makes its files look changed. That costs one extra version of each file.
 
+### After a stop
+
+*Changed on December 29, 2026. Before, the downloads of a stopped run stayed on the Mac for good, which could be hundreds of files.*
+
+At the end of a run, Glider writes down which files it has downloaded and not released. The record lies next to the local catalog and never goes to the destination. The next run releases these files under the same conditions as its own downloads.
+
+A record can be out of date, and releasing by mistake is worse than keeping. So it holds size, modification time, status change time, inode and permissions of each file, and for a package of everything in it. The next run ignores every file that differs in any of them. Such a file counts as one the user keeps on this Mac:
+
+- A file that was offloaded and downloaded again has a new status change time, see [0001](0001-icloud.md).
+- An edit, a tag or any other new attribute changes that time, too.
+- A file that was only read looks the same as before. Glider releases it, and macOS fetches it again when it is needed.
+
+The next run also tries again if iCloud was not ready or the copy could not be confirmed. It does not try again if macOS refused the release. In another mode than "save space", Glider forgets the record.
+
+A download that was still on its way when the run ended is not in the record, so the file stays.
+
 ### After a crash
 
-Glider remembers only in memory which files it has downloaded. After a crash they look like files the user keeps on the Mac, so they are never released. The cost is disk space, at most about one download budget. A record on disk could be out of date by the next run, and releasing by mistake is worse than keeping.
+A crash leaves no record of its own. The files that this run has downloaded look like files the user keeps on the Mac, so they are never released. The cost is disk space, at most about one download budget.
 
-The same holds for a stopped run. A run that loses its destination and finds it again keeps its memory and still releases.
+A run that loses its destination and finds it again keeps its memory and still releases.
 
 ### Time limit for a download
 
 macOS does not say how far a download has come. A download may take 180 seconds plus the time its size needs at 500 KB per second. A pause does not count. After 12 failures in a row, or three per download worker if that is more, Glider stops asking iCloud in this run.
 
 ## What stays unproven
+
+- Whether macOS changes the status change time of a downloaded file by itself. If it does, the file stays, and only the space is not given back.
+- Whether "Keep Downloaded" in Finder always changes that time. A user could mark a file between a stop and the next run.
 
 - Whether the final rename on a server survives a power failure of the server. The contents were flushed while they were staged, and the original is still in iCloud.
 - Whether the copy on a server stays right after the check. That is the task of the integrity check.

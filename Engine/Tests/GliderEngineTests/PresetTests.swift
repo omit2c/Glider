@@ -72,6 +72,13 @@ import Testing
         #expect(loaded.presets.first?.sources[0].folderName.utf8.elementsEqual("cafe\u{301}".utf8) == true)
     }
 
+    @Test func findsAnItemOfASourceOnThisMac() throws {
+        let preset = preset([source("Notes", "/Users/me/iCloud/Notes"), source("Notes 2", "/Users/me/Notes")])
+        #expect(preset.url(of: path("Notes 2/a/Bäcker.txt"))?.path == "/Users/me/Notes/a/Bäcker.txt")
+        #expect(preset.url(of: path("Notes"))?.path == "/Users/me/iCloud/Notes")
+        #expect(preset.url(of: path("Other/a")) == nil)
+    }
+
     @Test func startsWithSafeDefaults() {
         let preset = preset([])
         #expect(preset.cloudMode == .saveSpace)

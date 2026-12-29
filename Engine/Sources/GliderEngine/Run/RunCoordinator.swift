@@ -216,6 +216,7 @@ public final class RunCoordinator: Sendable {
         var report = await Task { [failure] in await ledger.finish(after: failure) }.value
         report.losesPermissions = store?.losesPermissions ?? false
         cloud.describe(in: &report)
+        await rememberDownloads()
         if store != nil, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
             do { try await exportPatiently(ledger, &store) } catch { report.catalogExportFailure = error }
         }
@@ -445,6 +446,7 @@ public final class RunCoordinator: Sendable {
         var held: [RelativePath: ChangePlan.Extent] = [:]
         for (source, part) in zip(sources, plan.sources) where source.protection.isHeld { held[part.name] = part.extent }
         await ledger.note(plan, held: held)
+        if !cloud.hasPlan { try await resumeDownloads(plan, sources) }
         cloud.note(plan)
 
         let budget = preset.downloadBudget ?? Preset.defaultDownloadBudget
@@ -468,6 +470,48 @@ public final class RunCoordinator: Sendable {
             tuner.connectionFailed()
             throw error
         }
+    }
+
+    // MARK: Downloads of earlier runs
+
+    private var downloadRecord: URL? { currentPreset.backupSetID.map { catalogFile($0).appendingPathExtension("downloads") } }
+
+    /// Lets this run release what an earlier one has downloaded. Files that are not part of the backup any more are
+    /// forgotten, because they have no copy.
+    private func resumeDownloads(_ plan: ChangePlan, _ sources: [CopyPhase.Source]) async throws {
+        guard cloud.mode == .saveSpace, let file = downloadRecord, let record = DownloadRecord.read(file) else { return }
+        let folders = sources.map(\.scan)
+        let untouched = (try? await onSources { record.untouched(in: folders) }) ?? []
+        // The record has to survive a stop in this moment.
+        try Task.checkCancellation()
+        var found = Dictionary(untouched.map { ($0.item.fullPath, $0) }) { $1 }, downloads: [CloudSession.Download] = []
+        for (source, part) in zip(sources, plan.sources) where !found.isEmpty {
+            func take(_ path: RelativePath) {
+                if let download = found.removeValue(forKey: part.name.appending(path)) { downloads.append(download) }
+            }
+            for entry in source.known.open { take(entry.path) }
+            for item in part.items { take(item.path) }
+        }
+        cloud.resume(downloads)
+    }
+
+    /// Does not keep the end of a run waiting for a source that hangs.
+    private func rememberDownloads() async {
+        guard cloud.hasPlan, let file = downloadRecord else { return }
+        let left = cloud.left, sources = currentPreset.sources
+        // In a task of its own, because a stop is the main reason for downloads that are left.
+        await Task {
+            try? await onSources {
+                let folders = try left.isEmpty ? [] : sources.map { try ScanSource(name: RelativePath($0.folderName), url: $0.folder.locate()) }
+                try DownloadRecord(left, in: folders).write(to: file)
+            }
+        }.value
+    }
+
+    /// Not on the thread for the destination, which may hang when a run ends.
+    private func onSources<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+        let pool = IOThreadPool(name: "Glider downloads record", threads: 1, setup: OffloadedItems.neverDownload)
+        return try await pool.run(stallLimit: .seconds(30)) { _ in try work() }
     }
 
     /// A versioned preset keeps the old copy. The others give its space back, and a volume that gets too
