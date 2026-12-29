@@ -1,5 +1,6 @@
 import GliderEngine
 import GliderState
+import QuickLook
 import SwiftUI
 
 /// Time travel: choose a state, walk through its folders, search and restore.
@@ -7,14 +8,15 @@ struct RestoreTab: View {
     @Environment(AppModel.self) private var app
     let model: PresetModel
     @State private var browser: StateBrowser?
+    @State private var look: QuickLookModel?
 
     var body: some View {
         Group {
             if !model.hasBackup {
                 ContentUnavailableView(
                     "No Backup Yet", systemImage: "clock.arrow.circlepath", description: Text("After the first backup, you can restore files here."))
-            } else if let browser {
-                BrowserView(browser: browser, model: model)
+            } else if let browser, let look {
+                BrowserView(browser: browser, look: look, model: model)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -22,8 +24,10 @@ struct RestoreTab: View {
         .task(id: model.runs.first) {
             let current = browser ?? StateBrowser(model, in: app)
             await current.load(model)
+            look = look ?? QuickLookModel(model, in: app)
             browser = current
         }
+        .onDisappear { look?.close() }
     }
 }
 
@@ -31,6 +35,7 @@ private struct BrowserView: View {
     @Environment(AppModel.self) private var app
     @Environment(Navigation.self) private var navigation
     let browser: StateBrowser
+    let look: QuickLookModel
     let model: PresetModel
     @State private var selection: StateBrowser.Item.ID?
     @State private var search = ""
@@ -52,7 +57,7 @@ private struct BrowserView: View {
             }
             if let selected, !selected.isFolder {
                 Divider()
-                VersionList(browser: browser, item: selected) { version in
+                VersionList(browser: browser, item: selected, show: { look.show($0.entry) }) { version in
                     restore(.version(version.id), name: selected.name)
                 }
                 .frame(height: 170)
@@ -67,6 +72,7 @@ private struct BrowserView: View {
             if !Task.isCancelled { await browser.search(search) }
         }
         .task(id: selection) { await browser.loadVersions(of: selected) }
+        .quickLookPreview(Binding { look.file } set: { if $0 == nil { look.close() } })
     }
 
     // MARK: Parts
@@ -163,11 +169,17 @@ private struct BrowserView: View {
         .contextMenu(forSelectionType: StateBrowser.Item.ID.self) { ids in
             if let item = shown.first(where: { ids.contains($0.id) }) {
                 if item.isFolder, browser.results == nil { Button("Open") { Task { await browser.open(item) } } }
+                if !item.isFolder { Button("Quick Look") { look.show(item.entry) }.disabled(!QuickLookModel.canShow(item.entry)) }
                 Button("Restore…") { restore(item) }.disabled(item.isGone)
             }
         } primaryAction: { ids in
             guard let item = shown.first(where: { ids.contains($0.id) }), item.isFolder, browser.results == nil else { return }
             Task { await browser.open(item) }
+        }
+        .onKeyPress(.space) {
+            guard let selected, QuickLookModel.canShow(selected.entry) else { return .ignored }
+            look.show(selected.entry)
+            return .handled
         }
         .overlay {
             if browser.results?.isEmpty == true {
@@ -185,6 +197,13 @@ private struct BrowserView: View {
             }
             .disabled(browser.run == nil || browser.results != nil)
             Spacer()
+            if let loading = look.loading {
+                LookProgress(loading: loading) { look.close() }
+            } else {
+                Button("Quick Look") { if let selected { look.show(selected.entry) } }
+                    .help("Shows the selected file without restoring it. The space bar does the same.")
+                    .disabled(selected.map { !QuickLookModel.canShow($0.entry) } ?? true)
+            }
             Button("Restore Selected…") { if let selected { restore(selected) } }
                 .keyboardShortcut(.defaultAction)
                 .prominent()
@@ -219,6 +238,7 @@ extension StateBrowser.Item {
 private struct VersionList: View {
     let browser: StateBrowser
     let item: StateBrowser.Item
+    let show: (Catalog.PathVersion) -> Void
     let restore: (Catalog.PathVersion) -> Void
 
     var body: some View {
@@ -233,9 +253,31 @@ private struct VersionList: View {
                     }
                     Spacer()
                     Text(Texts.bytes(version.entry.version.size)).foregroundStyle(.secondary).monospacedDigit()
+                    GlassIcon("Quick Look", symbol: "eye") { show(version) }
+                        .help("Show this version").disabled(!QuickLookModel.canShow(version.entry))
                     Button("Restore…") { restore(version) }
                 }
             }
+        }
+    }
+}
+
+/// A large file can take a while to arrive. Small ones are there before anybody could read this.
+private struct LookProgress: View {
+    let loading: QuickLookModel.Loading
+    let cancel: () -> Void
+    @State private var isVisible = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Getting “\(loading.name)”").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+            ProgressView(value: loading.share).frame(width: 90)
+            Button("Cancel", role: .cancel, action: cancel)
+        }
+        .opacity(isVisible ? 1 : 0)
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            isVisible = true
         }
     }
 }

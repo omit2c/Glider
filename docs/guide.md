@@ -81,6 +81,7 @@ The **Activity** section shows every step of the last job. You can save it to a 
 1. Open the **Restore** tab.
 2. For a versioned preset, choose under **State** which backup you want to see. The search looks through all of them, also for deleted files.
 3. Select a file or a folder and click **Restore Selected…**, or click **Restore Everything…**. Below the list you find the earlier versions of a file.
+   To look at a file first, press the space bar. The eye button next to a version shows that version. Glider gets a temporary copy for this and removes it when you close it.
 4. Choose where to. **Into a new folder** touches nothing on your Mac. **Original Location** first shows what is in the way, and you choose between skipping, keeping both and replacing.
 
 Glider checks every file that it restores.

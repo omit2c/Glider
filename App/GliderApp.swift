@@ -97,6 +97,7 @@ import SwiftUI
     /// long, because the next run copes with an interruption.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         services.autopilot.stop()
+        QuickLookModel.removeFiles()
         guard app.isWorking || hasLiveActivity else { return .terminateNow }
         Task {
             await app.stopAll()

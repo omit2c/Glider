@@ -139,7 +139,7 @@ Time travel shows the recorded state of every completed versioned run within ret
 
 The history lists the backups. Each one shows what it added, changed and found deleted, and which files it is missing.
 
-Search covers names and paths including deleted entries. The user selects a file, a folder or a complete state. Glider suggests a new destination folder. When restoring to the original location, it shows conflicts and offers skip, keep both or explicitly confirmed replacement. It removes no additional files. Before replacing, it checks the restored content against the catalog. A separate integrity check rereads the backed-up files on request and reports missing or damaged versions. In addition, each backup rereads the part that is due, so that every copy is read about once a month. What is damaged stays known until the version is intact again or removed.
+Search covers names and paths including deleted entries. The user selects a file, a folder or a complete state. Glider suggests a new destination folder. When restoring to the original location, it shows conflicts and offers skip, keep both or explicitly confirmed replacement. It removes no additional files. A single file or version can be looked at without restoring it. Glider reads it into a temporary read-only file, compares it with the catalog and shows it with Quick Look. Before replacing, it checks the restored content against the catalog. A separate integrity check rereads the backed-up files on request and reports missing or damaged versions. In addition, each backup rereads the part that is due, so that every copy is read about once a month. What is damaged stays known until the version is intact again or removed.
 
 ## Automation and SMB
 

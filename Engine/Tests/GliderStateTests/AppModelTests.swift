@@ -281,6 +281,35 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(result.reasons == [path("Documents/locked.txt"): "unreadable:13"])
     }
 
+    @Test func aVersionIsShownFromATemporaryFile() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        try fixture.write("newer", to: "a.txt")
+        await fixture.backUp(model)
+        let catalog = try app.catalog(of: model.preset), source = try await catalog.sources()[0].id
+        let versions = try await catalog.history(of: path("a.txt"), source: source), look = QuickLookModel(model, in: app)
+        look.show(versions[1])
+        #expect(look.loading?.name == "a.txt")
+        await look.finish()
+        let first = try #require(look.file)
+        #expect(try String(contentsOf: first, encoding: .utf8) == "one" && look.loading == nil && app.problem == nil)
+
+        look.show(versions[0])
+        #expect(look.file == nil && !FileManager.default.fileExists(atPath: first.path))
+        await look.finish()
+        let second = try #require(look.file)
+        #expect(try String(contentsOf: second, encoding: .utf8) == "newer")
+        look.close()
+        #expect(look.file == nil && !FileManager.default.fileExists(atPath: second.path))
+
+        try Data("other".utf8).write(to: fixture.destination.appending(path: model.preset.destinationSubfolder! + "/Current/Documents/a.txt"))
+        look.show(versions[0])
+        await look.finish()
+        #expect(look.file == nil && look.loading == nil && app.problem as? RestoreProblem == .damaged)
+    }
+
     @Test func aPauseReachesThePartOfTheJobThatRuns() async throws {
         let calls = Mutex<Set<String>>([]), job = Job(.backup) { paused in calls.withLock { _ = $0.insert("backup \(paused)") } }
         job.pause()

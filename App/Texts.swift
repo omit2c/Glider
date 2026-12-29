@@ -368,6 +368,7 @@ enum Texts {
         case let error as PresetError: preset(error)
         case let error as CatalogImportError: catalogImport(error)
         case let error as RestoreError: restore(error)
+        case let error as RestoreProblem: restoreProblem(error) + "."
         case let error as CatalogError: catalog(error)
         case IOThreadPoolError.noThreads: String(localized: "macOS does not let Glider start more threads. Quit Glider and open it again.")
         case is IOThreadPoolError: String(localized: "The disk or server did not answer.")

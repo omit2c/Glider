@@ -700,6 +700,7 @@
     "GB" : {},
     "GLIDER" : {},
     "General" : {},
+    "Getting “%@”" : {},
     "GitHub Issues" : {},
     "Glider" : {},
     "Glider %@" : {},
@@ -904,6 +905,7 @@
         }
       }
     },
+    "Quick Look" : {},
     "Quit Glider" : {},
     "RELEASE" : {},
     "RESTORE" : {},
@@ -981,7 +983,9 @@
     "Show Older" : {},
     "Show in Finder" : {},
     "Show the enclosing folder" : {},
+    "Show this version" : {},
     "Show what a backup would do" : {},
+    "Shows the selected file without restoring it. The space bar does the same." : {},
     "Shows what this backup changed" : {},
     "Size" : {},
     "Skip" : {},
