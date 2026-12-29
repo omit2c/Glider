@@ -29,7 +29,7 @@ struct CloudLane: Sendable {
     }
 
     /// So many files in a row, and iCloud does not answer at all.
-    fileprivate var maximumFailures: Int { 3 * max(4, downloads.threads) }
+    var maximumFailures: Int { 3 * max(4, downloads.threads) }
 
     /// Starts its threads with the first job, because most runs have nothing to do with iCloud.
     final class LazyPool: Sendable {
@@ -82,6 +82,9 @@ struct CloudJob: Sendable {
         }
     }
 
+    /// Belongs to `backUpPhotos`. Photos fetches contents while they are read, and nobody can release them.
+    var isPhoto: Bool { if case .file(let work) = work { work.source.access.folder == nil } else { false } }
+
     var downloads: Int {
         switch work {
         case .file(let work): isLate || work.item.needsDownload ? 1 : 0
@@ -126,8 +129,12 @@ extension CopyPhase {
 
     func backUpOnline(_ jobs: [CloudJob]) async throws {
         guard !jobs.isEmpty else { return }
+        try await committingMeanwhile { try await start(jobs) }
+    }
+
+    func committingMeanwhile(_ work: @escaping @Sendable () async throws -> Void) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { try await start(jobs) }
+            group.addTask(operation: work)
             // While a large file is on its way, nobody else may be left who looks at the clock.
             group.addTask {
                 while true {
@@ -193,7 +200,7 @@ extension CopyPhase {
     private func freeSpace(for job: CloudJob) async throws -> Int64 { try await freeSpace(at: job.place) }
 
     /// If nobody knows how much is free, nothing is.
-    private func freeSpace(at folder: URL) async throws -> Int64 {
+    func freeSpace(at folder: URL) async throws -> Int64 {
         let access = cloud.session.access
         do {
             return try await cloud.releases.run(stallLimit: stallLimit) { _ in (try? access.freeSpace(at: folder)) ?? 0 }
@@ -211,7 +218,15 @@ extension CopyPhase {
     private func carryOut(_ job: CloudJob, _ share: DownloadShare) async throws {
         try await gate.wait()
         switch job.work {
-        case .file(let work): try await backUp(work, share, job.portion(of: meter))
+        case .file(let work):
+            let portion = job.portion(of: meter)
+            try await backUp(work, share, portion) {
+                try await fetch(work, share)
+                do { return try await stage(work, portion) } catch SourceError.offloaded {
+                    // macOS has taken it back at once. Worth another try.
+                    throw SourceError.changed(work.path)
+                }
+            }
         case .package(let package): try await backUp(package, share)
         case .release(let download, let source, let version):
             // It never holds up a batch.
@@ -222,7 +237,10 @@ extension CopyPhase {
 
     // MARK: Files
 
-    private func backUp(_ work: Work, _ share: DownloadShare, _ portion: ProgressPortion) async throws {
+    /// `stage` gets the contents from iCloud first. It is called again if that fails.
+    func backUp(
+        _ work: Work, _ share: DownloadShare, _ portion: ProgressPortion, _ stage: () async throws -> StagedCopy
+    ) async throws {
         defer { portion.giveUp() }
         let copy: StagedCopy
         do {
@@ -236,13 +254,7 @@ extension CopyPhase {
                 return await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
             }
             guard try await mayReplaceCopy(of: work) else { return portion.finish() }
-            copy = try await retrying(work.path) {
-                try await fetch(work, share)
-                do { return try await stage(work, portion) } catch SourceError.offloaded {
-                    // macOS has taken it back at once. Worth another try.
-                    throw SourceError.changed(work.path)
-                }
-            }
+            copy = try await retrying(work.path, stage)
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
             portion.finish()

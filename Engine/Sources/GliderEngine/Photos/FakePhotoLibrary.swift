@@ -13,6 +13,7 @@ package final class FakePhotoLibrary: PhotoLibrary {
             package var isLocal = true
             /// What Photos says about the size, if that is wrong.
             package var announced: Int64?
+            package var isSizeKnown = true
 
             package init(_ role: PhotoRole, _ name: String, _ text: String, isLocal: Bool = true) {
                 self.role = role
@@ -61,6 +62,10 @@ package final class FakePhotoLibrary: PhotoLibrary {
         package var isBroken = false
         /// Photos has trouble with the contents of these items.
         package var brokenItems: Set<String> = []
+        /// iCloud never delivers these items.
+        package var silentItems: Set<String> = []
+        /// iCloud answers with an error for these items.
+        package var refusedItems: Set<String> = []
     }
 
     private let file: URL
@@ -68,6 +73,8 @@ package final class FakePhotoLibrary: PhotoLibrary {
     private let reads = Mutex<[String]>([])
     /// Called before each piece that is read, with the name of the file.
     package let reading = Mutex<@Sendable (String) throws -> Void>({ _ in })
+    /// Called with the size of everything that was downloaded. Like Photos, this keeps it.
+    package let downloaded = Mutex<@Sendable (Int64) -> Void>({ _ in })
 
     package init(file: URL) throws {
         self.file = file
@@ -129,14 +136,27 @@ package final class FakePhotoLibrary: PhotoLibrary {
 
     package func isLocal(_ file: PhotoFile, of item: String) throws -> Bool { try find(file, of: item).isLocal }
 
-    package func read(_ file: PhotoFile, of item: String, downloading: Bool, _ body: (Data) throws -> Void) throws {
+    package func read(
+        _ file: PhotoFile, of item: String, downloading: Bool, waiting: (Duration) throws -> Void, _ body: (Data) throws -> Void
+    ) throws {
         let found = try find(file, of: item)
         guard found.isLocal || downloading else { throw PhotoError.onlyInICloud }
         reads.withLock { $0.append(file.name) }
+        while !found.isLocal, state.withLock({ $0.silentItems.contains(item) }) {
+            usleep(1_000)
+            try waiting(.seconds(1))
+        }
+        if !found.isLocal, state.withLock({ $0.refusedItems.contains(item) }) { throw PhotoError.failed("refused") }
         for start in stride(from: 0, to: found.contents.count, by: 4) {
             try reading.withLock(\.self)(file.name)
             try body(found.contents[start..<min(start + 4, found.contents.count)])
         }
+        guard !found.isLocal else { return }
+        try change { state in
+            guard let index = state.items[item]?.files.firstIndex(where: { $0.role == file.role && $0.name == file.name }) else { return }
+            state.items[item]!.files[index].isLocal = true
+        }
+        downloaded.withLock(\.self)(Int64(found.contents.count))
     }
 
     private func find(_ file: PhotoFile, of item: String) throws -> Item.File {
@@ -147,7 +167,7 @@ package final class FakePhotoLibrary: PhotoLibrary {
 
     private static func item(_ id: String, _ item: Item) -> PhotoItem {
         var result = PhotoItem(id: id, created: item.created, files: item.files.map {
-            PhotoFile(role: $0.role, name: $0.name, size: $0.announced ?? Int64($0.contents.count))
+            PhotoFile(role: $0.role, name: $0.name, size: $0.isSizeKnown ? $0.announced ?? Int64($0.contents.count) : nil)
         })
         result.secondsFromGMT = item.secondsFromGMT
         result.adjusted = item.adjusted

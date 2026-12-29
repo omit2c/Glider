@@ -18,13 +18,22 @@ protocol SourceAccess: Sendable {
     /// otherwise whether everything could be read.
     func scan(_ matcher: RuleMatcher, _ thresholds: SuggestionThresholds, to channel: ScanChannel) -> Bool?
     /// Can take long if the contents have to be fetched from somewhere first. Then `checkpoint` is called again and again.
-    func open(_ path: RelativePath, watch: SourceWatch, checkpoint: () throws -> Void) throws -> SourceFile
+    /// A folder never downloads anything here and needs no room.
+    func open(_ path: RelativePath, watch: SourceWatch, _ room: CopyRoom?, checkpoint: () throws -> Void) throws -> SourceFile
     /// What the source says about a file or folder, without opening it.
     func facts(of path: RelativePath, kind: FileKind) throws -> FileFacts
     /// True only if the source can be opened and has nothing at this path.
     func isMissing(_ path: RelativePath) -> Bool
     /// What a backup does not keep of a folder.
     func losses(ofFolder path: RelativePath) -> Set<MetadataLoss>
+}
+
+/// What a source may do to get at contents that are not simply there.
+struct CopyRoom: Sendable {
+    /// How large the file may become on this Mac.
+    let bytes: Int64
+    /// Whether the contents may come from iCloud. Otherwise it is an error if they are only there.
+    let isDownload: Bool
 }
 
 /// Together, both tell a source from another one that has taken its place.
@@ -62,7 +71,7 @@ struct FolderAccess: SourceAccess {
         return walk.run() ? walk.isComplete : nil
     }
 
-    func open(_ path: RelativePath, watch: SourceWatch, checkpoint: () throws -> Void) throws -> SourceFile {
+    func open(_ path: RelativePath, watch: SourceWatch, _ room: CopyRoom?, checkpoint: () throws -> Void) throws -> SourceFile {
         try SourceFile(path, in: source, watch: watch)
     }
 

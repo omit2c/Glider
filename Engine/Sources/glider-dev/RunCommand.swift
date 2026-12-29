@@ -174,6 +174,7 @@ enum RunCommand {
         for (item, reason) in report.keptDownloads.sorted(by: { $0.key.fullPath < $1.key.fullPath }) {
             print("downloaded and kept on this Mac: \(item.fullPath) (\(reason))")
         }
+        if let photos = report.photos { print("photos: \(photos.backedUp) of \(photos.items) backed up") }
         print("downloaded from iCloud: \(text(report.downloaded)), released again: \(text(report.released))")
         if let failure = report.catalogExportFailure { print("the catalog was not copied to the destination: \(failure)") }
         if let failure = report.failure { print("reason: \(failure)") }

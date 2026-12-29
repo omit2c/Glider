@@ -192,14 +192,17 @@ struct Checks: Sendable {
         guard let memory = Memory.load() else { return log.write("Nothing was downloaded yet") }
         let found = PHAsset.fetchAssets(withLocalIdentifiers: memory.downloaded, options: Self.options())
         let assets = (0..<found.count).map { found.object(at: $0) }
-        let results = await inParallel(4, assets) { asset -> (Bool, Int64) in
-            guard let original = Self.original(of: asset) else { return (false, 0) }
-            let end = await read(original, network: nil, stopsAtFirstData: true).end
-            return (end == .stoppedAtFirstData || end == .complete, Self.size(of: original) ?? 0)
+        let results = await inParallel(4, assets) { asset -> (Bool, Int64, ReadResult?) in
+            guard let original = Self.original(of: asset) else { return (false, 0, nil) }
+            let result = await read(original, network: nil, stopsAtFirstData: true)
+            return (result.end == .stoppedAtFirstData || result.end == .complete, Self.size(of: original) ?? 0, result)
         }
         let stayed = results.filter(\.0)
         let age = Int(Date.now.timeIntervalSince(memory.date) / 60)
         log.write("\(age) min after the downloads: \(stayed.count) of \(memory.downloaded.count) are still on this Mac, \(stayed.reduce(0) { $0 + $1.1 }.formatted(.byteCount(style: .file)))")
+        log.write("Found \(assets.count) of them in the library")
+        // Error 3164 means that the contents are only in iCloud.
+        logEnds("Ends", results.compactMap(\.2))
         // Whether the sizes are right and reading is stable, and how fast it is without the network.
         let reads = await inParallel(1, assets) { asset -> (Bool, Bool, Int64, Double)? in
             guard let original = Self.original(of: asset) else { return nil }

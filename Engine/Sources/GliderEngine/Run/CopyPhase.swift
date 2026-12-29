@@ -58,6 +58,8 @@ struct CopyPhase: Sendable {
     let cloud: CloudLane
     let hook: @Sendable (RunPoint) throws -> Void
     let failedFolders = FailedFolders()
+    /// For temporary copies of large photos.
+    let copySpace: DownloadBudget
 
     init(
         store: DestinationStore, ledger: RunLedger, meter: ProgressMeter, matcher: RuleMatcher, cloudMode: CloudMode,
@@ -80,6 +82,7 @@ struct CopyPhase: Sendable {
         self.tuner = tuner
         self.cloud = cloud
         self.hook = hook
+        copySpace = DownloadBudget(limit: .max, reserve: cloud.reserve)
     }
 
     // MARK: Everything
@@ -102,6 +105,9 @@ struct CopyPhase: Sendable {
                 let work = Work(source: source, item: item)
                 if !item.isPresumedUnchanged, cloud.session.download(work.path) != nil {
                     // Fetched before the destination was lost, so it can still be released.
+                    online.append(CloudJob(work: .file(work)))
+                } else if source.access.folder == nil, item.facts.kind == .file, item.contentSize == 0 {
+                    // Of unknown size, so it needs as much care as a download.
                     online.append(CloudJob(work: .file(work)))
                 } else if work.isLarge {
                     large.append(work)
@@ -129,14 +135,17 @@ struct CopyPhase: Sendable {
             bytesTotal += files.reduce(0) { $0 + $1.contentSize } + found.reduce(0) { $0 + $1.bytes }
         }
         online += releasesOnly(sources, besides: online)
+        // These have to wait, because what Photos downloads stays here for a while.
+        let photos = online.filter(\.isPhoto)
+        online.removeAll(where: \.isPhoto)
         meter.change {
             $0.phase = clearing.isEmpty && folders.isEmpty ? .copying : .creatingFolders
             $0.foldersDone = 0
             $0.foldersTotal = clearing.count + folders.count
             $0.filesTotal = filesTotal
             $0.bytesTotal = bytesTotal
-            $0.downloadsTotal = online.reduce(0) { $0 + $1.downloads }
-            $0.downloadBytesTotal = online.reduce(0) { $0 + $1.downloadBytes }
+            $0.downloadsTotal = (online + photos).reduce(0) { $0 + $1.downloads }
+            $0.downloadBytesTotal = (online + photos).reduce(0) { $0 + $1.downloadBytes }
         }
 
         try await clear(clearing)
@@ -152,7 +161,9 @@ struct CopyPhase: Sendable {
             group.addTask { try await backUpOnline(work.3) }
             while try await group.next() != nil {}
         }
-        try await backUpOnline(cloud.late.take())
+        let late = cloud.late.take()
+        try await backUpOnline(late.filter { !$0.isPhoto })
+        try await backUpPhotos(photos + late.filter(\.isPhoto))
         for (source, entries) in deletions { try await remove(entries, of: source) }
         try await ledger.commitAll()
     }
@@ -248,6 +259,8 @@ struct CopyPhase: Sendable {
         let portion = isCounted ? ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter) : ProgressPortion(files: 0, bytes: 0, of: meter)
         defer { portion.giveUp() }
         do {
+            let space = try await spaceForCopy(of: work)
+            defer { space?.giveBack() }
             if failedFolders.contain(work.path) {
                 await ledger.omit([.init(item: work.reportItem, reason: .insideOmittedFolder)])
             } else if work.item.change == .verifyAtSource, let facts = try await retrying(work.path, { try await verify(work, portion) }) {
@@ -330,30 +343,41 @@ struct CopyPhase: Sendable {
 
     /// A source that does not answer concerns only this file. Anything else that hangs is the destination.
     private func reading<Value: Sendable>(
-        _ work: Work, _ body: @escaping @Sendable (IOJob, SourceWatch) throws -> Value
+        _ work: Work, isDownload: Bool = false, _ body: @escaping @Sendable (IOJob, SourceWatch) throws -> Value
     ) async throws -> Value {
         let watch = SourceWatch()
         do {
+            if isDownload { return try await cloud.downloads.run(stallLimit: stallLimit) { try body($0, watch) } }
             return try await pool(for: work).run(stallLimit: stallLimit) { try body($0, watch) }
         } catch IOThreadPoolError.stalled where watch.isWaiting && !Task.isCancelled {
+            if isDownload { throw CloudError.stalled }
             throw SourceError.failed(work.path, errno: ETIMEDOUT)
         }
     }
 
-    func stage(_ work: Work, _ portion: ProgressPortion) async throws -> StagedCopy {
-        try await reading(work) { job, watch in
+    func stage(_ work: Work, _ portion: ProgressPortion, _ room: CopyRoom? = nil) async throws -> StagedCopy {
+        let isDownload = room?.isDownload == true
+        return try await reading(work, isDownload: isDownload) { job, watch in
             try store.path(.current(work.path))   // before copying a file whose name cannot be kept
             let run = ledger.run.folderName, step = steps.next()
-            let worker = "\(work.isLarge ? "large" : "small")-\(job.worker)"
+            let worker = "\(isDownload ? "download" : work.isLarge ? "large" : "small")-\(job.worker)"
             let counter = work.isLarge ? tuner.large : tuner.small
-            let size = work.item.contentSize, start = ContinuousClock.now
-            meter.log(.copying(size), work.path)
+            let size = work.item.contentSize
+            var start = ContinuousClock.now
+            if !isDownload { meter.log(.copying(size), work.path) }
             let copy: StagedCopy
             if work.item.facts.kind == .link, let folder = work.source.access.folder {
                 copy = try store.stageLink(work.path, in: folder, run: run, worker: worker, step: step)
             } else {
                 copy = try counting(work, portion, job, watch) { checkpoint, read in
-                    let file = try work.source.access.open(work.path, watch: watch, checkpoint: checkpoint)
+                    let file: SourceFile
+                    if let room, isDownload {
+                        file = try download(work, room, watch, checkpoint)
+                        start = .now
+                        meter.log(.copying(file.facts.size), work.path)
+                    } else {
+                        file = try work.source.access.open(work.path, watch: watch, room, checkpoint: checkpoint)
+                    }
                     return try store.stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint) {
                         read($0)
                         counter.wrote($0)
@@ -383,7 +407,7 @@ struct CopyPhase: Sendable {
             }
             do {
                 return try counting(work, portion, job, watch) { checkpoint, read in
-                    let file = try work.source.access.open(work.path, watch: watch, checkpoint: checkpoint)
+                    let file = try work.source.access.open(work.path, watch: watch, nil, checkpoint: checkpoint)
                     guard file.facts.hasSizeAndTime(of: old), file.attributesChecksum() == old.attributesSHA256,
                           try file.checksum(checkpoint: checkpoint, progress: {
                               read($0)

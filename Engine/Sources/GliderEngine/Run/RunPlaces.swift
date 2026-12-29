@@ -27,13 +27,13 @@ struct RunPlaces: Sendable {
     /// Where the files of a source of a preset come from. It can become several ones at the destination.
     typealias Opener = @Sendable (Preset.Source) throws -> [any SourceAccess]
 
-    static func opener(_ photos: (any PhotoLibrary)?) -> Opener {
+    static func opener(_ photos: (any PhotoLibrary)?, patience: Duration) -> Opener {
         { source in
             switch source.place {
             case .folder(let folder): return try [FolderAccess(ScanSource(name: RelativePath(source.folderName), url: folder.locate()))]
             case .photos(let settings):
                 guard let photos else { throw RunFailure.photosNotAvailable }
-                return PhotoSession(photos, settings).sources
+                return PhotoSession(photos, settings, patience: patience).sources
             }
         }
     }

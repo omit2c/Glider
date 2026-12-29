@@ -108,7 +108,9 @@ extension Catalog {
 
         CREATE TABLE photo_library (
           id INTEGER PRIMARY KEY CHECK (id = 1),
-          token BLOB                              -- for the changes since the last look
+          token BLOB,                             -- for the changes since the last look
+          items INTEGER,                          -- how many the last run has seen
+          backed_up INTEGER                       -- those of which every file was in the backup then
         ) STRICT;
         """,
     ]

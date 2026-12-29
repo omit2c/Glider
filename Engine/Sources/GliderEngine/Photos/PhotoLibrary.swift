@@ -21,8 +21,11 @@ public protocol PhotoLibrary: Sendable {
     /// False if the contents are only in iCloud.
     func isLocal(_ file: PhotoFile, of item: String) throws -> Bool
     /// Hands out the contents in pieces. Throws `PhotoError.onlyInICloud` if it would have to download them and may not.
-    /// An error from `body` ends the request.
-    func read(_ file: PhotoFile, of item: String, downloading: Bool, _ body: (Data) throws -> Void) throws
+    /// As long as nothing arrives, it calls `waiting` at least every second, with the time since the last call. An error
+    /// from `waiting` or `body` ends the request and is passed on.
+    func read(
+        _ file: PhotoFile, of item: String, downloading: Bool, waiting: (Duration) throws -> Void, _ body: (Data) throws -> Void
+    ) throws
 }
 
 public enum PhotoError: Error, Hashable {

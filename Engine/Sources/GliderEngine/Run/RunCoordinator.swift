@@ -17,6 +17,8 @@ public final class RunCoordinator: Sendable {
         public var reconnects: [Duration] = [5, 15, 30, 60, 120, 300, 300, 300].map { .seconds($0) }
         /// How long a small file may take to come from iCloud. Large ones get more.
         public var downloads = Duration.seconds(180)
+        /// How long Photos may be silent before Glider gives up on a file.
+        public var photos = Duration.seconds(300)
         /// How long macOS may take to release a local copy. Measured were 0.3 to 0.6 seconds.
         public var releases = Duration.seconds(15)
         /// How long a file stays after its download before it is released. Measured was that macOS fetches it
@@ -60,6 +62,8 @@ public final class RunCoordinator: Sendable {
     private let activeStore = Mutex(ActiveStore())
     private let activeLedger = Mutex<RunLedger?>(nil)
     private let lock = Mutex<RunLock?>(nil)
+    /// The last look at the Photos library.
+    private let photos = Mutex<PhotoSession?>(nil)
     /// Tests put sources here that are neither folders nor photos.
     let openSource: Mutex<RunPlaces.Opener>
     /// The threads that change what is already at the destination, of the current connection.
@@ -116,7 +120,7 @@ public final class RunCoordinator: Sendable {
         self.stallLimit = stallLimit
         // Nobody can release what Photos has downloaded.
         self.cloud = CloudSession(access: cloud, mode: preset.photos != nil && preset.cloudMode == .saveSpace ? .keepLocal : preset.cloudMode)
-        openSource = Mutex(RunPlaces.opener(photos))
+        openSource = Mutex(RunPlaces.opener(photos, patience: patience.photos))
         self.connect = connect
         self.save = save
         self.hook = hook
@@ -201,10 +205,11 @@ public final class RunCoordinator: Sendable {
     private func runThrough() async -> RunReport {
         var ledger: RunLedger?
         var store: DestinationStore?
+        var catalog: Catalog?
         var failure: (any Error)?
         do {
             var places = try await locate()
-            var catalog = try existingCatalog()
+            catalog = try existingCatalog()
             var recovered: Catalog.Run.ID?
             if let catalog {
                 try lockSet(currentPreset.backupSetID!)
@@ -250,12 +255,26 @@ public final class RunCoordinator: Sendable {
         await rememberDownloads()
         // Nothing depends on this. Without it, the next run would make the same copies once more.
         if let file = checkRecord { try? await CheckRecord.note(ledger.repairs, in: file) }
+        report.photos = await notePhotoProgress(in: catalog, besides: report.omissions, isWritable: !ledger.isUnresolved)
         if store != nil, await !ledger.isUnresolved, report.failure.map(RunLedger.isDestinationLost) != true {
             do { try await exportPatiently(ledger, &store) } catch { report.catalogExportFailure = error }
         }
         activeLedger.withLock { $0 = nil }
         unlockSet()
         return report
+    }
+
+    /// For the report, and for everyone who asks before the next run. Nothing else depends on it.
+    private func notePhotoProgress(in catalog: Catalog?, besides omissions: [RunReport.Omission], isWritable: Bool) async -> PhotoProgress? {
+        guard let photos = photos.withLock(\.self), let catalog else { return nil }
+        // In a task of its own, because a canceled run has got somewhere, too.
+        let findings = checkRecord.flatMap(CheckRecord.read)?.findings ?? []
+        return await Task {
+            let damaged = Set(findings.filter { $0.repair != .done }.map(\.entry))
+            guard let progress = try? await photos.progress(catalog, besides: omissions, damaged) else { return nil }
+            if isWritable { try? await catalog.save(progress) }
+            return progress
+        }.value
     }
 
     /// The backup itself is complete by now. So a lost destination is waited for, but stopping ends that at
@@ -489,7 +508,8 @@ public final class RunCoordinator: Sendable {
         if !cloud.hasPlan { try await resumeDownloads(plan, sources) }
         cloud.note(plan)
 
-        let budget = preset.downloadBudget ?? Preset.defaultDownloadBudget
+        // The budget is about files that Glider releases again. For photos, only the free space counts.
+        let budget = places.photos == nil ? preset.downloadBudget ?? Preset.defaultDownloadBudget : .max
         let needed = Self.spaceNeeded(for: plan, preset.strategy, held: held, downloadBudget: budget)
         let free = try await onControl { try store.freeSpace() }
         guard needed <= free else { throw RunFailure.notEnoughSpace(needed: needed, free: free) }
@@ -690,6 +710,7 @@ public final class RunCoordinator: Sendable {
             try await photos.prepare(&known, catalog, .init(
                 approval: approvals[PhotoArea.photos.name] ?? Approval(), isRun: isRun, stallLimit: stallLimit,
                 progress: { [meter] count in meter.change { $0.itemsFound = count } }))
+            self.photos.withLock { $0 = photos }
             try Task.checkCancellation()
             if isRun { try hook(.photosNamed) }
             meter.change { $0.itemsFound = 0 }

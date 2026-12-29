@@ -156,7 +156,15 @@ Items of shared albums have no announced size. They come last and one at a time,
 
 A download without any progress for 5 minutes is cancelled and tried again later. After several failures in a row, the backup stops asking iCloud, as it does for files.
 
-**The largest risk:** if Photos does not give space back, the first backup stops for good once the free space is used up. The probe looks at its downloads again after some hours and days. Milestone 3 does not start before that is known. If the space does not come back, the choices are a library on an external drive, or freeing space by hand, and we decide again.
+Photos that failed to download come last in the next backup. Otherwise a few of them could keep all others waiting for good.
+
+**Whether Photos gives space back:** it does. 14 minutes after the probe's downloads, all 41 files were still on the Mac, and after 61 minutes none was. The disk was almost full at that time. Whether it takes as long, or happens at all, with a lot of free space is not known. So one backup can use only what is free above the reserve, and a large library needs many of them.
+
+Known limits:
+
+- Temporary copies of files below 64 MB that are on the Mac already do not count. Together, they can use up about 1 GB of the reserve for a moment.
+- If the destination is on the disk of the Mac itself, the copies there only count once they are written.
+- Apps cannot find out where the library is. If it is on another drive, Glider does not know how full that one is.
 
 ## Restore
 

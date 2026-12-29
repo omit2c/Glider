@@ -63,6 +63,8 @@ enum CloudError: Error {
     case failed(String)
     /// So many others failed right before that this one was not even requested.
     case unavailable
+    /// It does not fit on this Mac right now.
+    case noSpace
 
     /// Domains and codes only, because the messages contain paths.
     static func describe(_ error: any Error) -> String {

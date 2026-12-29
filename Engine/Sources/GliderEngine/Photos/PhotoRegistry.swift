@@ -92,7 +92,41 @@ struct PhotoRegistry: Sendable {
     }
 }
 
+/// Counts photos and videos and not files. One of them counts as backed up once all of its files are.
+public struct PhotoProgress: Hashable, Sendable {
+    public var items: Int
+    public var backedUp: Int
+    public var left: Int { items - backedUp }
+
+    public init(items: Int, backedUp: Int) {
+        self.items = items
+        self.backedUp = backedUp
+    }
+}
+
 extension Catalog {
+    /// As the last run has left it. Empty for a backup without photos.
+    public func photoProgress() throws -> PhotoProgress? {
+        try database.query("SELECT items, backed_up FROM photo_library WHERE items IS NOT NULL AND backed_up IS NOT NULL") {
+            PhotoProgress(items: Int($0.int(0)), backedUp: Int($0.int(1)))
+        }.first
+    }
+
+    func save(_ progress: PhotoProgress) throws {
+        try database.run("UPDATE photo_library SET items = ?, backed_up = ?", [Int64(progress.items), Int64(progress.backedUp)])
+    }
+
+    /// Full paths of what iCloud did not deliver to the last run that got to its end.
+    func failedDownloads() throws -> Set<RelativePath> {
+        let names = try Dictionary(uniqueKeysWithValues: sources().map { ($0.id, $0.folderName) })
+        let last = try database.query("SELECT max(id) FROM run WHERE is_backup = 1 AND status IN ('complete', 'omissions')") { $0.optionalInt(0) }.first ?? nil
+        guard let last else { return [] }
+        return try Set(omissions(in: last).compactMap { omission in
+            guard omission.reason == RunReport.Reason.downloadStalled.code || omission.reason.hasPrefix("downloadFailed:") else { return nil }
+            return try names[omission.sourceID].map { try RelativePath($0).appending(omission.path) }
+        })
+    }
+
     /// Empty for a backup without photos.
     func photoRegistry() throws -> PhotoRegistry {
         var files: [Int64: [PhotoRegistry.Key: PhotoRegistry.Place]] = [:]

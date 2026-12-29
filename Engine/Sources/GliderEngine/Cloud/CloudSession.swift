@@ -29,6 +29,8 @@ final class CloudSession: Sendable {
         var downloaded = ChangePlan.Total()
         var released = ChangePlan.Total()
         var kept: [RunReport.Item: RunReport.KeptReason] = [:]
+        /// Photos that were here all the time or were fetched already.
+        var photos: Set<RelativePath> = []
         /// How many files in a row could not be fetched.
         var failures = 0
     }
@@ -89,6 +91,18 @@ final class CloudSession: Sendable {
             $0.downloads[path]?.size = size
             $0.downloaded.add(.file, size: size)
             $0.failures = 0
+        }
+    }
+
+    func photoIsHere(_ path: RelativePath) { state.withLock { _ = $0.photos.insert(path) } }
+
+    /// False if it was here before, and only the copy at the destination had to be made again.
+    func photoArrived(_ path: RelativePath, size: Int64) -> Bool {
+        state.withLock {
+            $0.failures = 0
+            guard $0.photos.insert(path).inserted else { return false }
+            $0.downloaded.add(.file, size: size)
+            return true
         }
     }
 

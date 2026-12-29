@@ -32,7 +32,8 @@ struct PhotoAccess: SourceAccess {
         return facts
     }
 
-    func open(_ path: RelativePath, watch: SourceWatch, checkpoint: () throws -> Void) throws -> SourceFile {
+    func open(_ path: RelativePath, watch: SourceWatch, _ room: CopyRoom?, checkpoint: () throws -> Void) throws -> SourceFile {
+        let isDownload = room?.isDownload == true
         if let list = session.list(at: path) {
             return try Self.file(path, watch) {
                 try $0(list.contents)
@@ -41,17 +42,28 @@ struct PhotoAccess: SourceAccess {
         }
         do {
             guard let (item, file) = try watch.waiting({ try find(path) }) else { throw SourceError.missing(path) }
+            // Someone has edited it since the scan, and the room was measured for the old contents.
+            if let size = file.size, let room, size > room.bytes { throw SourceError.changed(path) }
             let result = try Self.file(path, watch) { append in
                 // A copy that is made again has to look like the first one, whatever date the photo has now.
                 var facts = file.role.isOriginal ? session.file(at: path)?.facts ?? item.facts(of: file) : item.facts(of: file)
                 facts.isOffloaded = false
-                var count: Int64 = 0
+                var count: Int64 = 0, silence = Duration.zero
                 try watch.waiting {
-                    try session.library.read(file, of: item.id, downloading: false) { part in
+                    try session.library.read(file, of: item.id, downloading: isDownload, waiting: { time in
+                        // Only what the library has waited. So neither a pause nor a sleeping Mac uses up the time.
+                        silence += time
+                        guard silence < session.patience else {
+                            throw isDownload ? CloudError.stalled : SourceError.failed(path, errno: ETIMEDOUT)
+                        }
+                        try checkpoint()
+                    }) { part in
+                        silence = .zero
                         try checkpoint()
                         count += Int64(part.count)
                         // Otherwise wrong contents could fill up the Mac.
                         if let size = file.size, count > size { throw SourceError.changed(path) }
+                        if let room, count > room.bytes { throw CloudError.noSpace }
                         try append(part)
                     }
                 }
@@ -65,10 +77,10 @@ struct PhotoAccess: SourceAccess {
             return result
         } catch let error as PhotoError {
             throw switch error {
-            case .onlyInICloud: SourceError.offloaded(path)
+            case .onlyInICloud: isDownload ? CloudError.failed("Photos did not download it") : SourceError.offloaded(path)
             case .missing: SourceError.changed(path)
             case .noAccess: SourceError.failed(path, errno: EPERM)
-            case .failed: SourceError.failed(path, errno: EIO)
+            case .failed(let answer): isDownload ? CloudError.failed(answer) : SourceError.failed(path, errno: EIO)
             }
         }
     }
@@ -78,7 +90,7 @@ struct PhotoAccess: SourceAccess {
         _ path: RelativePath, _ watch: SourceWatch, _ write: (_ append: (Data) throws -> Void) throws -> FileFacts
     ) throws -> SourceFile {
         let descriptor: Int32
-        do { descriptor = try SourceFile.temporaryFile() } catch { throw SourceError.failed(path, errno: error.code.rawValue) }
+        do { descriptor = try SourceFile.temporaryFile() } catch { throw failure(path, error.code.rawValue) }
         let facts: FileFacts
         do {
             facts = try write { data in
@@ -86,7 +98,7 @@ struct PhotoAccess: SourceAccess {
                     var written = 0
                     while written < bytes.count {
                         let count = Darwin.write(descriptor, bytes.baseAddress! + written, bytes.count - written)
-                        if count >= 0 { written += count } else if errno != EINTR { throw SourceError.failed(path, errno: errno) }
+                        if count >= 0 { written += count } else if errno != EINTR { throw failure(path, errno) }
                     }
                 }
             }
@@ -95,6 +107,11 @@ struct PhotoAccess: SourceAccess {
             throw error
         }
         return try SourceFile(path, takingOver: descriptor, facts: facts, watch: watch)
+    }
+
+    /// About the temporary file.
+    private static func failure(_ path: RelativePath, _ code: Int32) -> any Error {
+        code == ENOSPC || code == EDQUOT ? CloudError.noSpace : SourceError.failed(path, errno: code)
     }
 
     /// Looks at the library again, because hours may have passed.

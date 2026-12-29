@@ -293,6 +293,7 @@ enum Texts {
         case "iCloudNotAvailable": return String(localized: "iCloud did not answer")
         case "exceedsDownloadBudget": return String(localized: "Larger than the limit for downloads (\(bytes(Int64(detail) ?? 0)))")
         case "notEnoughLocalSpace": return String(localized: "Not enough space on this Mac to download it (\(bytes(Int64(detail) ?? 0)))")
+        case "waitsForLocalSpace": return String(localized: "Not enough space on this Mac, the next backup goes on there")
         case "changedWhileCopying": return String(localized: "It kept changing while it was copied")
         case "vanished": return String(localized: "It was deleted during the backup")
         case "unreadable": return String(localized: "It cannot be read (\(errorText(detail)))")

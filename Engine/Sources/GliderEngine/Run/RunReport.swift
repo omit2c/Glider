@@ -58,6 +58,9 @@ public struct RunReport: Sendable {
     /// well be backed up.
     public internal(set) var keptDownloads: [Item: KeptReason] = [:]
 
+    /// How much of the Photos library is in the backup now. Empty without photos, and if the library could not be read.
+    public internal(set) var photos: PhotoProgress?
+
     /// Names that the destination may treat as one. The omitted item comes first.
     public var nameCollisions: [(omitted: Item, kept: Item)] {
         omissions.compactMap { omission in
@@ -130,6 +133,8 @@ public struct RunReport: Sendable {
         case exceedsDownloadBudget(needed: Int64)
         /// The download would use up the reserve of free space on this Mac.
         case notEnoughLocalSpace(needed: Int64)
+        /// The same for photos. Said about all that are left, because the next backup goes on there.
+        case waitsForLocalSpace
         /// It changed during every attempt. For a file package, something in it did.
         case changedWhileCopying
         /// Gone since the scan.
@@ -161,7 +166,7 @@ public struct RunReport: Sendable {
         case awaitingConfirmation
 
         /// False for reasons that call for a decision about the backup and not about the item.
-        public var canBeAccepted: Bool { ![.awaitingConfirmation, .destinationChanged, .copyDamaged].contains(self) }
+        public var canBeAccepted: Bool { ![.awaitingConfirmation, .destinationChanged, .copyDamaged, .waitsForLocalSpace].contains(self) }
 
         /// The item itself is fine, but its contents did not get here.
         var isMissingDownload: Bool {
@@ -183,6 +188,7 @@ extension RunReport.Reason {
         case CloudError.stalled: self = .downloadStalled
         case CloudError.failed(let answer): self = .downloadFailed(answer)
         case CloudError.unavailable: self = .iCloudNotAvailable
+        case CloudError.noSpace: self = .waitsForLocalSpace
         case SourceError.failed(_, let errno): self = .unreadable(errno: errno)
         case DestinationError.nameTaken(_, let name): self = .nameTaken(by: name)
         case DestinationError.nameNotAllowed: self = .nameNotAllowed
@@ -204,6 +210,7 @@ extension RunReport.Reason {
         case .iCloudNotAvailable: "iCloudNotAvailable"
         case .exceedsDownloadBudget(let needed): "exceedsDownloadBudget:\(needed)"
         case .notEnoughLocalSpace(let needed): "notEnoughLocalSpace:\(needed)"
+        case .waitsForLocalSpace: "waitsForLocalSpace"
         case .changedWhileCopying: "changedWhileCopying"
         case .vanished: "vanished"
         case .noOriginal: "noOriginal"

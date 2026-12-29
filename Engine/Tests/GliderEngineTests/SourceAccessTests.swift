@@ -51,7 +51,7 @@ private final class MemorySource: SourceAccess {
         return true
     }
 
-    func open(_ path: RelativePath, watch: SourceWatch, checkpoint: () throws -> Void) throws -> SourceFile {
+    func open(_ path: RelativePath, watch: SourceWatch, _ room: CopyRoom?, checkpoint: () throws -> Void) throws -> SourceFile {
         guard let file = file(at: path) else { throw SourceError.missing(path) }
         opened.add(1, ordering: .relaxed)
         let temporary = try SourceFile.temporaryFile()

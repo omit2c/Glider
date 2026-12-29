@@ -4563,6 +4563,16 @@
         }
       }
     },
+    "Not enough space on this Mac, the next backup goes on there" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu wenig Platz auf diesem Mac, das nächste Backup macht dort weiter"
+          }
+        }
+      }
+    },
     "Not everything could be read, so nothing is deleted in the backup." : {
       "localizations" : {
         "de" : {

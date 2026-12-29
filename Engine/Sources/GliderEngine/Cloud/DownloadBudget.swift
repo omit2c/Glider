@@ -30,6 +30,7 @@ final class DownloadBudget: Sendable {
     }
 
     var arrived: Int64 { state.withLock { $0.arrived } }
+    var isInUse: Bool { state.withLock { $0.inUse > 0 } }
 
     /// `missing` is the part of `bytes` that is not on this Mac yet, and `free` what its volume had left when
     /// `arrived` was read. What came in since is neither on its way any more nor part of that number.

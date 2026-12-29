@@ -34,16 +34,22 @@ final class PhotoSession: Sendable {
         var isUsable = false
         /// Items that Photos lists without their original.
         var incomplete: [RunReport.Omission] = []
+        /// The files of every item that the library has. Empty for one that lacks its original.
+        var items: [String: [RelativePath]] = [:]
+        var failedBefore: Set<RelativePath> = []
     }
 
     let library: any PhotoLibrary
     let settings: PhotoSettings
+    /// How long the library may take without handing out anything.
+    let patience: Duration
     private let state = Mutex(State())
     private let pool = IOThreadPool(name: "Glider photos", threads: 1)
 
-    init(_ library: any PhotoLibrary, _ settings: PhotoSettings) {
+    init(_ library: any PhotoLibrary, _ settings: PhotoSettings, patience: Duration) {
         self.library = library
         self.settings = settings
+        self.patience = patience
     }
 
     var sources: [any SourceAccess] { PhotoArea.allCases.map { PhotoAccess(area: $0, session: self) } }
@@ -54,6 +60,8 @@ final class PhotoSession: Sendable {
     func events(in area: PhotoArea) -> [ScanEvent] { state.withLock { $0.events[area] ?? [] } }
     var failure: Int32? { state.withLock { $0.failure } }
     var omissions: [RunReport.Omission] { state.withLock { $0.incomplete } }
+    /// What iCloud did not deliver to the last backup.
+    var failedBefore: Set<RelativePath> { state.withLock { $0.failedBefore } }
 
     // MARK: Before the scan
 
@@ -70,6 +78,7 @@ final class PhotoSession: Sendable {
     /// Has to be complete before the first scan. Whatever is wrong with the library is reported by the scan.
     func prepare(_ known: inout [KnownSource], _ catalog: Catalog?, _ request: Request) async throws {
         let registry = try await catalog?.photoRegistry() ?? PhotoRegistry()
+        let failedBefore = try await catalog?.failedDownloads() ?? []
         let backup = PhotoArea.allCases.reduce(into: [PhotoArea: KnownSource]()) { found, area in
             found[area] = known.first { $0.name == area.name }
         }
@@ -104,6 +113,8 @@ final class PhotoSession: Sendable {
         state.withLock { state in
             state.registry = look.registry
             state.incomplete = look.incomplete
+            state.items = look.paths
+            state.failedBefore = failedBefore
             state.albums = look.albums
             state.files = look.files
             state.events = look.events
@@ -120,12 +131,7 @@ final class PhotoSession: Sendable {
     func lists(_ catalog: Catalog) async throws -> [ChangePlan.Item] {
         let (registry, albums, damaged, isUsable) = state.withLock { ($0.registry, $0.albums, $0.damagedLists, $0.isUsable) }
         guard isUsable else { return [] }
-        var copies: [PhotoArea: [Catalog.Entry]] = [:]
-        for source in try await catalog.sources() {
-            guard let area = PhotoArea.allCases.first(where: { $0.name.description == source.folderName }) else { continue }
-            // What an incremental backup keeps of deleted photos is still there, too.
-            copies[area] = try await catalog.openEntries(of: source.id) + catalog.retainedEntries(of: source.id)
-        }
+        let copies = try await copies(in: catalog)
         let old = Dictionary((copies[.library] ?? []).map { ($0.path, $0) }) { first, _ in first }
         let contents = try PhotoLists(registry: registry, albums: settings.albums == .none ? nil : albums, copies: copies).files()
         return contents.compactMap { path, contents in
@@ -138,6 +144,36 @@ final class PhotoSession: Sendable {
             let change: ChangePlan.Item.Change = if let problem { .repair(isMissing: problem == .missing) } else { isOpen ? .changed : .new }
             return ChangePlan.Item(path: path, facts: facts, change: change, previous: known)
         }
+    }
+
+    private func copies(in catalog: Catalog) async throws -> [PhotoArea: [Catalog.Entry]] {
+        var copies: [PhotoArea: [Catalog.Entry]] = [:]
+        for source in try await catalog.sources() {
+            guard let area = PhotoArea.allCases.first(where: { $0.name.description == source.folderName }) else { continue }
+            // What an incremental backup keeps of deleted photos is still there, too.
+            copies[area] = try await catalog.openEntries(of: source.id) + catalog.retainedEntries(of: source.id)
+        }
+        return copies
+    }
+
+    /// How much of the library is in the backup, also after a run that was stopped. Nothing if this look says too little.
+    /// `damaged` are the copies that are known to be damaged or missing.
+    func progress(
+        _ catalog: Catalog, besides omissions: [RunReport.Omission], _ damaged: Set<Catalog.Entry.ID>
+    ) async throws -> PhotoProgress? {
+        let (items, files, isUsable) = state.withLock { ($0.items, $0.files, $0.isUsable) }
+        guard isUsable else { return nil }
+        var backedUp: Set<RelativePath> = []
+        for (area, entries) in try await copies(in: catalog) {
+            for entry in entries where entry.endRun == nil && !damaged.contains(entry.id) {
+                let path = area.name.appending(entry.path)
+                guard let facts = files[path]?.facts, facts.size == 0 ? facts.hasTime(of: entry.version) : facts.hasSizeAndTime(of: entry.version)
+                else { continue }
+                backedUp.insert(path)
+            }
+        }
+        backedUp.subtract(omissions.map(\.item.fullPath))
+        return PhotoProgress(items: items.count, backedUp: items.values.count { !$0.isEmpty && $0.allSatisfy(backedUp.contains) })
     }
 }
 
@@ -165,6 +201,8 @@ private struct Look: Sendable {
     var incomplete: [RunReport.Omission] = []
     var albums: [PhotoAlbum] = []
     var files: [RelativePath: PhotoSession.File] = [:]
+    /// By item, and empty for one that lacks its original.
+    var paths: [String: [RelativePath]] = [:]
     var events: [PhotoArea: [ScanEvent]] = [:]
     /// Most of what was there before is gone, and nobody knows why.
     var isOtherLibrary = false
@@ -256,6 +294,7 @@ private struct Look: Sendable {
 
     /// Finds or chooses the paths of an item and says what they hold now.
     private mutating func add(_ item: PhotoItem, _ cloudID: String?, _ library: any PhotoLibrary, _ names: inout PhotoNames) throws {
+        paths[item.id] = []
         if registry[item.id] == nil {
             let place = names.place(for: item) { path in
                 guard let copy = strangers[PhotoArea.photos.name.appending(path)]?.version else { return false }
@@ -284,17 +323,20 @@ private struct Look: Sendable {
                 do { facts.isOffloaded = try !library.isLocal(file, of: item.id) } catch PhotoError.missing, PhotoError.failed {}
             }
             files[place.fullPath] = .init(item: item.id, key: key, facts: facts)
+            paths[item.id, default: []].append(place.fullPath)
             send(place, .entry(.init(path: place.fullPath, facts: facts)))
         }
 
         // An item without its original is not backed up, whatever else there is.
         let originals = registry.photos[position].files.filter { $0.key.role.isOriginal }.values
+        let missing = incomplete.count
         for place in originals where files[place.fullPath] == nil && known[place.fullPath] == nil {
             incomplete.append(.init(item: .init(source: place.area.name, path: place.path), reason: .noOriginal))
         }
         if originals.isEmpty, let path = try? RelativePath(registry.photos[position].folder + "/" + registry.photos[position].stem) {
             incomplete.append(.init(item: .init(source: PhotoArea.photos.name, path: path), reason: .noOriginal))
         }
+        if originals.isEmpty || incomplete.count > missing { paths[item.id] = [] }
     }
 
     /// Files that are in the backup and not in the library. Only what is really gone may look like it.
