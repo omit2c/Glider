@@ -100,6 +100,7 @@ extension DestinationStore {
         defer { if isOpen { close(copy) } }
         if root.isNetwork { root.uncache(copy, at: path) }
         var size: Int64 = 0
+        let throttle = throttle
         let sha256 = try Checksum.sha256(checkpoint: checkpoint) { buffer in
             let count = try local.read(into: buffer)
             var written = 0
@@ -108,6 +109,7 @@ extension DestinationStore {
                 if result >= 0 { written += result } else if errno != EINTR { throw root.error(errno) }
             }
             size += Int64(count)
+            try throttle?.pass(count, checkpoint: checkpoint)
             return count
         }
         try root.flush(copy, at: path)
@@ -126,12 +128,14 @@ extension DestinationStore {
         let file = try root.openFile(catalogPath(name))
         defer { close(file) }
         _ = fcntl(file, F_NOCACHE, 1)
+        let throttle = throttle
         return try Checksum.sha256(checkpoint: checkpoint) { buffer in
             while true {
                 let count = Darwin.read(file, buffer.baseAddress, buffer.count)
                 if count < 0, errno == EINTR { continue }
                 guard count >= 0 else { throw root.error(errno) }
                 try use(UnsafeRawBufferPointer(rebasing: buffer[..<count]))
+                try throttle?.pass(count, checkpoint: checkpoint)
                 return count
             }
         }

@@ -13,11 +13,12 @@ struct CopyReader: Sendable {
     let pool: IOThreadPool
     let stallLimit: Duration
 
-    init(_ location: BackupSetLocation, _ catalog: Catalog, _ pool: IOThreadPool, stallLimit: Duration) async throws {
+    init(_ location: BackupSetLocation, _ catalog: Catalog, _ pool: IOThreadPool, stallLimit: Duration, throttle: Throttle? = nil) async throws {
         self.catalog = catalog
         self.pool = pool
         self.stallLimit = stallLimit
         store = try await pool.run(stallLimit: stallLimit) { _ in try location.openStore() }
+        store.limitSpeed(with: throttle)
         places = try await CopyPlaces(catalog)
     }
 
@@ -71,6 +72,7 @@ struct CopyReader: Sendable {
         // This Mac's memory could still have what the destination has lost.
         _ = fcntl(file, F_NOCACHE, 1)
         var total: Int64 = 0
+        let throttle = store.throttle
         let sha256 = try Checksum.sha256(checkpoint: checkpoint) { buffer in
             while true {
                 let count = Darwin.read(file, buffer.baseAddress, buffer.count)
@@ -79,6 +81,7 @@ struct CopyReader: Sendable {
                 total += Int64(count)
                 guard total <= entry.version.size else { throw RestoreProblem.damaged }
                 try use(UnsafeRawBufferPointer(rebasing: buffer[..<count]))
+                try throttle?.pass(count, checkpoint: checkpoint)
                 return count
             }
         }

@@ -146,6 +146,7 @@ import Observation
         copy.automation = old.automation
         copy.destinationShare = old.destinationShare
         copy.checksParts = old.checksParts
+        copy.speedLimit = old.speedLimit
         return try save(copy)
     }
 
@@ -350,7 +351,7 @@ import Observation
     ) throws -> RunCoordinator {
         try RunCoordinator(
             preset: preset, profiles: profiles, catalogFolder: files.catalogs, writer: writer(), approvals: approvals,
-            acceptingUnclear: acceptingUnclear, cloud: cloud,
+            acceptingUnclear: acceptingUnclear, cloud: cloud, throttle: model?.throttle,
             connect: { [destinations] in (try? await destinations.connect($0, asksForLogin: false)) ?? nil },
             save: { [presetFiles] preset in
                 let saved = try presetFiles.savePlace(from: preset)
@@ -397,7 +398,7 @@ import Observation
     /// Reads what is due. The backup itself is complete by now, so if this does not work, the next one tries
     /// again, and nobody has to know.
     private func checkPart(of model: PresetModel, _ job: Job) async {
-        guard let check = try? await IntegrityCheck(location(of: model), part: .init()) else { return }
+        guard let check = try? await IntegrityCheck(location(of: model), part: .init(), throttle: model.throttle) else { return }
         job.setPause { if $0 { check.pause() } else { check.resume() } }
         _ = await job.run(check.progress, check.takeActivity) { await check.run() }
     }
@@ -471,7 +472,7 @@ import Observation
 
     public func startCheck(of model: PresetModel) {
         start(.check, for: model) { [self] in
-            let check = try await IntegrityCheck(location(of: model))
+            let check = try await IntegrityCheck(location(of: model), throttle: model.throttle)
             let job = Job(.check) { if $0 { check.pause() } else { check.resume() } }
             if model.job?.isStopping == true { job.stop() }
             model.job = job

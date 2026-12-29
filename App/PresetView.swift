@@ -87,7 +87,7 @@ struct OverviewTab: View {
         Form {
             // First how the backup is doing, then what is wrong with it, and only then how it is set up.
             Section {
-                if let job = model.job { JobView(job: job) { app.stop(model) } } else { StatusHeader(model: model) }
+                if let job = model.job { JobView(job: job, limit: model.preset.speedLimit) { app.stop(model) } } else { StatusHeader(model: model) }
                 if let log = model.log { ActivitySection(log: log) }
                 if !model.isBusy, model.preset.automation?.hasTrigger == true { NextBackup(model: model) }
             }
@@ -184,6 +184,7 @@ private struct SetupSection: View {
 /// Progress of anything long, also used by the restore sheet.
 struct JobView: View {
     let job: Job
+    var limit: SpeedLimit?
     let stop: () -> Void
 
     var body: some View {
@@ -233,6 +234,9 @@ struct JobView: View {
             parts.append(String(localized: "\(rate.formatted(.number.precision(.fractionLength(rate < 10 ? 1 : 0)))) files/s"))
         }
         if !job.isPaused, progress.bytesPerSecond >= 1 { parts.append(String(localized: "\(Texts.bytes(Int64(progress.bytesPerSecond)))/s")) }
+        if [.copying, .checking].contains(progress.phase), let rate = limit?.rate(at: .now) {
+            parts.append(String(localized: "limited to \(Texts.bytes(rate))/s"))
+        }
         if progress.downloadsRunning > 0 { parts.append(String(localized: "\(progress.downloadsRunning) downloads from iCloud")) }
         if progress.errors > 0 { parts.append(String(localized: "\(progress.errors) problems")) }
         return parts

@@ -17,6 +17,7 @@ struct AutomationTab: View {
             schedule
             triggers
             conditions
+            SpeedSection(model: model)
         }
         .formStyle(.grouped)
         .onAppear { services.loginItem.refresh() }
@@ -123,6 +124,66 @@ struct AutomationTab: View {
     }
 }
 
+/// Also applies to a backup that is running.
+private struct SpeedSection: View {
+    @Environment(AppModel.self) private var app
+    let model: PresetModel
+
+    private var limit: SpeedLimit? { model.preset.speedLimit }
+
+    private func change(_ body: (inout SpeedLimit?) -> Void) { app.change(model) { body(&$0.speedLimit) } }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding { limit != nil } set: { isOn in change { $0 = isOn ? SpeedLimit(bytesPerSecond: 10_000_000) : nil } }) {
+                Text("Limit the speed")
+                Text("So that a backup leaves room for everything else in your network.")
+            }
+            if let limit {
+                LabeledContent("At most") {
+                    HStack {
+                        TextField("At most", value: Binding { Double(limit.bytesPerSecond) / 1e6 } set: { value in
+                            change { $0?.bytesPerSecond = Int64(max(0.1, min(value, 10_000)) * 1e6) }
+                        }, format: .number)
+                            .labelsHidden().frame(width: 80).multilineTextAlignment(.trailing)
+                        Text("MB per second")
+                    }
+                }
+                Toggle("Only at certain times", isOn: Binding { limit.hours != nil } set: { isOn in
+                    change { $0?.hours = isOn ? .init(start: 8 * 60, end: 18 * 60) : nil }
+                })
+                if let hours = limit.hours {
+                    DatePicker("From", selection: Binding { ClockTime.date(hours.start) } set: { date in
+                        change { $0?.hours?.start = ClockTime.minute(date) }
+                    }, displayedComponents: .hourAndMinute)
+                    DatePicker("Until", selection: Binding { ClockTime.date(hours.end) } set: { date in
+                        change { $0?.hours?.end = ClockTime.minute(date) }
+                    }, displayedComponents: .hourAndMinute)
+                }
+            }
+        } header: {
+            Text("Speed")
+        } footer: {
+            if limit != nil {
+                Text("Applies to backups and checks of this preset, also while one is running. macOS downloads files from iCloud by itself, so there is no limit for that. Restoring always runs at full speed.")
+            }
+        }
+    }
+}
+
+/// Minutes after midnight, for a picker.
+private enum ClockTime {
+    static func date(_ minute: Int) -> Date {
+        // Not today, which may have a gap in spring.
+        Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: minute / 60, minute: minute % 60)) ?? .now
+    }
+
+    static func minute(_ date: Date) -> Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+}
+
 /// When the next backup starts, or why it does not.
 struct NextBackup: View {
     @Environment(AppModel.self) private var app
@@ -206,15 +267,11 @@ private struct TimesEditor: View {
     /// Starts with the first day of the week where the user lives.
     private var days: [Int] { (0..<7).map { (Calendar.current.firstWeekday - 1 + $0) % 7 + 1 } }
 
-    private func date(_ minute: Int) -> Date {
-        // Not today, which may have a gap in spring.
-        Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: minute / 60, minute: minute % 60)) ?? .now
-    }
+    private func date(_ minute: Int) -> Date { ClockTime.date(minute) }
 
     private func set(_ index: Int, to date: Date) {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
         var new = minutes
-        new[index] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        new[index] = ClockTime.minute(date)
         change(.at(minutes: new, weekdays: weekdays))
     }
 }

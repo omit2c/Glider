@@ -5,7 +5,11 @@ import Observation
 /// One preset with everything the window shows about it.
 @MainActor @Observable public final class PresetModel: Identifiable {
     public nonisolated let id: Preset.ID
-    public internal(set) var preset: Preset
+    public internal(set) var preset: Preset {
+        didSet { if preset.speedLimit != oldValue.speedLimit { throttle.set(preset.speedLimit) } }
+    }
+    /// Shared by everything that runs for this preset, so that a new limit counts right away.
+    @ObservationIgnored let throttle: Throttle
     public internal(set) var job: Job? {
         didSet { if let job { log = job.log } }
     }
@@ -39,6 +43,7 @@ import Observation
     init(_ preset: Preset) {
         id = preset.id
         self.preset = preset
+        throttle = Throttle(preset.speedLimit)
     }
 
     public var isBusy: Bool { job != nil || isQueued }

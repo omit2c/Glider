@@ -52,14 +52,14 @@ final class CopyTuner: Sendable {
     }
 
     /// Looks at the pools once a second until the task is canceled.
-    func run(_ pools: Pools, _ gate: PauseGate, _ meter: ProgressMeter) async {
+    func run(_ pools: Pools, _ gate: PauseGate, _ throttle: Throttle, _ meter: ProgressMeter) async {
         _ = (small.take(), large.take())
         // Stands still while the Mac sleeps.
         let clock = SuspendingClock()
         var last = clock.now
         while (try? await Task.sleep(for: .seconds(1))) != nil {
             let now = clock.now
-            look(at: pools, seconds: (now - last) / .seconds(1), isPaused: gate.isPaused)
+            look(at: pools, seconds: (now - last) / .seconds(1), isHeldBack: gate.isPaused || throttle.takeHasWaited())
             last = now
             report(to: meter)
         }
@@ -70,13 +70,14 @@ final class CopyTuner: Sendable {
         meter.change { ($0.smallCopies, $0.largeCopies) = (counts.small, counts.large) }
     }
 
-    func look(at pools: Pools, seconds: Double, isPaused: Bool) {
+    /// `isHeldBack` if the user has paused the run or limited its speed, so that it tells nothing about the destination.
+    func look(at pools: Pools, seconds: Double, isHeldBack: Bool) {
         func sample(_ work: WorkCounter, _ pool: IOThreadPool, _ count: Int) -> ConcurrencyController.Sample {
             let done = work.take(), status = pool.status
             // Surplus threads still finish a file after the number was reduced.
             let isBusy = status.threads == count && status.running + status.waiting >= count
             return .init(
-                seconds: seconds, files: done.files, bytes: done.bytes, isSteady: isBusy && done.isOnlyCopying && !isPaused)
+                seconds: seconds, files: done.files, bytes: done.bytes, isSteady: isBusy && done.isOnlyCopying && !isHeldBack)
         }
         state.withLock { state in
             state.small.add(sample(small, pools.small, state.small.count))

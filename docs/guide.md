@@ -65,6 +65,10 @@ The **Automation** tab starts a preset at intervals or at fixed times, after Gli
 
 Allow notifications in Settings, so you hear about a backup that failed or needs a decision.
 
+### Limiting the speed
+
+Under **Speed** in the **Automation** tab, you can limit how much a preset may move per second, always or only at certain times, for example from 8 AM to 6 PM. A change also counts for a backup that is running. The limit applies to backups and checks. It does not apply to restoring, and not to downloads from iCloud, because macOS does those by itself.
+
 ## When Glider asks you
 
 - **Many files changed or are gone.** If 1,000 items, or at least 20 that make up a tenth of one of your folders, would be replaced or removed, Glider keeps their copies as they are and asks. Click **Review…** to see the list. If you did not expect this, look at your files first.

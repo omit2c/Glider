@@ -34,6 +34,9 @@ public final class RunCoordinator: Sendable {
         }
     }
 
+    /// Weak, because an open store keeps its volume from being ejected.
+    private struct ActiveStore { weak var store: DestinationStore? }
+
     private let preset: Mutex<Preset>
     private let matcher: RuleMatcher
     private let catalogFolder: URL
@@ -52,6 +55,8 @@ public final class RunCoordinator: Sendable {
     private let gate = PauseGate()
     private let steps = StepCounter()
     let tuner: CopyTuner
+    private let throttle: Throttle
+    private let activeStore = Mutex(ActiveStore())
     private let activeLedger = Mutex<RunLedger?>(nil)
     private let lock = Mutex<RunLock?>(nil)
     /// The threads that change what is already at the destination, of the current connection.
@@ -70,15 +75,16 @@ public final class RunCoordinator: Sendable {
     ///   identifier of the new backup set before it copies anything.
     /// - `connect` tries to bring back a destination that was lost, each time before the run looks for it. It
     ///   returns another reference if the folder is in a new place.
+    /// - `throttle` limits the speed. Its limit can change during the run. Without it, the limit of the preset stays.
     public convenience init(
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience = Patience(),
-        cloud: any CloudAccess = ICloudAccess(), connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil },
-        save: @escaping @Sendable (Preset) throws -> Void
+        cloud: any CloudAccess = ICloudAccess(), throttle: Throttle? = nil,
+        connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: @escaping @Sendable (Preset) throws -> Void
     ) {
         self.init(
             preset: preset, profiles: profiles, catalogFolder: catalogFolder, writer: writer, approvals: approvals,
-            acceptingUnclear: acceptingUnclear, patience: patience, batchSize: 256, cloud: cloud, connect: connect, save: save, hook: { _ in })
+            acceptingUnclear: acceptingUnclear, patience: patience, batchSize: 256, cloud: cloud, throttle: throttle, connect: connect, save: save, hook: { _ in })
     }
 
     /// `checksCompleted` says whether to distrust what the destination had confirmed before an
@@ -86,12 +92,13 @@ public final class RunCoordinator: Sendable {
     package init(
         preset: Preset, profiles: [RuleProfile], catalogFolder: URL, writer: Writer,
         approvals: [RelativePath: Approval] = [:], acceptingUnclear: Bool = false, patience: Patience, batchSize: Int,
-        checksCompleted: Bool? = nil, stallLimit: Duration = stallLimit, cloud: any CloudAccess = ICloudAccess(),
+        checksCompleted: Bool? = nil, stallLimit: Duration = stallLimit, cloud: any CloudAccess = ICloudAccess(), throttle: Throttle? = nil,
         connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: @escaping @Sendable (Preset) throws -> Void,
         hook: @escaping @Sendable (RunPoint) throws -> Void
     ) {
         self.preset = Mutex(preset)
         tuner = CopyTuner(preset.concurrency)
+        self.throttle = throttle ?? Throttle(preset.speedLimit)
         matcher = preset.matcher(profiles: profiles)
         self.catalogFolder = catalogFolder
         self.writer = writer
@@ -170,6 +177,8 @@ public final class RunCoordinator: Sendable {
             // A batch is published to its end, but only as long as the destination answers.
             control.hurry(patience.stopping)
             moves.withLock { $0 }?.hurry(patience.stopping)
+            // What is left is little, and somebody waits for it.
+            activeStore.withLock { $0.store }?.limitSpeed(with: nil)
         }
         meter.stop()
         report.times = meter.times
@@ -474,7 +483,7 @@ public final class RunCoordinator: Sendable {
             smallFiles: pools.small, largeFiles: pools.large, stallLimit: stallLimit, retryDelays: patience.retries,
             gate: gate, steps: steps, tuner: tuner, cloud: lane, hook: hook)
         tuner.report(to: meter)
-        let tuning = Task { [tuner, gate, meter] in await tuner.run(pools, gate, meter) }
+        let tuning = Task { [tuner, gate, throttle, meter] in await tuner.run(pools, gate, throttle, meter) }
         defer { tuning.cancel() }
         do { try await phase.run(plan, of: sources) } catch where Self.mayComeBack(error) {
             tuner.connectionFailed()
@@ -568,6 +577,13 @@ public final class RunCoordinator: Sendable {
     }
 
     private func openStore(_ places: RunPlaces) async throws -> DestinationStore {
+        let store = try await findOrCreateStore(places)
+        activeStore.withLock { $0.store = store }
+        store.limitSpeed(with: Task.isCancelled ? nil : throttle)
+        return store
+    }
+
+    private func findOrCreateStore(_ places: RunPlaces) async throws -> DestinationStore {
         if let id = currentPreset.backupSetID {
             return try await onControl {
                 try DestinationStore.open(at: places.destination, expecting: id, avoiding: places.sourceURLs)

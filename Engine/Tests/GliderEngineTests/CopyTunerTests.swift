@@ -33,11 +33,11 @@ import Testing
         }
     }
 
-    private func work(_ tuner: CopyTuner, _ load: Load, seconds: Int, isPaused: Bool = false, checking: Bool = false) {
+    private func work(_ tuner: CopyTuner, _ load: Load, seconds: Int, isHeldBack: Bool = false, checking: Bool = false) {
         for _ in 0..<seconds {
             for _ in 0..<tuner.counts.small * 2 { tuner.small.finishedFile() }
             if checking { tuner.small.didSomethingElse() }
-            tuner.look(at: load.pools, seconds: 1, isPaused: isPaused)
+            tuner.look(at: load.pools, seconds: 1, isHeldBack: isHeldBack)
         }
     }
 
@@ -58,7 +58,7 @@ import Testing
         try await load.fill(load.pools.small, 5)
         work(tuner, load, seconds: 100)
         try await load.fill(load.pools.small)
-        work(tuner, load, seconds: 100, isPaused: true)
+        work(tuner, load, seconds: 100, isHeldBack: true)
         work(tuner, load, seconds: 100, checking: true)
         #expect(tuner.counts == (8, 1))
         work(tuner, load, seconds: 35)

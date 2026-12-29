@@ -46,15 +46,17 @@ public final class IntegrityCheck: Sendable {
     private let location: BackupSetLocation
     private let part: Part?
     private let now: Date
+    private let throttle: Throttle?
     private let stallLimit = RunCoordinator.stallLimit
     private let meter = ProgressMeter()
     private let gate = PauseGate()
     private let pool = IOThreadPool(name: "Glider check", threads: ConcurrencyLimits.small.start)
 
-    public init(_ location: BackupSetLocation, part: Part? = nil, now: Date = .now) {
+    public init(_ location: BackupSetLocation, part: Part? = nil, now: Date = .now, throttle: Throttle? = nil) {
         self.location = location
         self.part = part
         self.now = now
+        self.throttle = throttle
     }
 
     // MARK: Pause
@@ -93,7 +95,7 @@ public final class IntegrityCheck: Sendable {
     }
 
     private func check(_ catalog: Catalog, _ report: inout IntegrityReport) async throws {
-        let reader = try await CopyReader(location, catalog, pool, stallLimit: stallLimit)
+        let reader = try await CopyReader(location, catalog, pool, stallLimit: stallLimit, throttle: throttle)
         // It would miss everything the other Mac has moved.
         guard try await !reader.isCatalogOutdated() else { throw RunFailure.outdatedCatalog }
         var record = CheckRecord.read(location.checkRecord) ?? CheckRecord(now: now)
@@ -178,7 +180,7 @@ public final class IntegrityCheck: Sendable {
         at suspects: [IntegrityReport.Problem], _ catalog: Catalog, _ report: inout IntegrityReport
     ) async throws {
         let run = try await catalog.latestRun()
-        let reader = try await CopyReader(location, catalog, pool, stallLimit: stallLimit)
+        let reader = try await CopyReader(location, catalog, pool, stallLimit: stallLimit, throttle: throttle)
         let wasQuiet = try await isQuiet(reader)
         var found: [IntegrityReport.Problem] = []
         for suspect in suspects {

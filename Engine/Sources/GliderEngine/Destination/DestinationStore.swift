@@ -50,6 +50,7 @@ public final class DestinationStore: Sendable {
         var folders: Set<RelativePath> = []
         var claim: WriterRecord?
         var losesPermissions = false
+        var throttle: Throttle?
     }
 
     private init(_ backupSet: BackupSet, in root: OpenFolder) throws {
@@ -62,6 +63,10 @@ public final class DestinationStore: Sendable {
     /// True as soon as one file came back with other permissions than were set. That is the nature of the
     /// volume and not of this file, so they are not even sent from then on.
     public var losesPermissions: Bool { state.withLock { $0.losesPermissions } }
+
+    /// Slows down everything that moves contents from now on. Without a throttle, it is as fast as it can be.
+    func limitSpeed(with throttle: Throttle?) { state.withLock { $0.throttle = throttle } }
+    var throttle: Throttle? { state.withLock { $0.throttle } }
 
     // MARK: Opening
 

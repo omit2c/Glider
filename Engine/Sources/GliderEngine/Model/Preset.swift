@@ -55,6 +55,8 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
     public var destinationShare: ShareAddress?
     /// Whether each backup reads a part of the copies again. Empty means yes.
     public var checksParts: Bool?
+    /// For backups and checks. Empty for full speed.
+    public var speedLimit: SpeedLimit?
 
     public init(id: UUID = UUID(), name: String, sources: [Source], destination: FolderReference, strategy: Strategy) {
         self.id = id
@@ -143,6 +145,7 @@ extension Preset {
         /// Budget or reserve.
         case invalidDownloadLimit
         case invalidAutomation
+        case invalidSpeedLimit
     }
 
     public var problems: [Problem] {
@@ -166,6 +169,7 @@ extension Preset {
         if let budget = downloadBudget, budget < 1 { found.append(.invalidDownloadLimit) }
         if let reserve = freeSpaceReserve, reserve < 0 { found.append(.invalidDownloadLimit) }
         if automation?.isValid == false { found.append(.invalidAutomation) }
+        if speedLimit?.isValid == false { found.append(.invalidSpeedLimit) }
         return found
     }
 

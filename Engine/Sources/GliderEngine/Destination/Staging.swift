@@ -162,10 +162,14 @@ extension DestinationStore {
         defer { close(file) }
         // What this Mac remembers of its own writes says nothing about the server.
         if root.isNetwork { root.uncache(file, at: path) }
+        let throttle = throttle
         let checksum = try Checksum.sha256(checkpoint: checkpoint) { buffer in
             while true {
                 let count = Darwin.read(file, buffer.baseAddress, buffer.count)
-                if count >= 0 { return count }
+                if count >= 0 {
+                    try throttle?.pass(count, checkpoint: checkpoint)
+                    return count
+                }
                 if errno != EINTR { throw root.error(errno, place) }
             }
         }
@@ -178,8 +182,9 @@ extension DestinationStore {
         _ source: SourceFile, to file: Int32, for place: DestinationPlace, _ checkpoint: () throws -> Void,
         _ progress: (Int) -> Void
     ) throws -> (sha256: [UInt8], count: Int64) {
+        let throttle = throttle
         // Most files are small. One byte more than expected shows at once if the file has grown.
-        let size = Int(clamping: min(max(source.facts.size, 0) + 1, Self.blockSize))
+        let size = Int(clamping: min(max(source.facts.size, 0) + 1, throttle?.blockSize(atMost: Self.blockSize) ?? Self.blockSize))
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: size, alignment: Int(getpagesize()))
         defer { buffer.deallocate() }
         var hash = SHA256()
@@ -199,6 +204,7 @@ extension DestinationStore {
                 if result >= 0 { written += result } else if errno != EINTR { throw root.error(errno, place) }
             }
             progress(count)
+            try throttle?.pass(count, checkpoint: checkpoint)
         }
     }
 

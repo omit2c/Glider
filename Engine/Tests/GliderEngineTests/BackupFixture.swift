@@ -57,7 +57,7 @@ final class BackupFixture: Sendable {
     func coordinator(
         approval: Approval? = nil, acceptingUnclear: Bool = false, batchSize: Int = 256, checksCompleted: Bool? = nil,
         stallLimit: Duration = RunCoordinator.stallLimit, reconnects: [Duration] = [],
-        downloadTime: Duration = .seconds(180), settling: Duration = .zero, stopLimit: Duration = .seconds(20),
+        downloadTime: Duration = .seconds(180), settling: Duration = .zero, stopLimit: Duration = .seconds(20), throttle: Throttle? = nil,
         connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: (@Sendable (Preset) throws -> Void)? = nil,
         hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
@@ -69,7 +69,7 @@ final class BackupFixture: Sendable {
         return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: Writer(macID: "mac", macName: "Mac"),
             approvals: approval.map { [path("S"): $0] } ?? [:], acceptingUnclear: acceptingUnclear,
-            patience: patience, batchSize: batchSize, checksCompleted: checksCompleted, stallLimit: stallLimit, cloud: cloud, connect: connect,
+            patience: patience, batchSize: batchSize, checksCompleted: checksCompleted, stallLimit: stallLimit, cloud: cloud, throttle: throttle, connect: connect,
             save: save ?? { [self] in saved = $0 }, hook: hook)
     }
 

@@ -323,6 +323,20 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(!job.isPaused && !job.canPause)
     }
 
+    @Test func aNewSpeedLimitReachesABackupThatRuns() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write(String(repeating: "a", count: 2_000_000), to: "a.txt")
+        let model = try fixture.addPreset()
+        app.change(model) { $0.speedLimit = SpeedLimit(bytesPerSecond: 1_000) }
+        #expect(try app.duplicate(model, name: "Copy").preset.speedLimit == model.preset.speedLimit)
+        app.startBackup(model)
+        while model.job?.progress.bytesRead ?? 0 == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.isBusy)
+        app.change(model) { $0.speedLimit = nil }
+        await fixture.wait(model)
+        #expect(model.status == .complete)
+    }
+
     /// Everything is due after a month, and the backup finds the damage by itself.
     private func makeCheckDue(_ fixture: AppFixture, _ model: PresetModel) throws {
         let file = fixture.root.appending(path: "support/Catalogs/\(model.preset.backupSetID!.uuidString).sqlite.checked")
