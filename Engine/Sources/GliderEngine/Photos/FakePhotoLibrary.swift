@@ -64,6 +64,8 @@ package final class FakePhotoLibrary: PhotoLibrary {
         package var brokenItems: Set<String> = []
         /// iCloud never delivers these items.
         package var silentItems: Set<String> = []
+        /// Like the real one, which says that everything is here until somebody reads it.
+        package var tellsWhatIsLocal = true
         /// iCloud answers with an error for these items.
         package var refusedItems: Set<String> = []
     }
@@ -134,7 +136,9 @@ package final class FakePhotoLibrary: PhotoLibrary {
         state.withLock(\.albums).enumerated().map { PhotoAlbum(id: "album \($0)", name: $1.name, folders: $1.folders, items: $1.items) }
     }
 
-    package func isLocal(_ file: PhotoFile, of item: String) throws -> Bool { try find(file, of: item).isLocal }
+    package func isLocal(_ file: PhotoFile, of item: String) throws -> Bool {
+        try find(file, of: item).isLocal || !state.withLock(\.tellsWhatIsLocal)
+    }
 
     package func read(
         _ file: PhotoFile, of item: String, downloading: Bool, waiting: (Duration) throws -> Void, _ body: (Data) throws -> Void
@@ -142,9 +146,11 @@ package final class FakePhotoLibrary: PhotoLibrary {
         let found = try find(file, of: item)
         guard found.isLocal || downloading else { throw PhotoError.onlyInICloud }
         reads.withLock { $0.append(file.name) }
+        var silence = Duration.zero
         while !found.isLocal, state.withLock({ $0.silentItems.contains(item) }) {
             usleep(1_000)
-            try waiting(.seconds(1))
+            silence += .seconds(1)
+            try waiting(silence)
         }
         if !found.isLocal, state.withLock({ $0.refusedItems.contains(item) }) { throw PhotoError.failed("refused") }
         for start in stride(from: 0, to: found.contents.count, by: 4) {

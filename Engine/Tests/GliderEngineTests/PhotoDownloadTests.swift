@@ -185,7 +185,22 @@ import Testing
         let report = await run()
         #expect(reasons(report) == [path(20): .waitsForLocalSpace])
         #expect(try files() == [path(10)])
-        #expect(library.takeReads() == ["IMG_10.HEIC"])
+        // The large one was only asked for.
+        #expect(library.takeReads() == ["IMG_10.HEIC", "IMG_20.HEIC"])
+    }
+
+    /// Nobody knows before whether it is here, and it must not wait for space that it does not need.
+    @Test func aLargeVideoThatStaysInICloudNeedsNoSpace() async throws {
+        backup.saved.cloudMode = .localOnly
+        try library.change { state in
+            state.tellsWhatIsLocal = false
+            state.items["large"] = photo(20)
+            state.items["large"]!.files[0].announced = 100_000_000
+        }
+        _ = limitSpace(to: 50_000_000)
+        let report = await run()
+        #expect(reasons(report) == [path(20): .onlineOnly])
+        #expect(report.times[.waitingForSpace] == nil)
     }
 
     @Test func aSilentDownloadEndsAndTheOthersGoOn() async throws {
@@ -226,17 +241,18 @@ import Testing
 
     @Test func filesThatNeverArriveDoNotHoldUpTheOthersForGood() async throws {
         try library.change { state in
-            for size in 1...30 { state.items["\(size)"] = photo(size) }
-            state.refusedItems = Set((1...14).map { "\($0)" })
+            for size in 1...40 { state.items["\(size)"] = photo(size) }
+            // More than it takes to give up, because some of the others start before the last failure counts.
+            state.refusedItems = Set((1...20).map { "\($0)" })
         }
         // They come first and look as if iCloud was gone.
         let first = await run()
-        #expect(first.photos!.backedUp < 16)
+        #expect(first.photos!.backedUp < 20)
         #expect(first.omissions.contains { $0.reason == .iCloudNotAvailable })
         // Now they come last.
         let second = await run()
-        #expect(second.photos == PhotoProgress(items: 30, backedUp: 16))
-        try requireCopies(of: 15...30)
+        #expect(second.photos == PhotoProgress(items: 40, backedUp: 20))
+        try requireCopies(of: 21...40)
     }
 
     @Test func aFewBadFilesAreNoReasonToStop() async throws {
@@ -362,6 +378,33 @@ import Testing
         #expect(report.photos == PhotoProgress(items: 6, backedUp: 6))
         let found = try backup.contents(of: backup.set.appending(path: "Current")).filter { $0.key.hasSuffix(".HEIC") }
         #expect(Set(found.keys) == Set((1...6).map(path)))
+    }
+
+    /// Like the real library. Everything looks as if it was here.
+    @Test(arguments: [CloudMode.saveSpace, .localOnly]) func readingShowsWhatIsOnlyInICloud(mode: CloudMode) async throws {
+        backup.saved.cloudMode = mode
+        try library.change { state in
+            state.tellsWhatIsLocal = false
+            for size in 1...6 { state.items["\(size)"] = photo(size, isLocal: size.isMultiple(of: 2)) }
+            // Larger than any destination, which only matters if it is downloaded.
+            if mode == .localOnly {
+                state.items["7"] = photo(7)
+                state.items["7"]!.files[0].announced = .max / 8
+            }
+        }
+        let preview = try await backup.photoCoordinator(library).preview()
+        #expect(preview.summary.new.files == (mode == .localOnly ? 7 : 6))
+        let report = await run()
+        if mode == .localOnly {
+            #expect(reasons(report) == [path(1): .onlineOnly, path(3): .onlineOnly, path(5): .onlineOnly, path(7): .onlineOnly])
+            #expect(report.downloaded.files == 0)
+            try requireCopies(of: [2, 4, 6])
+        } else {
+            #expect(report.status == .complete)
+            #expect(report.downloaded.files == 3)
+            try requireCopies(of: 1...6)
+        }
+        #expect(report.photos == (mode == .localOnly ? PhotoProgress(items: 7, backedUp: 3) : PhotoProgress(items: 6, backedUp: 6)))
     }
 
     @Test func aCrashDuringADownloadLosesNothing() async throws {

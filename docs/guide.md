@@ -1,6 +1,6 @@
 # Glider user guide
 
-Glider backs up iCloud Drive and other folders to an external drive or a server, for example a Synology NAS. The copies stay normal files, so you can open them in Finder without Glider.
+Glider backs up iCloud Drive, other folders and your Photos library to an external drive or a server, for example a Synology NAS. The copies stay normal files, so you can open them in Finder without Glider.
 
 Glider needs macOS 15 or later. It is in English and German and follows the language of your Mac. To change only Glider, open **Language & Region** in System Settings and add Glider under **Applications**.
 
@@ -28,7 +28,7 @@ The overview lists earlier backups under **History**. Click one to see which fil
 | **Mirror** | Replaced | Moves to a separate folder | The current files and the deleted ones |
 | **Incremental** | Replaced | Stays in the backup | The last version of each file |
 
-New presets are versioned. Nothing old is deleted unless you turn on **Delete old versions** and say how many days to keep them.
+New presets for files are versioned. Nothing old is deleted unless you turn on **Delete old versions** and say how many days to keep them.
 
 ## Files in iCloud
 
@@ -40,7 +40,49 @@ macOS removes files from your Mac when space gets tight and keeps them only in i
 
 At most 10 GB of downloads wait on your Mac at the same time, and downloads always leave 5 GB free. A single file that is larger than the limit is left out and listed. You can change both numbers under **Advanced**.
 
-Photos that are only in iCloud Photos are not part of a backup. Glider does not support the Photos library.
+The Photos library needs a preset of its own, see below.
+
+## Photos
+
+Glider can back up your Photos library, with the originals that are only in iCloud. This needs macOS 27 or later.
+
+1. Click **New Preset…** and choose **Photos** at the top. A preset is either for photos or for files, and that cannot be changed later.
+2. Choose a destination and click **Create**. macOS then asks whether Glider may read your photos. Allow access to all of them. There is no permission for reading only, but Glider never changes, adds or deletes anything in Photos.
+3. Click **Back Up…** to see the preview. Photos does not say in advance which photos are only in iCloud, so the preview cannot tell either.
+
+A photo is stored as normal files, sorted by year and month:
+
+```text
+Glider Backups/My Photos/Current/
+  Photos/2024/2024-07/
+    IMG_0010.HEIC              original
+    IMG_0010.MOV               movie of a Live Photo
+    IMG_0020_edited.HEIC       the edited version, next to its original IMG_0020.HEIC
+    IMG_0020.AAE               what was edited, for Photos
+    IMG_0001_K7Q2MX.HEIC       another photo with the same name
+  Library/                     lists of all items and albums, and files of unknown types
+```
+
+A file keeps its place, even if you correct the date in Photos later. `items.json` has the date, place, caption, keywords and favorites as they are now, and `albums.json` says which photos are in which album.
+
+- **Included:** all photos and videos of your own library and of a Shared Library, also hidden ones.
+- **Not included:** shared albums, photos in a Hidden album that is locked, Recently Deleted, smart albums and the names of people.
+
+### Space on this Mac
+
+Photos keeps what it downloads, and only macOS can remove it again. In our test on an almost full disk, that took up to an hour. Glider downloads the smallest files first and always leaves the space free that you set under **Advanced**, 5 GB by default. If a download would not fit, the backup waits and goes on by itself as soon as there is space. After 90 minutes without any, it ends, and the next one goes on there. The overview says how many photos are in the backup so far.
+
+With **Only what is on this Mac**, Glider downloads nothing and lists what is missing.
+
+### Deleted and edited photos
+
+New photo presets are incremental: deleted photos stay in the backup, and a new edit replaces the edited version before it. Originals never change. The other strategies work as for files, but a photo viewer on your server may also show their folders `Versions` and `Deleted`.
+
+Glider treats a photo as deleted only if Photos says so. If a photo is gone without that, for example because the library was restored from a backup, its copy stays, and the overview lists it. Click **Treat as Deleted…** if you did delete it. If most photos are suddenly gone, Glider asks whether this is still the **Same Library**, and changes nothing until you answer.
+
+### Restoring photos
+
+The **Restore** tab works as for files. If you restore one file, you get all files of that photo. They go into a new folder, because Glider does not write to your library. To bring them back, import them in Photos. Another Mac can restore from a photo backup as well, but not continue it.
 
 ## Leaving things out
 

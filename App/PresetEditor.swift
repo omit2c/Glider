@@ -5,6 +5,7 @@ import SwiftUI
 struct PresetEditor: View {
     @Environment(AppModel.self) private var app
     @Environment(Navigation.self) private var navigation
+    @Environment(PhotosAccess.self) private var photosAccess
     @Environment(\.dismiss) private var dismiss
     private let model: PresetModel?
     @State private var draft: PresetDraft
@@ -24,12 +25,23 @@ struct PresetEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section { TextField("Name", text: $draft.preset.name, prompt: Text("My Files")) }
-                sources
+                if draft.isNew, photosAccess.status != .notSupported {
+                    Section {
+                        Picker("Back up", selection: $draft.isPhotos) {
+                            Text("Files and Folders").tag(false)
+                            Text("Photos").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+                Section { TextField("Name", text: $draft.preset.name, prompt: Text(draft.isPhotos ? "My Photos" : "My Files")) }
+                if draft.isPhotos { photos } else if model?.isPhotos == true {
+                    Section("Photos") { Text("You can restore these photos to a folder. This Mac cannot continue the backup. To back up its photos, create a new preset.") }
+                } else { sources }
                 destination
                 strategy
                 cloud
-                AdvancedSection(preset: $draft.preset)
+                AdvancedSection(preset: $draft.preset, isPhotos: draft.isPhotos)
             }
             .formStyle(.grouped)
             Divider()
@@ -96,6 +108,27 @@ struct PresetEditor: View {
         }
     }
 
+    private var photos: some View {
+        Section {
+            HStack {
+                ItemIcon(symbol: "photo.on.rectangle")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Photos library")
+                    Text("Originals and edited versions, sorted by year and month").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            Toggle(isOn: $draft.savesAlbums) {
+                Text("Save albums as a list")
+                Text("Says which photos are in which album, so that somebody can put them together again.")
+            }
+            PhotosAccessNotice(beforeAsking: false)
+        } header: {
+            Text("Back Up")
+        } footer: {
+            Text("A Shared Library is included. Shared albums and photos in a locked Hidden album are not.")
+        }
+    }
+
     private var destination: some View {
         Section("Destination") {
             LabeledContent {
@@ -118,16 +151,19 @@ struct PresetEditor: View {
     private var strategy: some View {
         Section("Strategy") {
             Picker("Strategy", selection: $draft.preset.strategy) {
-                ForEach([Strategy.versioned, .mirror, .incremental], id: \.self) { strategy in
+                ForEach(draft.isPhotos ? [Strategy.incremental, .versioned, .mirror] : [.versioned, .mirror, .incremental], id: \.self) { strategy in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Texts.strategy(strategy))
-                        Text(Texts.explanation(strategy)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(Texts.explanation(strategy, isPhotos: draft.isPhotos)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     .tag(strategy)
                 }
             }
             .pickerStyle(.radioGroup)
             .labelsHidden()
+            if draft.isPhotos, draft.preset.strategy != .incremental {
+                Notice("A photo viewer on your server may also show what is in the folders “Versions” and “Deleted”.", .info)
+            }
             if draft.preset.strategy != .incremental {
                 Toggle(
                     draft.preset.strategy == .versioned ? "Delete old versions" : "Delete old copies of deleted files",
@@ -146,12 +182,14 @@ struct PresetEditor: View {
     }
 
     private var cloud: some View {
-        Section("Files in iCloud") {
-            Picker("Files in iCloud", selection: $draft.preset.cloudMode) {
-                ForEach(CloudMode.allCases, id: \.self) { mode in
+        // Glider cannot remove a download from Photos, so there is nothing to choose about that.
+        let title: LocalizedStringKey = draft.isPhotos ? "Photos in iCloud" : "Files in iCloud"
+        return Section(title) {
+            Picker(title, selection: $draft.preset.cloudMode) {
+                ForEach(draft.isPhotos ? [CloudMode.saveSpace, .localOnly] : CloudMode.allCases, id: \.self) { mode in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Texts.cloudMode(mode))
-                        Text(Texts.explanation(mode)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(Texts.cloudMode(mode, isPhotos: draft.isPhotos))
+                        Text(Texts.explanation(mode, isPhotos: draft.isPhotos)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     .tag(mode)
                 }
@@ -222,6 +260,11 @@ struct PresetEditor: View {
     private func confirm() async {
         showsIssues = true
         guard draft.issues.isEmpty else { return failure = nil }
+        if draft.isNew, draft.isPhotos {
+            await photosAccess.ask()
+            // The section with the photos says what to do.
+            guard photosAccess.status == .full else { return failure = String(localized: "Glider needs access to all photos.") }
+        }
         if !draft.consequences.isEmpty { return asksAboutNewSet = true }
         if draft.shortensRetention, let model {
             do {
@@ -245,6 +288,7 @@ struct PresetEditor: View {
 /// Numbers that Glider can choose by itself.
 private struct AdvancedSection: View {
     @Binding var preset: Preset
+    let isPhotos: Bool
     @State private var isExpanded = false
 
     var body: some View {
@@ -253,12 +297,14 @@ private struct AdvancedSection: View {
                 limit("Small files at once", $preset.concurrency.smallCopies, start: 8)
                 limit("Large files at once", $preset.concurrency.largeCopies, start: 1)
                 limit("Downloads from iCloud at once", $preset.concurrency.downloads, start: 4)
-                gigabytes("Space for downloads", $preset.downloadBudget, Preset.defaultDownloadBudget)
+                if !isPhotos { gigabytes("Space for downloads", $preset.downloadBudget, Preset.defaultDownloadBudget) }
                 gigabytes("Always keep free on this Mac", $preset.freeSpaceReserve, Preset.defaultFreeSpaceReserve)
-                LabeledContent("Recommend to exclude folders from") {
-                    HStack {
-                        TextField("Files", value: $preset.suggestions.files, format: .number).labelsHidden().frame(width: 80).multilineTextAlignment(.trailing)
-                        Text("files")
+                if !isPhotos {
+                    LabeledContent("Recommend to exclude folders from") {
+                        HStack {
+                            TextField("Files", value: $preset.suggestions.files, format: .number).labelsHidden().frame(width: 80).multilineTextAlignment(.trailing)
+                            Text("files")
+                        }
                     }
                 }
             }

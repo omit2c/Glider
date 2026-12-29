@@ -8,9 +8,9 @@ struct PresetView: View {
     let model: PresetModel
 
     var body: some View {
-        @Bindable var navigation = navigation
+        let tabs = Navigation.Tab.all(for: model), tab = tabs.contains(navigation.tab) ? navigation.tab : .overview
         Group {
-            switch navigation.tab {
+            switch tab {
             case .overview: OverviewTab(model: model)
             case .restore: RestoreTab(model: model)
             case .exclusions: ExclusionsTab(model: model)
@@ -21,7 +21,7 @@ struct PresetView: View {
         .navigationTitle(model.preset.name)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                TabPicker(selection: $navigation.tab)
+                TabPicker(tabs: tabs, selection: Binding { tab } set: { navigation.tab = $0 }).id(tabs)
             }
             .staysVisible()
             ToolbarItem(placement: .primaryAction) {
@@ -50,28 +50,29 @@ struct PresetView: View {
 /// The segmented picker of SwiftUI lays out its labels again with every click in macOS 27, so they jump and get cut
 /// off for a moment. The control of AppKit stays calm.
 private struct TabPicker: NSViewRepresentable {
+    let tabs: [Navigation.Tab]
     @Binding var selection: Navigation.Tab
 
     @MainActor final class Coordinator: NSObject {
-        var select: (Navigation.Tab) -> Void = { _ in }
+        var select: (Int) -> Void = { _ in }
 
-        @objc func change(_ control: NSSegmentedControl) { select(Navigation.Tab.allCases[control.selectedSegment]) }
+        @objc func change(_ control: NSSegmentedControl) { select(control.selectedSegment) }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSSegmentedControl {
         let control = NSSegmentedControl(
-            labels: Navigation.Tab.allCases.map { String(localized: $0.title) }, trackingMode: .selectOne,
+            labels: tabs.map { String(localized: $0.title) }, trackingMode: .selectOne,
             target: context.coordinator, action: #selector(Coordinator.change))
         control.setAccessibilityLabel(String(localized: "View"))
         return control
     }
 
     func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        context.coordinator.select = { selection = $0 }
+        context.coordinator.select = { selection = tabs[$0] }
         // The menu bar can change the tab, too.
-        let index = Navigation.Tab.allCases.firstIndex(of: selection) ?? 0
+        let index = tabs.firstIndex(of: selection) ?? 0
         if control.selectedSegment != index { control.selectedSegment = index }
     }
 }
@@ -91,21 +92,49 @@ struct OverviewTab: View {
                 if let log = model.log { ActivitySection(log: log) }
                 if !model.isBusy, model.preset.automation?.hasTrigger == true { NextBackup(model: model) }
             }
+            if model.preset.photos != nil { PhotosAccessSection() }
             FailureSection(model: model)
             if !model.isBusy { HoldsSection(model: model) }
             if model.health.hasNews { DamageSection(model: model) }
-            OmissionsSection(items: model.openOmissions, model: model)
+            OmissionsSection(items: model.problems, model: model)
+            if !model.isBusy {
+                WaitingPhotos(model: model)
+                MissingPhotos(model: model)
+            }
             SpaceWarning(model: model)
             Section { SetupSection(model: model) }
             if !model.suggestions.isEmpty {
                 Section("Recommended Exclusions") { SuggestionList(model: model) }
             }
             StorageSection(model: model)
-            if let report = model.report, !model.isBusy { ReportSection(report: report, preset: model.preset) }
+            if let report = model.report, !model.isBusy { ReportSection(report: report, model: model) }
             MaintenanceSection(model: model)
             if !model.runs.isEmpty { HistorySection(model: model) }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// A backup without access would end with nothing.
+private struct PhotosAccessSection: View {
+    @Environment(PhotosAccess.self) private var access
+
+    var body: some View {
+        if access.status != .full { Section { PhotosAccessNotice() } }
+    }
+}
+
+/// No list, because there can be thousands and all of them have the same reason.
+private struct WaitingPhotos: View {
+    let model: PresetModel
+
+    var body: some View {
+        let count = model.openOmissions.count - model.problems.count
+        if count > 0 {
+            Section {
+                Notice("This Mac had no space for \(count) more files. The next backup goes on with them.", .info)
+            }
+        }
     }
 }
 
@@ -142,9 +171,16 @@ private struct StatusHeader: View {
         case .working, .queued, .complete: nil
         case .neverRun: model.hasBackup ? nil : String(localized: "Glider shows a preview before it copies anything.")
         case .needsAttention, .failed, .stopped:
-            model.lastComplete.map { String(localized: "Last complete backup: \(Texts.recent($0.startedAt, inSentence: true))") }
-                ?? String(localized: "There is no complete backup yet.")
+            // The summary above says it already if this is all there is to say.
+            if let photos = model.photos, photos.left > 0, !(model.status == .needsAttention && model.isWaitingForSpace) { Texts.progress(photos) } else {
+                lastComplete
+            }
         }
+    }
+
+    private var lastComplete: String {
+        model.lastComplete.map { String(localized: "Last complete backup: \(Texts.recent($0.startedAt, inSentence: true))") }
+            ?? String(localized: "There is no complete backup yet.")
     }
 }
 
@@ -153,7 +189,7 @@ private struct SetupSection: View {
     let model: PresetModel
 
     var body: some View {
-        LabeledContent("Back up") { Text(model.preset.sources.isEmpty ? String(localized: "No folders yet") : sources).multilineTextAlignment(.trailing) }
+        LabeledContent("Back up") { Text(sources).multilineTextAlignment(.trailing) }
         LabeledContent("To") {
             HStack(spacing: 6) {
                 Text(destination).multilineTextAlignment(.trailing)
@@ -169,7 +205,10 @@ private struct SetupSection: View {
         if !NSWorkspace.shared.open(folder), !NSWorkspace.shared.open(destination) { app.problem = DestinationError.missingDestination }
     }
 
-    private var sources: String { model.preset.sources.map(\.folderName).formatted(.list(type: .and)) }
+    private var sources: String {
+        if model.isPhotos { return String(localized: "Photos library") }
+        return model.preset.sources.isEmpty ? String(localized: "No folders yet") : model.preset.sources.map(\.folderName).formatted(.list(type: .and))
+    }
 
     private var folder: URL {
         URL(filePath: model.preset.destination.lastKnownPath).appending(path: model.preset.destinationSubfolder ?? "")
@@ -318,7 +357,7 @@ private struct HoldsSection: View {
                 ForEach(model.holds) { hold in
                     HStack(alignment: .top) {
                         ItemIcon(symbol: "hand.raised.fill", color: .orange)
-                        HoldText(hold: hold)
+                        HoldText(hold: hold, isPhotos: model.isPhotos)
                         Spacer()
                         Button("Review…") { navigation.preview(model, in: app, approving: hold.needsSecondLook ? hold : nil) }
                             .prominent(hold == model.holds.first)
@@ -336,6 +375,7 @@ extension PresetModel.Hold {
 
 struct HoldText: View {
     let hold: PresetModel.Hold
+    let isPhotos: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -343,8 +383,8 @@ struct HoldText: View {
             switch hold.reason {
             case .manyChanges(let extent):
                 Text("\(extent.affected) of \(extent.previous.count) items would be replaced or removed in the backup. That is unusually many, so nothing was touched.")
-            case .emptySource: Text(Texts.block(.sourceEmpty))
-            case .newFolder: Text(Texts.block(.sourceReplaced))
+            case .emptySource: Text(Texts.block(.sourceEmpty, isPhotos: isPhotos))
+            case .newFolder: Text(Texts.block(.sourceReplaced, isPhotos: isPhotos))
             }
         }
     }
@@ -411,23 +451,29 @@ struct SuggestionList: View {
 
 private struct ReportSection: View {
     let report: RunReport
-    let preset: Preset
+    let model: PresetModel
+
+    private var preset: Preset { model.preset }
 
     var body: some View {
         Section("Last Backup") {
+            if let photos = report.photos {
+                LabeledContent("In the backup", value: String(localized: "\(photos.backedUp) of \(photos.items) photos and videos"))
+            }
             LabeledContent("Copied", value: Texts.total(report.copied))
             if report.replaced.count > 0 { LabeledContent("Of these, changed files", value: Texts.total(report.replaced)) }
             if report.deleted.count > 0 { LabeledContent("Deleted on this Mac", value: Texts.total(report.deleted)) }
             LabeledContent("Unchanged", value: Texts.total(report.planned.unchanged))
             if report.downloaded.files > 0 { LabeledContent("Downloaded from iCloud", value: Texts.total(report.downloaded)) }
             // Also without a download, if an earlier backup was stopped before it got there.
-            if report.downloaded.files + report.released.files > 0 { LabeledContent("Space freed again", value: Texts.total(report.released)) }
+            if report.photos == nil, report.downloaded.files + report.released.files > 0 { LabeledContent("Space freed again", value: Texts.total(report.released)) }
             if !report.times.isEmpty {
                 LabeledContent("Duration", value: Texts.duration(report.times.values.reduce(.zero, +)))
             }
             ForEach(report.deletionBlocks.sorted { $0.key < $1.key }, id: \.key) { source, block in
-                if block == .sourceMissing || block == .incompleteScan {
-                    Notice("\(source.description): \(Texts.block(block))", .warning)
+                // One library fills several folders.
+                if block == .sourceMissing || block == .incompleteScan, !model.isPhotos || source == Preset.Source.photosFolder {
+                    Notice("\(source.description): \(Texts.block(block, isPhotos: model.isPhotos))", .warning)
                 }
             }
             if let failure = report.catalogExportFailure {
@@ -436,7 +482,10 @@ private struct ReportSection: View {
             PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value)) }, of: preset)
             PathGroup("Damaged copies that were made again", report.repairedCopies.map(\.fullPath), of: preset)
             PathGroup("Missing copies that were made again", report.missingCopies.map(\.fullPath), of: preset)
-            PathGroup("Still in the backup, but not part of it any more", report.outOfScope.map(\.fullPath), of: preset)
+            let missing = Set(model.missingPhotos)
+            PathGroup(
+                "Still in the backup, but not part of it any more",
+                report.outOfScope.map(\.fullPath).filter { !missing.contains($0) }, of: preset)
             PathGroup("Not found, but not deleted for certain", report.unconfirmed.map(\.fullPath), of: preset)
             if !report.metadataLosses.isEmpty || report.losesPermissions {
                 DisclosureGroup("What the copies do not have") {
@@ -446,6 +495,33 @@ private struct ReportSection: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Photos that are gone, and only the user knows why.
+private struct MissingPhotos: View {
+    @Environment(AppModel.self) private var app
+    let model: PresetModel
+    @State private var isAsking = false
+
+    var body: some View {
+        if !model.missingPhotos.isEmpty { Section { rows } }
+    }
+
+    @ViewBuilder private var rows: some View {
+        PathGroup("Not in Photos any more, but not deleted for certain", model.missingPhotos)
+        LabeledContent {
+            Button("Treat as Deleted…") { isAsking = true }
+                .confirmationDialog("Did you delete these photos?", isPresented: $isAsking) {
+                    Button("Treat as Deleted", role: .destructive) { app.treatMissingAsDeleted(in: model) }
+                } message: {
+                    Text(model.preset.strategy == .incremental
+                        ? "Glider starts a backup and stops listing them. Their copies stay in the backup."
+                        : "Glider starts a backup and moves their copies out of the current state, like those of other deleted photos.")
+                }
+        } label: {
+            Text("Photos has not said why they are gone. Their copies stay until you decide.")
         }
     }
 }

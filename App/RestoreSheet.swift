@@ -21,6 +21,7 @@ struct RestoreSheet: View {
     }
 
     private var isChoosing: Bool { if case .choosing = restore.step { true } else { false } }
+    private var isPhoto: Bool { if case .photo = restore.selection { true } else { false } }
     private var isRestoring: Bool { if case .restoring = restore.step { true } else { false } }
 
     @ViewBuilder private var content: some View {
@@ -34,13 +35,21 @@ struct RestoreSheet: View {
                         Text("Into a new folder")
                         Text("Recommended. Nothing on this Mac is touched.")
                     }
-                    LabeledContent {
-                        Button("Original Location") { restore.planOriginal() }.disabled(restore.model.preset.sources.isEmpty)
-                    } label: {
-                        Text("Back to where it was")
-                        Text("Glider shows what is in the way before anything happens.")
+                    if !restore.model.isPhotos {
+                        LabeledContent {
+                            Button("Original Location") { restore.planOriginal() }.disabled(restore.model.preset.sources.isEmpty)
+                        } label: {
+                            Text("Back to where it was")
+                            Text("Glider shows what is in the way before anything happens.")
+                        }
                     }
-                } header: { Text("Restore “\(restore.name)”") }
+                } header: { Text("Restore “\(restore.name)”") } footer: {
+                    if restore.model.isPhotos {
+                        Text(isPhoto
+                            ? "With all files of this photo, such as the edited version or the movie of a Live Photo. Glider does not change your Photos library. To bring the files back, import them in Photos."
+                            : "Glider does not change your Photos library. To bring the files back, import them in Photos.")
+                    }
+                }
             }
             .formStyle(.grouped)
         case .planning:

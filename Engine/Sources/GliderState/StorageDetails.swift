@@ -26,7 +26,9 @@ import Observation
     public func isExcluded(_ path: RelativePath, isFolder: Bool) -> Bool { matcher.decision(for: path, isFolder: isFolder) == .exclude }
 
     /// A whole folder of the preset is taken out in its settings instead.
-    public func canExclude(_ path: RelativePath, isFolder: Bool) -> Bool { path.components.count > 1 && !isExcluded(path, isFolder: isFolder) }
+    public func canExclude(_ path: RelativePath, isFolder: Bool) -> Bool {
+        model.preset.photos == nil && path.components.count > 1 && !isExcluded(path, isFolder: isFolder)
+    }
 
     /// Copies that are in the backup stay there.
     public func exclude(_ path: RelativePath) {

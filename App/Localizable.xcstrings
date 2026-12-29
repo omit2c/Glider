@@ -191,6 +191,16 @@
         }
       }
     },
+    "%@. This Mac has no space for more, so the next backup goes on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Auf diesem Mac ist kein Platz für mehr, deshalb macht das nächste Backup weiter."
+          }
+        }
+      }
+    },
     "%@/s" : {
       "localizations" : {
         "de" : {
@@ -765,6 +775,36 @@
         }
       }
     },
+    "%lld of %lld photos and videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld Fotos und Videos"
+          }
+        }
+      }
+    },
+    "%lld of %lld photos and videos are new or changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld Fotos und Videos sind neu oder geändert."
+          }
+        }
+      }
+    },
+    "%lld of %lld photos backed up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld Fotos gesichert"
+          }
+        }
+      }
+    },
     "%lld presets cannot be read" : {
       "localizations" : {
         "de" : {
@@ -1065,6 +1105,16 @@
         }
       }
     },
+    "A Shared Library is included. Shared albums and photos in a locked Hidden album are not." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine geteilte Mediathek gehört dazu, geteilte Alben und Fotos in einem gesperrten Album „Ausgeblendet“ nicht."
+          }
+        }
+      }
+    },
     "A backup that is due waits until all conditions are met. A running backup goes on if that changes." : {
       "localizations" : {
         "de" : {
@@ -1195,12 +1245,22 @@
         }
       }
     },
-    "A preset says which folders to back up, where to and how." : {
+    "A photo viewer on your server may also show what is in the folders “Versions” and “Deleted”." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein Preset legt fest, welche Ordner wohin und wie gesichert werden."
+            "value" : "Eine Foto-App auf deinem Server zeigt vielleicht auch, was in den Ordnern „Versions“ und „Deleted“ liegt."
+          }
+        }
+      }
+    },
+    "A preset says what to back up, where to and how." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Preset legt fest, was wohin und wie gesichert wird."
           }
         }
       }
@@ -1501,6 +1561,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Außerdem sichern"
+          }
+        }
+      }
+    },
+    "Also keeps every deleted photo and every earlier edited version. You can go back to any earlier backup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behält auch jedes gelöschte Foto und jede frühere bearbeitete Version. Du kannst zu jedem früheren Backup zurück."
           }
         }
       }
@@ -2135,6 +2205,16 @@
         }
       }
     },
+    "Choose a larger destination, or remove what you do not need any more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle ein größeres Ziel oder entferne, was du nicht mehr brauchst."
+          }
+        }
+      }
+    },
     "Choose another folder for %@" : {
       "localizations" : {
         "de" : {
@@ -2531,12 +2611,32 @@
         }
       }
     },
+    "Deleted in Photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Fotos gelöscht"
+          }
+        }
+      }
+    },
     "Deleted on this Mac" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf diesem Mac gelöscht"
+          }
+        }
+      }
+    },
+    "Deleted photos move to a separate folder. An edited version is replaced by the next one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelöschte Fotos kommen in einen eigenen Ordner. Eine bearbeitete Version wird durch die nächste ersetzt."
           }
         }
       }
@@ -2581,6 +2681,16 @@
         }
       }
     },
+    "Did you delete these photos?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hast du diese Fotos gelöscht?"
+          }
+        }
+      }
+    },
     "Documents" : {
       "localizations" : {
         "de" : {
@@ -2597,6 +2707,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fertig"
+          }
+        }
+      }
+    },
+    "Download and back up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laden und sichern"
           }
         }
       }
@@ -2647,6 +2767,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lädt nichts. Dateien, die nur in iCloud sind, werden ausgelassen und aufgelistet."
+          }
+        }
+      }
+    },
+    "Downloads nothing. Photos that are only in iCloud are left out and listed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt nichts. Fotos, die nur in iCloud sind, werden ausgelassen und aufgelistet."
+          }
+        }
+      }
+    },
+    "Downloads photos that are only in iCloud. They stay in Photos until macOS removes them again to free up space. If this Mac gets full, Glider waits for that." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt Fotos, die nur in iCloud sind. Sie bleiben in Fotos, bis macOS sie wieder entfernt, um Platz zu schaffen. Wenn dieser Mac voll wird, wartet Glider darauf."
           }
         }
       }
@@ -3007,6 +3147,16 @@
         }
       }
     },
+    "Files and Folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien und Ordner"
+          }
+        }
+      }
+    },
     "Files ending in .%@" : {
       "localizations" : {
         "de" : {
@@ -3323,6 +3473,16 @@
         }
       }
     },
+    "Glider does not change your Photos library. To bring the files back, import them in Photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider ändert deine Mediathek nicht. Um die Dateien zurückzuholen, importiere sie in Fotos."
+          }
+        }
+      }
+    },
     "Glider forgets the unclear copies and backs up the current files again. Earlier versions of these files may be lost." : {
       "localizations" : {
         "de" : {
@@ -3403,6 +3563,26 @@
         }
       }
     },
+    "Glider needs access to all photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider braucht Zugriff auf alle Fotos."
+          }
+        }
+      }
+    },
+    "Glider needs access to all photos. Choose “Full Access” for Glider in System Settings under Privacy & Security, Photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider braucht Zugriff auf alle Fotos. Wähle für Glider „Voller Zugriff“ in den Systemeinstellungen unter „Datenschutz & Sicherheit“, „Fotos“."
+          }
+        }
+      }
+    },
     "Glider only backs up while it is open. The menu bar item is enough." : {
       "localizations" : {
         "de" : {
@@ -3429,6 +3609,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glider zeigt, was im Weg ist, bevor etwas passiert."
+          }
+        }
+      }
+    },
+    "Glider starts a backup and moves their copies out of the current state, like those of other deleted photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider startet ein Backup und nimmt ihre Kopien aus dem aktuellen Stand heraus, wie bei anderen gelöschten Fotos."
+          }
+        }
+      }
+    },
+    "Glider starts a backup and stops listing them. Their copies stay in the backup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider startet ein Backup und listet sie nicht mehr auf. Ihre Kopien bleiben im Backup."
           }
         }
       }
@@ -3599,6 +3799,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In einem Muster steht * für beliebigen Text und ? für ein Zeichen"
+          }
+        }
+      }
+    },
+    "In the backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Backup"
           }
         }
       }
@@ -4203,6 +4413,16 @@
         }
       }
     },
+    "Most photos in the backup are not in this library. Nothing is copied or removed until you say that it is the same library. For another one, create a new preset." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die meisten Fotos im Backup sind nicht in dieser Mediathek. Es wird nichts kopiert oder entfernt, bis du bestätigst, dass es dieselbe ist. Für eine andere lege ein neues Preset an."
+          }
+        }
+      }
+    },
     "Moved %@ to Deleted" : {
       "localizations" : {
         "de" : {
@@ -4229,6 +4449,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meine Dateien"
+          }
+        }
+      }
+    },
+    "My Photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meine Fotos"
           }
         }
       }
@@ -4513,6 +4743,16 @@
         }
       }
     },
+    "Not all photos could be read, so nothing is deleted in the backup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht alle Fotos konnten gelesen werden, deshalb wird im Backup nichts gelöscht."
+          }
+        }
+      }
+    },
     "Not as in the Original" : {
       "localizations" : {
         "de" : {
@@ -4599,6 +4839,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht gefunden, aber nicht sicher gelöscht"
+          }
+        }
+      }
+    },
+    "Not in Photos any more, but not deleted for certain" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht mehr in Fotos, aber nicht sicher gelöscht"
           }
         }
       }
@@ -4789,6 +5039,16 @@
         }
       }
     },
+    "Only what is on this Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur was auf diesem Mac ist"
+          }
+        }
+      }
+    },
     "Only when I start it" : {
       "localizations" : {
         "de" : {
@@ -4869,6 +5129,16 @@
         }
       }
     },
+    "Open System Settings…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Systemeinstellungen öffnen …"
+          }
+        }
+      }
+    },
     "Open at Login" : {
       "localizations" : {
         "de" : {
@@ -4895,6 +5165,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alter Ort"
+          }
+        }
+      }
+    },
+    "Originals and edited versions, sorted by year and month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originale und bearbeitete Versionen, nach Jahr und Monat sortiert"
           }
         }
       }
@@ -4979,6 +5259,16 @@
         }
       }
     },
+    "Photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos"
+          }
+        }
+      }
+    },
     "Photos does not hand out the original" : {
       "localizations" : {
         "de" : {
@@ -4989,12 +5279,72 @@
         }
       }
     },
+    "Photos does not say in advance which of them are only in iCloud. The backup downloads those. If this Mac gets full, it waits until macOS has freed up space, or the next backup goes on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos verrät vorher nicht, welche davon nur in iCloud sind. Das Backup lädt diese. Wenn dieser Mac voll wird, wartet es, bis macOS Platz geschaffen hat, oder das nächste Backup macht weiter."
+          }
+        }
+      }
+    },
+    "Photos does not say in advance which of them are only in iCloud. The backup leaves those out and lists them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos verrät vorher nicht, welche davon nur in iCloud sind. Das Backup lässt diese aus und listet sie auf."
+          }
+        }
+      }
+    },
+    "Photos has not said why they are gone. Their copies stay until you decide." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos hat nicht gemeldet, warum sie fehlen. Ihre Kopien bleiben, bis du entscheidest."
+          }
+        }
+      }
+    },
+    "Photos in iCloud" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos in iCloud"
+          }
+        }
+      }
+    },
+    "Photos library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos-Mediathek"
+          }
+        }
+      }
+    },
     "Photos need a preset of their own." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fotos brauchen ein eigenes Preset."
+          }
+        }
+      }
+    },
+    "Photos you delete stay in the backup. An edited version is replaced by the next one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos, die du löschst, bleiben im Backup. Eine bearbeitete Version wird durch die nächste ersetzt."
           }
         }
       }
@@ -5665,6 +6015,16 @@
         }
       }
     },
+    "Same Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieselbe Mediathek"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "de" : {
@@ -5685,6 +6045,16 @@
         }
       }
     },
+    "Save albums as a list" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alben als Liste sichern"
+          }
+        }
+      }
+    },
     "Save and Start New" : {
       "localizations" : {
         "de" : {
@@ -5701,6 +6071,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Platz sparen"
+          }
+        }
+      }
+    },
+    "Says which photos are in which album, so that somebody can put them together again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält fest, welche Fotos in welchem Album sind, damit man sie wieder zusammenstellen kann."
           }
         }
       }
@@ -6251,6 +6631,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temporäre Dateien"
+          }
+        }
+      }
+    },
+    "The Photos library could not be read. Its backup stays as it is." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fotos-Mediathek konnte nicht gelesen werden. Ihr Backup bleibt, wie es ist."
+          }
+        }
+      }
+    },
+    "The Photos library is empty now. Its backup stays as it is until you confirm that." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fotos-Mediathek ist jetzt leer. Ihr Backup bleibt, wie es ist, bis du das bestätigst."
           }
         }
       }
@@ -6971,6 +7371,16 @@
         }
       }
     },
+    "These files are not in Photos any more, but Photos has not said that they were deleted. Their copies stay." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Dateien sind nicht mehr in Fotos, aber Fotos hat nicht gemeldet, dass sie gelöscht wurden. Ihre Kopien bleiben."
+          }
+        }
+      }
+    },
     "These files could not be backed up in this state. If there is an older version, it is shown instead." : {
       "localizations" : {
         "de" : {
@@ -7051,6 +7461,16 @@
         }
       }
     },
+    "These photos were deleted, or their edits were undone. The strategy of the preset decides what happens to their copies." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Fotos wurden gelöscht oder ihre Bearbeitung wurde zurückgenommen. Die Strategie des Presets entscheidet, was mit ihren Kopien geschieht."
+          }
+        }
+      }
+    },
     "This Is Correct" : {
       "localizations" : {
         "de" : {
@@ -7067,6 +7487,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Mac kennt dieses Backup schon."
+          }
+        }
+      }
+    },
+    "This Mac had no space for %lld more files. The next backup goes on with them." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Auf diesem Mac war kein Platz für %lld weitere Datei. Das nächste Backup macht damit weiter."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Auf diesem Mac war kein Platz für %lld weitere Dateien. Das nächste Backup macht damit weiter."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This Mac had no space for %lld more file. The next backup goes on with it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This Mac had no space for %lld more files. The next backup goes on with them."
+                }
+              }
+            }
           }
         }
       }
@@ -7237,6 +7697,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zu reparieren"
+          }
+        }
+      }
+    },
+    "Treat as Deleted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als gelöscht behandeln"
+          }
+        }
+      }
+    },
+    "Treat as Deleted…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als gelöscht behandeln …"
           }
         }
       }
@@ -7639,6 +8119,16 @@
         }
       }
     },
+    "What takes up the most space in the backup, with all versions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was im Backup am meisten Platz braucht, mit allen Versionen."
+          }
+        }
+      }
+    },
     "What the copies do not have" : {
       "localizations" : {
         "de" : {
@@ -7699,6 +8189,16 @@
         }
       }
     },
+    "With all files of this photo, such as the edited version or the movie of a Live Photo. Glider does not change your Photos library. To bring the files back, import them in Photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit allen Dateien dieses Fotos, zum Beispiel der bearbeiteten Version oder dem Video eines Live Photos. Glider ändert deine Mediathek nicht. Um die Dateien zurückzuholen, importiere sie in Fotos."
+          }
+        }
+      }
+    },
     "Without a name here, every network is allowed." : {
       "localizations" : {
         "de" : {
@@ -7735,6 +8235,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du kannst auch das Laufwerk oder den Serverordner mit „Glider Backups“ wählen."
+          }
+        }
+      }
+    },
+    "You can restore these photos to a folder. This Mac cannot continue the backup. To back up its photos, create a new preset." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst diese Fotos in einem Ordner wiederherstellen. Dieser Mac kann das Backup nicht fortsetzen. Um seine Fotos zu sichern, lege ein neues Preset an."
           }
         }
       }
@@ -7895,6 +8405,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS gibt den Platz geladener Fotos nach einer Weile wieder frei. Glider macht dann von selbst weiter."
+          }
+        }
+      }
+    },
+    "macOS has to ask you first whether Glider may read your photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS muss dich erst fragen, ob Glider deine Fotos lesen darf."
           }
         }
       }

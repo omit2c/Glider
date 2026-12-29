@@ -11,6 +11,9 @@ public enum RestoreSelection: Hashable, Sendable {
     /// One version from the history of a path or from a search. A folder is restored as it was before it was
     /// deleted.
     case version(Catalog.Entry.ID)
+    /// One version of a file from the Photos library, with all other files of the same photo as they were in that run.
+    /// Without a run, as they were when this version was last there.
+    case photo(Catalog.Entry.ID, run: Catalog.Run.ID?)
 }
 
 /// Where to put it.

@@ -10,10 +10,12 @@ import Testing
     var source: URL { root.appending(path: "Documents") }
     var destination: URL { root.appending(path: "nas") }
     let app: AppModel
+    let photos: FakePhotoLibrary
 
     init() throws {
         setenv("GLIDER_NO_FLUSH", "1", 1)
-        app = AppModel(folder: root.appending(path: "support"))
+        photos = try FakePhotoLibrary(file: root.appending(path: "photos.json"))
+        app = AppModel(folder: root.appending(path: "support"), photos: photos)
         for name in ["Documents", "nas"] { try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: true) }
     }
     deinit { try? FileManager.default.removeItem(at: root) }

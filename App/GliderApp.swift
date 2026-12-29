@@ -12,6 +12,7 @@ import SwiftUI
                 .environment(delegate.navigation)
                 .environment(delegate.services)
                 .environment(delegate.updates)
+                .environment(delegate.photos)
         }
         .defaultSize(width: 980, height: 700)
         // `MenuBarLabel` opens it, unless macOS has opened Glider at login.
@@ -46,14 +47,16 @@ import SwiftUI
     let navigation = Navigation()
     let services: AutomationServices
     let updates: Updates
+    let photos = PhotosAccess()
 
     override init() {
         var folder = AppModel.defaultFolder
         #if DEBUG
-        // Lets a developer try things out without touching the real presets.
+        // Lets a developer try things out without touching the real presets. A copy with another bundle ID never does.
+        if let id = Bundle.main.bundleIdentifier, id != "io.github.omit2c.Glider" { folder = URL.applicationSupportDirectory.appending(path: id) }
         if let path = ProcessInfo.processInfo.environment["GLIDER_FOLDER"] { folder = URL(filePath: path) }
         #endif
-        app = AppModel(folder: folder, describe: Texts.error)
+        app = AppModel(folder: folder, photos: PhotosAccess.library, describe: Texts.error)
         let monitor = SystemMonitor(), notifications = Notifications()
         let autopilot = Autopilot(app, state: { await monitor.state() }, notify: { notifications.show($1, about: $0) })
         services = AutomationServices(autopilot, monitor, notifications)
@@ -118,7 +121,12 @@ import SwiftUI
 
 /// What the window shows. The menus can change it, too.
 @MainActor @Observable final class Navigation {
-    enum Tab: Hashable, CaseIterable { case overview, restore, exclusions, automation }
+    enum Tab: Hashable, CaseIterable {
+        case overview, restore, exclusions, automation
+
+        /// Photos have no folders to leave out.
+        @MainActor static func all(for model: PresetModel) -> [Tab] { allCases.filter { $0 != .exclusions || !model.isPhotos } }
+    }
 
     enum Sheet: Identifiable {
         case newPreset
@@ -243,7 +251,7 @@ struct AppCommands: Commands {
             ForEach(Array(Navigation.Tab.allCases.enumerated()), id: \.offset) { index, tab in
                 Button(tab.title) { navigation.tab = tab }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
-                    .disabled(model == nil)
+                    .disabled(model.map { !Navigation.Tab.all(for: $0).contains(tab) } ?? true)
             }
             Divider()
         }

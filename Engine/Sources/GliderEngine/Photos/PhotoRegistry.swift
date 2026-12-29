@@ -104,6 +104,13 @@ public struct PhotoProgress: Hashable, Sendable {
     }
 }
 
+/// What a preview says about the library. Counts photos and videos and not files.
+public struct PhotoCount: Hashable, Sendable {
+    public var items: Int
+    /// New ones, and those with a changed file.
+    public var toCopy: Int
+}
+
 extension Catalog {
     /// As the last run has left it. Empty for a backup without photos.
     public func photoProgress() throws -> PhotoProgress? {
@@ -112,8 +119,37 @@ extension Catalog {
         }.first
     }
 
+    /// Full paths of copies whose photos are not in the library any more, although Photos has not said that they were deleted.
+    public func missingPhotos() throws -> [RelativePath] {
+        let paths = try database.query("""
+            SELECT photo_file.area, path FROM photo_file JOIN photo ON photo.id = photo_id WHERE state = \(PhotoRegistry.State.missing.rawValue)
+            """) { row in
+            guard let area = PhotoArea(rawValue: Int(row.int(0))) else { throw CatalogError.damaged("photo file") }
+            return try (area: area, path: RelativePath(validating: row.blob(1)))
+        }
+        guard !paths.isEmpty else { return [] }
+        var copies: Set<RelativePath> = []
+        for source in try sources() {
+            let name = try RelativePath(source.folderName)
+            for entry in try openEntries(of: source.id) { copies.insert(name.appending(entry.path)) }
+        }
+        return paths.map { $0.area.name.appending($0.path) }.filter(copies.contains).sorted()
+    }
+
     func save(_ progress: PhotoProgress) throws {
         try database.run("UPDATE photo_library SET items = ?, backed_up = ?", [Int64(progress.items), Int64(progress.backedUp)])
+    }
+
+    /// Full paths of all files that the photo with this file ever had, with this one. Empty for anything else.
+    func photoFiles(with path: RelativePath) throws -> [RelativePath] {
+        guard let area = PhotoArea.allCases.first(where: { path.isInside($0.name) }), let below = path.belowSource else { return [] }
+        return try database.query(
+            "SELECT area, path FROM photo_file WHERE photo_id IN (SELECT photo_id FROM photo_file WHERE area = ? AND path = ?) ORDER BY area, path",
+            [Int64(area.rawValue), below.bytes]
+        ) { row in
+            guard let area = PhotoArea(rawValue: Int(row.int(0))) else { throw CatalogError.damaged("photo file") }
+            return try area.name.appending(RelativePath(validating: row.blob(1)))
+        }
     }
 
     /// Full paths of what iCloud did not deliver to the last run that got to its end.

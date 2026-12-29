@@ -12,7 +12,7 @@ struct PhotoAccess: SourceAccess {
 
     /// Photos does not tell libraries apart. `PhotoSession` finds out by comparing what is in them.
     func find() -> (identity: SourceIdentity?, errno: Int32) {
-        do { try session.library.requireAccess() } catch { return (nil, EPERM) }
+        do { try session.library.requireAccess() } catch PhotoError.noAccess { return (nil, EPERM) } catch { return (nil, EIO) }
         return (SourceIdentity(volumeID: "photos", rootID: "library"), 0)
     }
 
@@ -48,17 +48,15 @@ struct PhotoAccess: SourceAccess {
                 // A copy that is made again has to look like the first one, whatever date the photo has now.
                 var facts = file.role.isOriginal ? session.file(at: path)?.facts ?? item.facts(of: file) : item.facts(of: file)
                 facts.isOffloaded = false
-                var count: Int64 = 0, silence = Duration.zero
+                var count: Int64 = 0
                 try watch.waiting {
-                    try session.library.read(file, of: item.id, downloading: isDownload, waiting: { time in
+                    try session.library.read(file, of: item.id, downloading: isDownload, waiting: { silence in
                         // Only what the library has waited. So neither a pause nor a sleeping Mac uses up the time.
-                        silence += time
                         guard silence < session.patience else {
                             throw isDownload ? CloudError.stalled : SourceError.failed(path, errno: ETIMEDOUT)
                         }
                         try checkpoint()
                     }) { part in
-                        silence = .zero
                         try checkpoint()
                         count += Int64(part.count)
                         // Otherwise wrong contents could fill up the Mac.
@@ -82,6 +80,24 @@ struct PhotoAccess: SourceAccess {
             case .noAccess: SourceError.failed(path, errno: EPERM)
             case .failed(let answer): isDownload ? CloudError.failed(answer) : SourceError.failed(path, errno: EIO)
             }
+        }
+    }
+
+    private struct Found: Error {}
+
+    /// Asks for the contents and takes none of them. That is the only way to find out, and too slow for all files.
+    func isHere(_ path: RelativePath, watch: SourceWatch, checkpoint: () throws -> Void) throws -> Bool {
+        do {
+            guard let (item, file) = try watch.waiting({ try find(path) }) else { throw SourceError.missing(path) }
+            try watch.waiting {
+                try session.library.read(file, of: item.id, downloading: false, waiting: { silence in
+                    guard silence < session.patience else { throw SourceError.failed(path, errno: ETIMEDOUT) }
+                    try checkpoint()
+                }) { _ in throw Found() }
+            }
+            return true
+        } catch is Found { return true } catch PhotoError.onlyInICloud { return false } catch let error as PhotoError {
+            throw SourceError.failed(path, errno: error == .noAccess ? EPERM : EIO)
         }
     }
 

@@ -26,6 +26,9 @@ import Observation
         public var suggestions: [FolderSuggestion]
         public var isComplete: Bool
 
+        /// Empty for folders.
+        public var photos: PhotoCount?
+
         /// How many items a category has, also those that are not in `rows`.
         public var counts: [Category: Int]
     }
@@ -93,7 +96,7 @@ import Observation
     public func backUpNow() { app.startBackup(model, approvals: approvals) }
 
     private nonisolated static func look(_ coordinator: RunCoordinator) async throws -> Result {
-        let plan = try await coordinator.preview()
+        let plan = try await coordinator.preview(), photos = coordinator.photos(in: plan)
         var rows: [Category: [Row]] = [:], counts: [Category: Int] = [:]
         func add(_ category: Category, _ path: RelativePath, _ size: Int64?, isFolder: Bool) {
             counts[category, default: 0] += 1
@@ -132,7 +135,7 @@ import Observation
             for item in source.unreadable { add(.unreadable, item.path.map(source.name.appending) ?? source.name, nil, isFolder: item.path == nil) }
         }
         return Result(
-            summary: plan.summary, rows: rows, holds: PresetModel.holds(held, blocks), suggestions: plan.suggestions,
-            isComplete: plan.isComplete, counts: counts)
+            summary: plan.summary, rows: rows, holds: PresetModel.holds(held, blocks, isPhotos: photos != nil),
+            suggestions: plan.suggestions, isComplete: plan.isComplete, photos: photos, counts: counts)
     }
 }

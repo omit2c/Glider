@@ -134,7 +134,8 @@ extension View {
 
     func showsInFinder(_ path: RelativePath, of preset: Preset, @ViewBuilder more: () -> some View) -> some View {
         contentShape(.rect).contextMenu {
-            Button("Show in Finder") { Finder.show(preset.url(of: path)) }
+            // Photos has no files that anybody could show.
+            if preset.photos == nil { Button("Show in Finder") { Finder.show(preset.url(of: path)) } }
             more()
         }
     }

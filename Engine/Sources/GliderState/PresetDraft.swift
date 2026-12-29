@@ -46,6 +46,29 @@ public struct PresetDraft: Sendable {
     }
 
     public var isNew: Bool { original == nil }
+
+    /// Only a new preset can change between folders and photos. Its other settings start over with what fits.
+    public var isPhotos: Bool {
+        get { preset.photos != nil }
+        set {
+            guard isNew, newValue != isPhotos else { return }
+            preset.sources = newValue ? [.init(photos: PhotoSettings())] : []
+            // Photos that were deleted stay where they are, and no viewer finds folders with old versions.
+            preset.strategy = newValue ? .incremental : .versioned
+            preset.retention = Retention()
+            preset.cloudMode = .saveSpace
+            preset.includesCloudApps = nil
+        }
+    }
+
+    public var savesAlbums: Bool {
+        get { preset.photos.map { $0.albums != .none } ?? false }
+        set {
+            guard newValue != savesAlbums, let index = preset.sources.firstIndex(where: { $0.folder == nil }), var photos = preset.photos else { return }
+            photos.albums = newValue ? .list : .none
+            preset.sources[index].place = .photos(photos)
+        }
+    }
     public var hasDestination: Bool { !preset.destination.lastKnownPath.isEmpty }
 
     /// The backup set of this preset has states that only a versioned preset can keep.

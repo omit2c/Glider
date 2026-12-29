@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		47C1DE000000000000000032 /* GliderPhotos in Frameworks */ = {isa = PBXBuildFile; productRef = 47C1DE000000000000000031 /* GliderPhotos */; };
 		47C1DE000000000000000011 /* GliderState in Frameworks */ = {isa = PBXBuildFile; productRef = 47C1DE000000000000000010 /* GliderState */; };
 		47C1DE000000000000000020 /* LiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 47C1DE000000000000000021 /* LiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		47C1DE000000000000000030 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 47C1DE00000000000000002F /* Sparkle */; };
@@ -65,6 +66,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				47C1DE000000000000000011 /* GliderState in Frameworks */,
+				47C1DE000000000000000032 /* GliderPhotos in Frameworks */,
 				47C1DE000000000000000030 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -130,6 +132,7 @@
 			name = Glider;
 			packageProductDependencies = (
 				47C1DE000000000000000010 /* GliderState */,
+				47C1DE000000000000000031 /* GliderPhotos */,
 				47C1DE00000000000000002F /* Sparkle */,
 			);
 			productName = Glider;
@@ -407,6 +410,10 @@
 		47C1DE000000000000000010 /* GliderState */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = GliderState;
+		};
+		47C1DE000000000000000031 /* GliderPhotos */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GliderPhotos;
 		};
 		47C1DE00000000000000002F /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;

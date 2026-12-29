@@ -156,6 +156,14 @@ final class PhotoSession: Sendable {
         return copies
     }
 
+    /// How many items the library has, and how many of them have files that this plan copies.
+    func count(in plan: ChangePlan) -> PhotoCount {
+        let copies = Set(plan.sources.flatMap { source in source.items.map { source.name.appending($0.path) } })
+        return state.withLock { state in
+            PhotoCount(items: state.items.count, toCopy: state.items.values.count { $0.contains(where: copies.contains) })
+        }
+    }
+
     /// How much of the library is in the backup, also after a run that was stopped. Nothing if this look says too little.
     /// `damaged` are the copies that are known to be damaged or missing.
     func progress(
@@ -271,7 +279,8 @@ private struct Look: Sendable {
         isUsable = true
         for position in missing {
             let photo = registry.photos[position]
-            if deleted.contains(photo.id) || request.approval.treatsMissingAsDeleted { registry.setState(.deleted, at: position) } else if photo.state == .present {
+            let isConfirmed = photo.files.values.contains { request.approval.deletedPhotos.contains($0.fullPath) }
+            if deleted.contains(photo.id) || isConfirmed { registry.setState(.deleted, at: position) } else if photo.state == .present {
                 registry.setState(.missing, at: position)
             }
         }

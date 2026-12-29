@@ -226,7 +226,12 @@ private func photo(_ name: String, _ text: String, on number: Double = 0) -> Ite
         }
         #expect(try items().contains { $0["state"] as? String == "missing" && $0["name"] as? String == "IMG_7.HEIC" })
 
-        #expect(await run(Approval(treatsMissingAsDeleted: true)).deleted.files == 1)
+        // Goes only for what the user has seen.
+        let missing = try await backup.catalog().missingPhotos()
+        #expect(missing == [try RelativePath("Photos/2024/2024-07/IMG_7.HEIC")])
+        try library.change { $0.items["8"] = nil }
+        #expect(await run(Approval(deletedPhotos: Set(missing))).deleted.files == 1)
+        #expect(try await backup.catalog().missingPhotos() == [RelativePath("Photos/2024/2024-07/IMG_8.HEIC")])
         #expect(try files().count == 29)
     }
 
@@ -321,7 +326,8 @@ private func photo(_ name: String, _ text: String, on number: Double = 0) -> Ite
             state.library = UUID()
             state.items = ["other": photo("IMG_1.HEIC", "other")]
         }
-        let report = await run(Approval(treatsMissingAsDeleted: true))
+        let gone = Set(try before.keys.map { try RelativePath($0) })
+        let report = await run(Approval(deletedPhotos: gone))
         #expect(report.deletionBlocks[try RelativePath("Photos")] == .sourceReplaced)
         #expect(try files() == before)
         #expect(try await backup.catalog().photoRegistry().photos.allSatisfy { $0.state == .present })
@@ -481,6 +487,42 @@ private func photo(_ name: String, _ text: String, on number: Double = 0) -> Ite
         #expect(report.status == .omissions && report.omissions.map(\.reason) == [.onlineOnly])
         #expect(try files() == ["Photos/2024/2024-07/IMG_1.HEIC": "here"])
         #expect(library.takeReads() == ["IMG_1.HEIC"])
+    }
+
+    @Test func aPhotoIsRestoredWithAllItsFiles() async throws {
+        try library.change { state in
+            state.items["a"] = photo("IMG_1.HEIC", "still")
+            state.items["a"]!.files += [.init(.pairedVideo, "IMG_1.MOV", "movie"), .init(PhotoRole(rawValue: 110), "x.dat", "other")]
+            state.items["b"] = photo("IMG_2.HEIC", "another", on: 1)
+        }
+        let coordinator = backup.photoCoordinator(library)
+        #expect(try await coordinator.photos(in: coordinator.preview()) == PhotoCount(items: 2, toCopy: 2))
+        #expect(await run().status == .complete)
+        try library.change { state in
+            state.items["a"]!.files.append(.init(.editedPhoto, "Edit.jpg", "edited"))
+            state.items["a"]!.adjusted = day(3)
+        }
+        let next = backup.photoCoordinator(library)
+        #expect(try await next.photos(in: next.preview()) == PhotoCount(items: 2, toCopy: 1))
+        let second = try #require(await run().run)
+        try library.delete("a")
+        let third = try #require(await run().run)
+
+        func restore(_ selection: RestoreSelection, to name: String) async throws -> [String: String] {
+            let service = try RestoreService(backup.location()), folder = backup.root.appending(path: name)
+            let report = try await service.restore(service.plan(selection, to: .folder(folder)))
+            #expect(report.failure == nil && report.problems.isEmpty)
+            return try backup.contents(of: folder)
+        }
+        let catalog = try backup.catalog(), entries = try await catalog.search("IMG_1.MOV")
+        let movie = try #require(entries.first)
+        let all = ["IMG_1.HEIC": "file still", "IMG_1.MOV": "file movie", "IMG_1_110.dat": "file other", "IMG_1_edited.jpg": "file edited"]
+        #expect(try await restore(.photo(movie.id, run: nil), to: "deleted") == all)
+        #expect(try await restore(.photo(movie.id, run: second), to: "second") == all)
+        #expect(try await restore(.photo(movie.id, run: second - 1), to: "first") == all.filter { $0.key != "IMG_1_edited.jpg" })
+        #expect(third > second)
+        let other = try #require(await catalog.search("IMG_2").first { $0.version.kind == .file })
+        #expect(try await restore(.photo(other.id, run: third), to: "other") == ["IMG_2.HEIC": "file another"])
     }
 
     @Test func aPreviewSavesNoNames() async throws {

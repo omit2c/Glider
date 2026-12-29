@@ -20,7 +20,9 @@ struct ConnectSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             Form {
                 if let connected {
-                    folders(connected.model, connected.report, connected.settings)
+                    if connected.settings?.preset.photos != nil || connected.model.isPhotos {
+                        Section("Photos") { Text("You can restore these photos to a folder. This Mac cannot continue the backup. To back up its photos, create a new preset.") }
+                    } else { folders(connected.model, connected.report, connected.settings) }
                     if let settings = connected.settings { self.settings(settings) }
                     problems(connected.report)
                 } else { search }

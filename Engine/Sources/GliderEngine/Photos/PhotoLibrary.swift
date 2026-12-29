@@ -18,11 +18,12 @@ public protocol PhotoLibrary: Sendable {
     /// The identifiers that stay the same on every Mac. Items without one are missing in the result. Slow.
     func cloudIdentifiers(of ids: [String]) throws -> [String: String]
     func albums() throws -> [PhotoAlbum]
-    /// False if the contents are only in iCloud.
+    /// False if the contents are only in iCloud. True as well if the library cannot tell without reading them. `read` finds
+    /// out then.
     func isLocal(_ file: PhotoFile, of item: String) throws -> Bool
     /// Hands out the contents in pieces. Throws `PhotoError.onlyInICloud` if it would have to download them and may not.
-    /// As long as nothing arrives, it calls `waiting` at least every second, with the time since the last call. An error
-    /// from `waiting` or `body` ends the request and is passed on.
+    /// As long as nothing arrives, it calls `waiting` at least every second, with the time since the last sign of life. An
+    /// error from `waiting` or `body` ends the request and is passed on.
     func read(
         _ file: PhotoFile, of item: String, downloading: Bool, waiting: (Duration) throws -> Void, _ body: (Data) throws -> Void
     ) throws
@@ -69,6 +70,8 @@ public struct PhotoFile: Hashable, Sendable {
     public var name: String
     /// Empty if Photos does not tell.
     public var size: Int64?
+    /// Counts files of the same item that look exactly like this one, so that nobody mixes them up.
+    public var twin = 0
 
     public init(role: PhotoRole, name: String, size: Int64?) {
         self.role = role

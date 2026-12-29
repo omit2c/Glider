@@ -162,6 +162,9 @@ public final class RunCoordinator: Sendable {
         return try await plan(places, known, catalog, isRun: false)
     }
 
+    /// About the plan of the last preview. Empty without photos.
+    public func photos(in plan: ChangePlan) -> PhotoCount? { photos.withLock(\.self)?.count(in: plan) }
+
     /// Whether a run of this plan would wait for the user before it replaces or removes copies.
     public func isHeld(_ plan: ChangePlan.Source) -> Bool { protection(for: plan).isHeld }
 
@@ -516,7 +519,10 @@ public final class RunCoordinator: Sendable {
         let budget = places.photos == nil ? preset.downloadBudget ?? Preset.defaultDownloadBudget : .max
         let needed = Self.spaceNeeded(for: plan, preset.strategy, held: held, downloadBudget: budget)
         let free = try await onControl { try store.freeSpace() }
-        guard needed <= free else { throw RunFailure.notEnoughSpace(needed: needed, free: free) }
+        // Nobody knows how many photos are on this Mac, and the others need no space. If it gets too full, the run ends
+        // without damage.
+        let isKnown = places.photos == nil || preset.cloudMode != .localOnly
+        guard needed <= free || !isKnown else { throw RunFailure.notEnoughSpace(needed: needed, free: free) }
 
         let lane = CloudLane(
             session: cloud, downloads: .init("Glider downloads", threads: preset.concurrency.downloads ?? ConcurrencyLimits.cloud.start),

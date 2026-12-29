@@ -275,8 +275,14 @@ struct CopyPhase: Sendable {
             if try await !isLeftForCloud(work) { portion.finish() }
             return try await ledger.commitIfDue()
         } catch CloudError.noSpace where isCounted {
-            // It is on this Mac, but waits for space like those that are not.
-            cloud.late.add(.file(work), isMissing: false)
+            // If it is on this Mac, it waits for space like those that are not. Nobody has asked until now.
+            do {
+                if try await isHere(work) { cloud.late.add(.file(work), isMissing: false) } else if try await !isLeftForCloud(work) { portion.finish() }
+            } catch {
+                guard let reason = RunReport.Reason(error) else { throw error }
+                await ledger.omit([.init(item: work.reportItem, reason: reason)])
+                portion.finish()
+            }
             return try await ledger.commitIfDue()
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
@@ -357,6 +363,11 @@ struct CopyPhase: Sendable {
             if isDownload { throw CloudError.stalled }
             throw SourceError.failed(work.path, errno: ETIMEDOUT)
         }
+    }
+
+    private func isHere(_ work: Work) async throws -> Bool {
+        guard let access = work.source.access as? PhotoAccess else { return true }
+        return try await reading(work) { job, watch in try access.isHere(work.path, watch: watch, checkpoint: job.checkpoint) }
     }
 
     func stage(_ work: Work, _ portion: ProgressPortion, _ room: CopyRoom? = nil) async throws -> StagedCopy {

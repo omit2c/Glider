@@ -38,7 +38,7 @@ It would be a failure if Glider filled up the Mac, removed good copies because a
 | Versions of an edited photo | Original and edited |
 | Albums | A setting per preset: as a list, as folders with copies, or not at all. The list is the default |
 | Shared albums | Off, can be turned on per preset. They get a folder of their own |
-| When the Mac is full | The backup ends, says how much is left, and the next one goes on |
+| When the Mac is full | The backup waits until Photos gives space back, and goes on by itself |
 | Viewer on the NAS | Synology Photos. How it shows the files does not decide anything here, saving them does |
 
 ## What we know
@@ -48,7 +48,7 @@ Measured with the [Photos Probe](../../../Experiments/PhotosProbe/README.md) on 
 - Going through all items with all their files takes about 3 ms per item, so every backup can look at everything.
 - Without network access, a request for an original that is only in iCloud is refused within 0.02 s with error 3164. That is the only official way to tell.
 - All downloads had exactly the size that macOS 27 announces. Older versions of macOS announce none.
-- 41 downloads were all still on the Mac right afterwards. Apple offers no call to release them. Its engineers say that macOS makes room when it needs it. **We have not seen that yet.**
+- 41 downloads were all still on the Mac right afterwards. Apple offers no call to release them. Its engineers say that macOS makes room when it needs it. An hour later, none of them was left.
 - Downloads made Photos report about two thirds of these items as changed.
 - 1 to 6 MB/s, the best with 4 downloads at once. A small sample.
 - Items of shared albums have no size. They answer without network access, but take about 5 s, so Photos probably fetches them anyway.
@@ -79,7 +79,7 @@ A new preset offers **Files and Folders** or **Photos**. The kind cannot be chan
 
 Glider asks for access to Photos when the user creates the preset, never during a backup. Without full access it explains what to do in System Settings.
 
-The preview shows how many items and bytes are new, how many have to come from iCloud, and that a large library takes several backups if it does not fit. The overview shows "3,120 of 8,700 photos backed up" until everything is there once.
+The preview shows how many items and bytes are new, and what happens if a large library does not fit. It does not show how many have to come from iCloud. Photos only tells by handing out the contents, and for an original that is on the Mac, that took 5 seconds in the probe. During the backup, the first pass finds out: what is refused is downloaded afterwards. The overview shows "3,120 of 8,700 photos backed up" until everything is there once.
 
 The editor says that photos in a locked Hidden album are missing, and that a Shared Library is included.
 
@@ -164,6 +164,7 @@ Photos that failed to download come last in the next backup. Otherwise a few of 
 Known limits:
 
 - Temporary copies of files below 64 MB that are on the Mac already do not count. Together, they can use up about 1 GB of the reserve for a moment.
+- With **Only what is on this Mac**, edits whose new version is only in iCloud count as changes until they are here. After very many of them, a backup asks for confirmation again and again. For the same reason, it does not check in advance whether the destination has enough space.
 - If the destination is on the disk of the Mac itself, the copies there only count once they are written.
 - Apps cannot find out where the library is. If it is on another drive, Glider does not know how full that one is.
 

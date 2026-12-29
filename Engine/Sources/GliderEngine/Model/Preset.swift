@@ -30,6 +30,8 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
         }
 
         static let photosName = "Photos"
+        /// Where the photos are in a backup. A photo preset has other folders next to it, which only go with them.
+        public static let photosFolder = try! RelativePath(photosName)
 
         public init(id: UUID = UUID(), photos: PhotoSettings) {
             self.id = id

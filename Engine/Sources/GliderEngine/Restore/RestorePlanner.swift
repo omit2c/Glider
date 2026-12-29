@@ -49,9 +49,9 @@ struct RestorePlanner {
 
         let entries = Dictionary(units.flatMap(\.entries).map { ($0.id, $0) }) { first, _ in first }
         for omission in try await catalog.omissions(in: run) {
-            guard let part = parts.first(where: { part in
-                sources.first { $0.id == omission.sourceID }?.folderName == part.source.description
-            }), part.source.appending(omission.path).isInside(part.path) else { continue }
+            let source = sources.first { $0.id == omission.sourceID }?.folderName
+            guard parts.contains(where: { $0.source.description == source && $0.source.appending(omission.path).isInside($0.path) })
+            else { continue }
             if let entry = omission.fallback.flatMap({ entries[$0] }) {
                 plan.substitutes.append(.init(omission: omission, version: entry))
             } else {
@@ -81,6 +81,19 @@ struct RestorePlanner {
                 return ([Part(source: name, path: name.appending(entry.path), entries: [entry])], last)
             }
             return ([try await part(entry.path, at: last, source)], last)
+        case .photo(let id, let run):
+            guard let entry = try await catalog.entry(id), let source = sources.first(where: { $0.id == entry.sourceID }) else {
+                throw RestoreError.nothingToRestore
+            }
+            let last = if let run { run } else if let end = entry.endRun { max(entry.firstRun, end - 1) } else { try await catalog.latestRun()!.id }
+            let name = try RelativePath(source.folderName), path = name.appending(entry.path)
+            var parts = [Part(source: name, path: path, entries: [entry])]
+            for other in try await catalog.photoFiles(with: path) where other != path {
+                guard let source = sources.first(where: { other.isInside(try! RelativePath($0.folderName)) }), let below = other.belowSource else { continue }
+                let entries = try await catalog.item(below, at: last, source: source.id)
+                try parts.append(Part(source: RelativePath(source.folderName), path: other, entries: entries))
+            }
+            return (parts, last)
         }
     }
 

@@ -137,6 +137,23 @@
         }
       }
     },
+    "NSPhotoLibraryUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider backs up your photos and videos if you create a preset for them. It only reads them and never changes your library."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sichert deine Fotos und Videos, wenn du ein Preset dafür anlegst. Es liest sie nur und ändert nie etwas an deiner Mediathek."
+          }
+        }
+      }
+    },
     "NSRemovableVolumesUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {

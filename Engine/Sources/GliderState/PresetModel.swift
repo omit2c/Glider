@@ -37,6 +37,10 @@ import Observation
     public internal(set) var lastComplete: Catalog.Run?
     /// Of the newest run that counts as a state.
     public internal(set) var omissions: [OmittedItem] = []
+    /// How much of the Photos library the last backup has left in the backup. Empty for folders.
+    public internal(set) var photos: PhotoProgress?
+    /// Files of photos that are not in the library any more, although Photos has not said that they were deleted.
+    public internal(set) var missingPhotos: [RelativePath] = []
     /// Of the copies, as far as they were read again.
     public internal(set) var health = BackupHealth()
 
@@ -53,10 +57,14 @@ import Observation
     }
 
     public var isBusy: Bool { job != nil || isQueued }
+    /// Also for a preset that was connected to a backup of photos and can only restore.
+    public var isPhotos: Bool { preset.photos != nil || photos != nil }
     public var hasBackup: Bool { preset.backupSetID != nil }
 
     /// Without what the user has ignored or excluded since.
     public var suggestions: [FolderSuggestion] {
+        // Photos are in folders by month, and nobody wants to leave out one of them.
+        guard preset.photos == nil else { return [] }
         let excluded = preset.rules.compactMap { rule -> RelativePath? in
             if rule.isEnabled, case .path(let path) = rule.kind { path } else { nil }
         }
@@ -68,6 +76,12 @@ import Observation
     public var spaceWarning: SpaceHistory.Warning? { space.flatMap(spaceHistory.warning) }
 
     public var openOmissions: [OmittedItem] { omissions.filter { !$0.isAccepted } }
+
+    /// Without photos that only wait for space on this Mac. Those can be thousands, and nothing is wrong with them.
+    public var problems: [OmittedItem] { openOmissions.filter { !$0.waitsForSpace } }
+
+    /// The library is not in the backup completely, and the only reason is that the Mac has too little space.
+    public var isWaitingForSpace: Bool { photos.map { $0.left > 0 } == true && !openOmissions.isEmpty && problems.isEmpty }
 
     public enum Status: Hashable, Sendable {
         case working, queued, neverRun, complete
@@ -118,10 +132,15 @@ import Observation
 
     public var holds: [Hold] {
         guard let report else { return [] }
-        return Self.holds(report.held, report.deletionBlocks)
+        return Self.holds(report.held, report.deletionBlocks, isPhotos: preset.photos != nil)
     }
 
-    nonisolated static func holds(_ held: [RelativePath: ChangePlan.Extent], _ blocks: [RelativePath: ChangePlan.DeletionBlock]) -> [Hold] {
+    nonisolated static func holds(
+        _ held: [RelativePath: ChangePlan.Extent], _ blocks: [RelativePath: ChangePlan.DeletionBlock], isPhotos: Bool
+    ) -> [Hold] {
+        var blocks = blocks
+        // One library fills several folders, but is only one question.
+        if isPhotos, blocks[Preset.Source.photosFolder] != nil { blocks = blocks.filter { $0.key == Preset.Source.photosFolder } }
         var holds = held.mapValues { Hold.Reason.manyChanges($0) }
         for (source, block) in blocks {
             switch block {
@@ -145,6 +164,9 @@ public struct OmittedItem: Hashable, Sendable, Identifiable {
     public var hasOlderVersion: Bool
 
     public var id: RelativePath { path }
+
+    /// A photo that comes with one of the next backups.
+    public var waitsForSpace: Bool { code == "waitsForLocalSpace" }
 
     /// Some reasons call for a decision about the whole backup.
     public var canBeAccepted: Bool { !["awaitingConfirmation", "destinationChanged", "copyDamaged", "waitsForLocalSpace"].contains(code) }

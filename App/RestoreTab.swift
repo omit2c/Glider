@@ -58,7 +58,7 @@ private struct BrowserView: View {
             if let selected, !selected.isFolder {
                 Divider()
                 VersionList(browser: browser, item: selected, show: { look.show($0.entry) }) { version in
-                    restore(.version(version.id), name: selected.name)
+                    restore(isPhoto(selected) ? .photo(version.id, run: nil) : .version(version.id), name: selected.name)
                 }
                 .frame(height: 170)
             }
@@ -148,7 +148,7 @@ private struct BrowserView: View {
         Table(shown, selection: $selection) {
             TableColumn("Name") { item in
                 HStack {
-                    ItemIcon(symbol: item.symbol, color: item.isFolder ? .accentColor : .secondary)
+                    ItemIcon(symbol: model.isPhotos && item.symbol == "doc" ? "photo" : item.symbol, color: item.isFolder ? .accentColor : .secondary)
                     Text(browser.results == nil ? item.name : item.fullPath).lineLimit(1).truncationMode(.middle)
                     if item.isSubstitute { Text("older version").font(.caption).foregroundStyle(.secondary) }
                     if item.isGone { Text("removed").font(.caption).foregroundStyle(.secondary) }
@@ -212,8 +212,13 @@ private struct BrowserView: View {
         .padding(12)
     }
 
+    /// The lists of a photo backup are at the top, and everything else in it belongs to a photo.
+    private func isPhoto(_ item: StateBrowser.Item) -> Bool { model.isPhotos && !item.isFolder && item.entry.path.parent != nil }
+
     private func restore(_ item: StateBrowser.Item) {
-        if let run = browser.run, browser.results == nil {
+        if isPhoto(item) {
+            restore(.photo(item.entry.id, run: browser.results == nil ? browser.run?.id : nil), name: item.name)
+        } else if let run = browser.run, browser.results == nil {
             restore(.item(item.entry.path, source: item.source.id, run: run.id), name: item.name)
         } else {
             restore(.version(item.entry.id), name: item.name)

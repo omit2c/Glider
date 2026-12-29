@@ -16,6 +16,8 @@
 	<string>macOS counts the name of a Wi-Fi network as a location. Glider needs it to back up only in the networks you choose.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>macOS counts the name of a Wi-Fi network as a location. Glider needs it to back up only in the networks you choose.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Glider backs up your photos and videos if you create a preset for them. It only reads them and never changes your library.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Glider backs up the files you choose. It needs access to your Desktop if you add it to a backup.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

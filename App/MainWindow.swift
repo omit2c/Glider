@@ -36,7 +36,7 @@ struct MainWindow: View {
                 ContentUnavailableView {
                     Label("No Presets", systemImage: "externaldrive")
                 } description: {
-                    Text("A preset says which folders to back up, where to and how.")
+                    Text("A preset says what to back up, where to and how.")
                 } actions: {
                     Button("New Preset…") { navigation.sheet = .newPreset }.prominent()
                     Button("Connect Existing Backup…") { navigation.sheet = .connect }

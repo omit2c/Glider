@@ -53,6 +53,7 @@ struct PreviewSheet: View {
                         .padding([.horizontal, .top], 16)
                 }
                 ForEach(result.holds) { HoldBanner(hold: $0, preview: preview) }
+                if let photos = result.photos, photos.toCopy > 0 { PhotosBanner(photos: photos, mode: preview.model.preset.cloudMode) }
                 if categories(result).isEmpty {
                     if result.isComplete, result.holds.isEmpty {
                         ContentUnavailableView(
@@ -61,7 +62,7 @@ struct PreviewSheet: View {
                         Spacer()
                     }
                 } else {
-                    CategoryList(categories(result), counts: result.counts, selection: $selection) { ($0.title, $0.symbol) } rows: { category in
+                    CategoryList(categories(result), counts: result.counts, selection: $selection) { ($0.title(isPhotos: isPhotos), $0.symbol) } rows: { category in
                         rows(result, category)
                     }
                 }
@@ -71,14 +72,16 @@ struct PreviewSheet: View {
         }
     }
 
+    private var isPhotos: Bool { preview.model.isPhotos }
+
     private func categories(_ result: PreviewModel.Result) -> [PreviewModel.Category] {
         PreviewModel.Category.allCases.filter { result.counts[$0, default: 0] > 0 }
     }
 
     @ViewBuilder private func rows(_ result: PreviewModel.Result, _ category: PreviewModel.Category) -> some View {
         if let rows = result.rows[category] {
-            CategoryRows(rows, count: result.counts[category] ?? 0, explanation: category.explanation, total: category.total(result.summary)) { row in
-                ItemIcon(symbol: category.hasUnknownKinds ? category.symbol : row.isFolder ? "folder" : "doc")
+            CategoryRows(rows, count: result.counts[category] ?? 0, explanation: category.explanation(isPhotos: isPhotos), total: category.total(result.summary)) { row in
+                ItemIcon(symbol: category.hasUnknownKinds ? category.symbol : row.isFolder ? "folder" : isPhotos ? "photo" : "doc")
                 PathText(path: row.path)
             }
         }
@@ -222,6 +225,28 @@ struct CategoryRows<Name: View>: View {
     }
 }
 
+/// What the numbers below do not tell: how many photos these files are, and where they come from.
+private struct PhotosBanner: View {
+    let photos: PhotoCount
+    let mode: CloudMode
+
+    var body: some View {
+        HStack(alignment: .top) {
+            Image(systemName: "photo.on.rectangle").foregroundStyle(.secondary).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(photos.toCopy) of \(photos.items) photos and videos are new or changed.")
+                Text(mode == .localOnly
+                    ? "Photos does not say in advance which of them are only in iCloud. The backup leaves those out and lists them."
+                    : "Photos does not say in advance which of them are only in iCloud. The backup downloads those. If this Mac gets full, it waits until macOS has freed up space, or the next backup goes on.")
+                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        Divider()
+    }
+}
+
 private struct HoldBanner: View {
     let hold: PresetModel.Hold
     let preview: PreviewModel
@@ -230,9 +255,9 @@ private struct HoldBanner: View {
     var body: some View {
         HStack(alignment: .top) {
             Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
-            HoldText(hold: hold)
+            HoldText(hold: hold, isPhotos: preview.model.isPhotos)
             Spacer()
-            Button(hold.needsSecondLook ? "This Is Correct" : "Allow…") {
+            Button(!hold.needsSecondLook ? "Allow…" : preview.model.isPhotos && hold.reason == .newFolder ? "Same Library" : "This Is Correct") {
                 if hold.needsSecondLook { allow() } else { isAsking = true }
             }
             .disabled(preview.isRunning)
@@ -263,8 +288,10 @@ private struct HoldBanner: View {
 }
 
 extension PreviewModel.Category {
-    var title: LocalizedStringKey {
+    func title(isPhotos: Bool) -> LocalizedStringKey {
         switch self {
+        case .outOfScope where isPhotos: "Not found"
+        case .removed where isPhotos: "Deleted in Photos"
         case .new: "New"
         case .changed: "Changed"
         case .toVerify: "To compare"
@@ -297,8 +324,10 @@ extension PreviewModel.Category {
     /// Nobody looked at these items, so they may be files or folders.
     var hasUnknownKinds: Bool { self == .excluded || self == .unreadable }
 
-    var explanation: LocalizedStringKey {
+    func explanation(isPhotos: Bool) -> LocalizedStringKey {
         switch self {
+        case .outOfScope where isPhotos: "These files are not in Photos any more, but Photos has not said that they were deleted. Their copies stay."
+        case .removed where isPhotos: "These photos were deleted, or their edits were undone. The strategy of the preset decides what happens to their copies."
         case .new: "These items are not in the backup yet."
         case .changed: "The backup has an earlier version of these files."
         case .toVerify: "These files look unchanged but may have been replaced. Glider compares their contents and copies only what differs."

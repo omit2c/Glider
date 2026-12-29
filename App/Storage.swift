@@ -55,7 +55,7 @@ struct SpaceWarning: View {
                     Button("Show Details…") { navigation.sheet = .storage(StorageDetails(of: model, in: app)) }
                 } label: {
                     Text("Make room before backups fail")
-                    Text(model.preset.strategy == .versioned
+                    Text(model.isPhotos ? "Choose a larger destination, or remove what you do not need any more." : model.preset.strategy == .versioned
                         ? "Exclude folders you do not need, or keep earlier versions for a shorter time."
                         : "Exclude folders you do not need, or remove deleted files from the backup.")
                 }
@@ -188,7 +188,7 @@ struct StorageSheet: View {
                     }
                 } rows: { category in
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(category == .folders
+                        Text(details.model.isPhotos ? "What takes up the most space in the backup, with all versions." : category == .folders
                             ? "What each folder takes up in the backup, with all versions. Right-click a folder to exclude it."
                             : "The files that take up the most space in the backup, with all versions. Right-click a file to exclude it.")
                             .padding(.horizontal, 16)

@@ -15,6 +15,8 @@ import Observation
     @ObservationIgnored let files: AppFiles
     @ObservationIgnored let presetFiles: PresetFiles
     @ObservationIgnored let cloud: any CloudAccess
+    /// Empty if this version of macOS does not say enough about it.
+    @ObservationIgnored let photos: (any PhotoLibrary)?
     @ObservationIgnored private let describe: (any Error) -> String
     @ObservationIgnored private var macID: String?
     @ObservationIgnored private var queue: [BackupRequest] = []
@@ -35,18 +37,21 @@ import Observation
 
     /// `describe` turns an error into a text for the user.
     public convenience init(
-        folder: URL = defaultFolder, cloud: any CloudAccess = ICloudAccess(), describe: @escaping (any Error) -> String = { "\($0)" }
+        folder: URL = defaultFolder, cloud: any CloudAccess = ICloudAccess(), photos: (any PhotoLibrary)? = nil,
+        describe: @escaping (any Error) -> String = { "\($0)" }
     ) {
-        self.init(folder: folder, cloud: cloud, destinations: Destinations(), describe: describe)
+        self.init(folder: folder, cloud: cloud, photos: photos, destinations: Destinations(), describe: describe)
     }
 
     init(
-        folder: URL, cloud: any CloudAccess = ICloudAccess(), destinations: any DestinationAccess, describe: @escaping (any Error) -> String = { "\($0)" }
+        folder: URL, cloud: any CloudAccess = ICloudAccess(), photos: (any PhotoLibrary)? = nil, destinations: any DestinationAccess,
+        describe: @escaping (any Error) -> String = { "\($0)" }
     ) {
         self.destinations = destinations
         files = AppFiles(folder: folder)
         presetFiles = PresetFiles(files.presets)
         self.cloud = cloud
+        self.photos = photos
         self.describe = describe
     }
 
@@ -157,7 +162,7 @@ import Observation
 
     private func forgetResults(of model: PresetModel) {
         (model.report, model.failure, model.cleanupReport, model.integrityReport) = (nil, nil, nil, nil)
-        (model.runs, model.lastComplete, model.omissions, model.found) = ([], nil, [], [])
+        (model.runs, model.lastComplete, model.omissions, model.found, model.photos, model.missingPhotos) = ([], nil, [], [], nil, [])
         model.health = BackupHealth()
         (model.space, model.spaceHistory, model.storage) = (nil, SpaceHistory(), nil)
         setAttempt(nil, of: model)
@@ -222,6 +227,8 @@ import Observation
             let catalog = try catalog(of: model.preset)
             model.runs = try await catalog.runsByFolder().values.filter(\.isBackup).sorted { $0.id > $1.id }
             model.lastComplete = try await catalog.lastCompleteRun()
+            model.photos = try await catalog.photoProgress()
+            model.missingPhotos = model.photos == nil ? [] : try await catalog.missingPhotos()
             if let id = model.preset.backupSetID {
                 model.health = try await BackupHealth(of: id, catalogFolder: files.catalogs, catalog)
                 if model.space == nil, let history = SpaceHistory.read(SpaceHistory.file(for: id, in: files.catalogs)) {
@@ -351,7 +358,7 @@ import Observation
     ) throws -> RunCoordinator {
         try RunCoordinator(
             preset: preset, profiles: profiles, catalogFolder: files.catalogs, writer: writer(), approvals: approvals,
-            acceptingUnclear: acceptingUnclear, cloud: cloud, throttle: model?.throttle,
+            acceptingUnclear: acceptingUnclear, cloud: cloud, photos: photos, throttle: model?.throttle,
             connect: { [destinations] in (try? await destinations.connect($0, asksForLogin: false)) ?? nil },
             save: { [presetFiles] preset in
                 let saved = try presetFiles.savePlace(from: preset)
@@ -478,6 +485,12 @@ import Observation
 
     /// Everything that the rules exclude now.
     public func excludedFiles(of model: PresetModel) -> CleanupAction { .excludedFiles(model.preset.matcher(profiles: profiles)) }
+
+    /// Photos that are not in the library any more, although Photos has never said that they were deleted. From now on,
+    /// the strategy of the preset decides about their copies.
+    public func treatMissingAsDeleted(in model: PresetModel) {
+        startBackup(model, approvals: [Preset.Source.photosFolder: Approval(deletedPhotos: Set(model.missingPhotos))])
+    }
 
     public func startCleanup(_ plan: CleanupPlan, of model: PresetModel) {
         start(.cleanup, for: model) { [self] in

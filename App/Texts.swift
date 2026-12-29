@@ -65,12 +65,16 @@ enum Texts {
         case .complete: return model.attempt.map { String(localized: "Backed up \(recent($0.date, inSentence: true))") } ?? ""
         case .needsAttention:
             if !model.holds.isEmpty { return String(localized: "Waiting for your decision") }
+            if !model.health.hasNews, model.isWaitingForSpace, let photos = model.photos { return progress(photos) }
             return model.health.hasNews
-                ? String(localized: "Some copies are damaged") : String(localized: "\(model.openOmissions.count) files are missing")
+                ? String(localized: "Some copies are damaged") : String(localized: "\(model.problems.count) files are missing")
         case .failed: return String(localized: "The last backup failed")
         case .stopped: return String(localized: "The last backup was stopped")
         }
     }
+
+    /// Until everything is there once.
+    static func progress(_ photos: PhotoProgress) -> String { String(localized: "\(photos.backedUp) of \(photos.items) photos backed up") }
 
     static func strategy(_ strategy: Strategy) -> String {
         switch strategy {
@@ -80,24 +84,37 @@ enum Texts {
         }
     }
 
-    static func explanation(_ strategy: Strategy) -> String {
-        switch strategy {
+    static func explanation(_ strategy: Strategy, isPhotos: Bool) -> String {
+        if isPhotos {
+            return switch strategy {
+            case .mirror: String(localized: "Deleted photos move to a separate folder. An edited version is replaced by the next one.")
+            case .incremental: String(localized: "Photos you delete stay in the backup. An edited version is replaced by the next one.")
+            case .versioned: String(localized: "Also keeps every deleted photo and every earlier edited version. You can go back to any earlier backup.")
+            }
+        }
+        return switch strategy {
         case .mirror: String(localized: "The backup looks like your folders. Deleted files move to a separate folder. Changed files are replaced.")
         case .incremental: String(localized: "Changed files are replaced. Files you delete stay in the backup.")
         case .versioned: String(localized: "Keeps the previous version of every changed or deleted file. You can go back to any earlier backup.")
         }
     }
 
-    static func cloudMode(_ mode: CloudMode) -> String {
-        switch mode {
+    static func cloudMode(_ mode: CloudMode, isPhotos: Bool) -> String {
+        if isPhotos { return mode == .localOnly ? String(localized: "Only what is on this Mac") : String(localized: "Download and back up") }
+        return switch mode {
         case .saveSpace: String(localized: "Save space")
         case .keepLocal: String(localized: "Keep downloaded files")
         case .localOnly: String(localized: "Local files only")
         }
     }
 
-    static func explanation(_ mode: CloudMode) -> String {
-        switch mode {
+    static func explanation(_ mode: CloudMode, isPhotos: Bool) -> String {
+        if isPhotos {
+            return mode == .localOnly
+                ? String(localized: "Downloads nothing. Photos that are only in iCloud are left out and listed.")
+                : String(localized: "Downloads photos that are only in iCloud. They stay in Photos until macOS removes them again to free up space. If this Mac gets full, Glider waits for that.")
+        }
+        return switch mode {
         case .saveSpace: String(localized: "Downloads files that are only in iCloud, backs them up and removes the download again.")
         case .keepLocal: String(localized: "Downloads files that are only in iCloud and leaves them on this Mac.")
         case .localOnly: String(localized: "Downloads nothing. Files that are only in iCloud are left out and listed.")
@@ -171,7 +188,9 @@ enum Texts {
         switch notice {
         case .failed: model.failure.map(error) ?? String(localized: "The last backup failed")
         case .decision: String(localized: "Many files changed or are gone. Glider needs your decision before it changes the backup.")
-        case .filesMissing: String(localized: "\(model.openOmissions.count) files are missing in the last backup")
+        case .filesMissing where model.isWaitingForSpace:
+            model.photos.map { String(localized: "\(progress($0)). This Mac has no space for more, so the next backup goes on.") } ?? ""
+        case .filesMissing: String(localized: "\(model.problems.count) files are missing in the last backup")
         case .damaged: String(localized: "Some copies in the backup are damaged or missing. Open Glider to see which.")
         case .login: String(localized: "The server asks for a login. Open Glider to enter it.")
         case .overdue: String(localized: "There has been no backup for more than 10 days, because the destination was not there.")
@@ -345,8 +364,16 @@ enum Texts {
         }
     }
 
-    static func block(_ block: ChangePlan.DeletionBlock) -> String {
-        switch block {
+    static func block(_ block: ChangePlan.DeletionBlock, isPhotos: Bool) -> String {
+        if isPhotos {
+            return switch block {
+            case .incompleteScan: String(localized: "Not all photos could be read, so nothing is deleted in the backup.")
+            case .sourceMissing: String(localized: "The Photos library could not be read. Its backup stays as it is.")
+            case .sourceEmpty: String(localized: "The Photos library is empty now. Its backup stays as it is until you confirm that.")
+            case .sourceReplaced: String(localized: "Most photos in the backup are not in this library. Nothing is copied or removed until you say that it is the same library. For another one, create a new preset.")
+            }
+        }
+        return switch block {
         case .incompleteScan: String(localized: "Not everything could be read, so nothing is deleted in the backup.")
         case .sourceMissing: String(localized: "The folder could not be found or opened. Its backup stays as it is.")
         case .sourceEmpty: String(localized: "The folder is empty now. Its backup stays as it is until you confirm that.")
