@@ -327,6 +327,19 @@ import Testing
         try await requireEverything(setup, "\(point)")
     }
 
+    /// In the moment a volume goes away, macOS can answer with any code. What is left at its place is only the
+    /// empty mount point, and that must not look like another drive.
+    @Test func aVagueErrorIsStillALostConnection() async throws {
+        let setup = try await start()
+        let coordinator = setup.backup.coordinator(batchSize: 6, reconnects: [.milliseconds(20)], hook: at("staged:2") {
+            try setup.image.detach()
+            throw DestinationError.failed(nil, errno: EIO)
+        })
+        let report = await coordinator.run()
+        #expect(report.status == .failed)
+        #expect(report.failure as? DestinationError == .connectionLost, "\(String(describing: report.failure))")
+    }
+
     @Test func aRecoveryWhoseDestinationStaysAwayIsRepeatedLater() async throws {
         let setup = try await start()
         try await setup.backup.runUntilKilled(at: "archived:3")

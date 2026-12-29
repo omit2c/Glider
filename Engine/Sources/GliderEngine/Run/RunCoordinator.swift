@@ -411,6 +411,10 @@ public final class RunCoordinator: Sendable {
                 return try await (places, openStore(places))
             } catch where Self.isAnotherSet(error) {
                 lastError = error
+            } catch DestinationError.wrongVolume, DestinationError.missingDestination {
+                // The right volume was open a moment ago. What is left of it is an empty mount point or nothing, which
+                // must not look like another drive to the user.
+                lastError = DestinationError.connectionLost
             } catch where Self.mayComeBack(error) {
                 // The first error says more than "not there yet".
                 if case DestinationError.connectionLost = lastError {} else { lastError = error }

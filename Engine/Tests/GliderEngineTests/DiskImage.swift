@@ -39,15 +39,25 @@ final class DiskImage: Sendable {
         try mounted.withLock { mounted in
             guard let (place, device) = mounted else { return }
             mounted = nil
-            try Self.run("/sbin/umount", "-f", place.path)
-            try Self.run("/usr/bin/hdiutil", "detach", device)
+            try Self.run("/sbin/umount", "-f", place.path, unless: { !Self.isMounted(place) })
+            try Self.run("/usr/bin/hdiutil", "detach", device, unless: { !FileManager.default.fileExists(atPath: device) })
         }
     }
 
-    /// Tries again, because macOS now and then refuses to attach or detach an image while it is busy.
+    private struct ToolFailure: Error { var tool: String, arguments: [String], status: Int32 }
+
+    private static func isMounted(_ place: URL) -> Bool {
+        var volume = stat(), folder = stat()
+        guard lstat(place.path, &volume) == 0, lstat(place.deletingLastPathComponent().path, &folder) == 0 else { return false }
+        return volume.st_dev != folder.st_dev
+    }
+
+    /// Tries again for up to ten seconds, because macOS now and then refuses to attach or detach an image while it
+    /// is busy. A tool can also fail after it has done its work, so `isDone` is asked before each try.
     @discardableResult
-    private static func run(_ tool: String, _ arguments: String...) throws -> String {
-        for _ in 1...4 {
+    private static func run(_ tool: String, _ arguments: String..., unless isDone: () -> Bool = { false }) throws -> String {
+        for _ in 1...20 {
+            if isDone() { return "" }
             if let text = try? runOnce(tool, arguments) { return text }
             Thread.sleep(forTimeInterval: 0.5)
         }
@@ -63,7 +73,9 @@ final class DiskImage: Sendable {
         try process.run()
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw CocoaError(.executableLoad) }
+        guard process.terminationStatus == 0 else {
+            throw ToolFailure(tool: tool, arguments: arguments, status: process.terminationStatus)
+        }
         return text
     }
 }
