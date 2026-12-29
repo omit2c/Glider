@@ -7,27 +7,12 @@ struct MainWindow: View {
     @Environment(Navigation.self) private var navigation
     @State private var removing: PresetModel?
 
-    private enum SidebarItem: Hashable { case preset(Preset.ID), statistics }
-
-    private var sidebarSelection: Binding<SidebarItem?> {
-        Binding { navigation.showsStatistics ? .statistics : navigation.selection.map(SidebarItem.preset) } set: { new in
-            switch new {
-            case .preset(let id): navigation.selection = id
-            case .statistics: navigation.showsStatistics = true
-            case nil: (navigation.selection, navigation.showsStatistics) = (nil, false)
-            }
-        }
-    }
-
     var body: some View {
         @Bindable var navigation = navigation
         NavigationSplitView {
-            List(selection: sidebarSelection) {
+            List(selection: $navigation.selection) {
                 ForEach(app.presets) { model in
-                    PresetRow(model: model).contextMenu { menu(for: model) }.tag(SidebarItem.preset(model.id))
-                }
-                if !app.presets.isEmpty {
-                    Section { Label("Statistics", systemImage: "chart.xyaxis.line").tag(SidebarItem.statistics) }
+                    PresetRow(model: model).contextMenu { menu(for: model) }
                 }
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
@@ -43,7 +28,11 @@ struct MainWindow: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     UnreadablePresets()
-                    UpdateButton()
+                    HStack(spacing: 0) {
+                        UpdateButton()
+                        if !app.presets.isEmpty { StatisticsButton() }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         } detail: {
@@ -169,6 +158,18 @@ struct StatusIcon: View {
     private func icon(_ symbol: String, _ color: Color, _ label: LocalizedStringKey) -> some View {
         // Colors do not show on the accent color of a selected row.
         Image(systemName: symbol).foregroundStyle(background == .increased ? .white : color).accessibilityLabel(Text(label))
+    }
+}
+
+private struct StatisticsButton: View {
+    @Environment(Navigation.self) private var navigation
+
+    var body: some View {
+        GlassIcon("Statistics", symbol: "chart.xyaxis.line") { navigation.showsStatistics = true }
+            .foregroundStyle(navigation.showsStatistics ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            .help("Statistics")
+            .accessibilityAddTraits(navigation.showsStatistics ? .isSelected : [])
+            .padding(10)
     }
 }
 

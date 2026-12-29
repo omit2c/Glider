@@ -205,7 +205,7 @@ Glider measures the space after every backup. It warns you when little is left, 
 
 ## Statistics
 
-**Statistics** in the sidebar shows what the records of your backups tell about your files: how much they have grown, on which days you backed up, at which hours files change, how old they are, what takes up the most space and which files change most often. Move the pointer over a chart to read single values. With several presets, choose one at the top right or look at all of them together. A part only appears once there is enough to show.
+The chart button at the bottom right of the sidebar opens the statistics. They show what the records of your backups tell about your files: how much they have grown, on which days you backed up, at which hours files change, how old they are, what takes up the most space and which files change most often. Move the pointer over a chart to read single values. With several presets, choose one at the top right or look at all of them together. A part only appears once there is enough to show.
 
 - **Files that exist only in the backup** are gone from the folders you back up, and no other file there has the same contents. A file you only renamed or moved does not count.
 - **When files change** counts days and not files, so that unpacking one large archive does not outweigh a year of work. For photos, it is the time they were taken.
