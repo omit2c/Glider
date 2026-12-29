@@ -14,7 +14,7 @@ public struct FinderFlags: OptionSet, Hashable, Sendable, Codable {
 }
 
 /// What `lstat` says about one item, without opening it.
-public struct FileFacts: Hashable, Sendable {
+public struct FileFacts: Hashable, Sendable, Codable {
     public var kind: FileKind
     public var size: Int64
     public var modifiedNanoseconds: Int64

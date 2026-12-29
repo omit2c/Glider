@@ -195,6 +195,96 @@ import Testing
         try await backup.requireConsistency("\(point)")
     }
 
+    // MARK: The next run
+
+    /// Stops at the first of these points, and `file` is on this Mac by then.
+    private func stop(_ backup: BackupFixture, at name: String = "recorded") async throws {
+        let report = await backup.run { if $0.name == name { throw CancellationError() } }
+        #expect(report.status == .canceled && report.released.files == 0)
+        #expect(report.keptDownloads.values.allSatisfy { $0 == .unfinished } && !report.keptDownloads.isEmpty)
+    }
+
+    @Test(arguments: ["staged", "recorded", "releasing"], [false, true])
+    func theNextRunReleasesWhatAStoppedOneHasLeft(_ point: String, _ isServer: Bool) async throws {
+        let backup = try start()
+        try await stop(backup, at: point)
+        let local = try ["file", "other"].filter { try !backup.isOffloaded($0) }
+        #expect(!local.isEmpty)
+        let report = await backup.run(checksCompleted: isServer)
+        #expect(report.status == .complete, "\(String(describing: report.failure))")
+        #expect(report.released.files == 2 && report.keptDownloads.isEmpty, "\(report.keptDownloads)")
+        #expect(try backup.isOffloaded("file") && backup.isOffloaded("other"))
+        #expect(backup.cloud.requested.count == 2)
+        #expect(try backup.current() == ["file": "file contents of file", "other": "file contents of other"])
+        try await backup.requireConsistency()
+        let third = await backup.run()
+        #expect(third.copied.count == 0 && third.released.files == 0 && third.catalogUpdates == 0)
+    }
+
+    @Test func aStoppedNextRunLeavesThemToTheOneAfter() async throws {
+        let backup = try start()
+        try await stop(backup)
+        #expect(await backup.run { if $0.name == "releasing" { throw CancellationError() } }.status == .canceled)
+        #expect(await backup.run().status == .complete)
+        #expect(try backup.isOffloaded("file") && backup.isOffloaded("other"))
+    }
+
+    /// Nobody knows whether the user needs such a file on this Mac.
+    @Test(arguments: ["opened", "edited", "downloaded again", "replaced"])
+    func theNextRunKeepsWhatSomeoneHasTouched(_ change: String) async throws {
+        let backup = try start(), file = backup.source.appending(path: "file")
+        try await stop(backup)
+        switch change {
+        case "opened": setxattr(file.path, "com.apple.lastuseddate#PS", "now", 3, 0, 0)
+        case "edited": try backup.write("edited, and longer than before", to: "file")
+        case "downloaded again":
+            try backup.offload("file")
+            try backup.cloud.deliver(file)
+        default:
+            try backup.remove("file")
+            try backup.write("contents of file", to: "file")
+        }
+        for _ in 1...2 {
+            #expect(await backup.run().status == .complete)
+            #expect(try !backup.isOffloaded("file") && backup.isOffloaded("other"))
+        }
+        #expect(backup.cloud.released == ["other"])
+        try await backup.requireConsistency()
+    }
+
+    @Test func anotherModeForgetsEarlierDownloads() async throws {
+        let backup = try start()
+        try await stop(backup)
+        backup.saved.cloudMode = .keepLocal
+        #expect(await backup.run().status == .complete)
+        backup.saved.cloudMode = .saveSpace
+        #expect(await backup.run().status == .complete)
+        #expect(backup.cloud.released.isEmpty)
+    }
+
+    @Test func theNextRunTriesAgainWhatICloudWasNotReadyFor() async throws {
+        let backup = try start()
+        backup.cloud.change { $0.notUploaded = ["file"] }
+        try requireKept(await backup.run(), .notUploaded, backup)
+        backup.cloud.change { $0.notUploaded = [] }
+        let report = await backup.run()
+        #expect(report.released.files == 1 && report.keptDownloads.isEmpty)
+        #expect(try backup.isOffloaded("file"))
+    }
+
+    @Test(arguments: [false, true]) func theNextRunReleasesAnUntouchedPackage(_ isEdited: Bool) async throws {
+        let backup = try BackupFixture(.versioned)
+        for name in ["Note.rtfd/1", "Note.rtfd/sub/2"] { try backup.write("text of \(name)", to: name) }
+        try backup.offload("Note.rtfd")
+        try await stop(backup)
+        #expect(try !backup.isOffloaded("Note.rtfd"))
+        if isEdited { try backup.write("text of Note.rtfd/sub/3", to: "Note.rtfd/sub/2") }
+        #expect(await backup.run().status == .complete)
+        #expect(try backup.isOffloaded("Note.rtfd") != isEdited)
+        #expect(backup.cloud.released == (isEdited ? [] : ["Note.rtfd"]))
+        try await backup.requireConsistency()
+    }
+
     @Test func aPackagePublishedBeforeTheConnectionWasLostIsReleasedAfterwards() async throws {
         let backup = try BackupFixture(.versioned)
         for name in ["Note.rtfd/1", "Note.rtfd/sub/2"] { try backup.write("text of \(name)", to: name) }

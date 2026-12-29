@@ -126,6 +126,14 @@ struct RemoveButton: View {
 }
 
 extension View {
+    /// Inside a disclosure group, a form centers every row that is narrower than itself.
+    func fillsRow() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
+
+    /// Offers to show an item of a source where it is on this Mac. The whole row reacts, not only its text.
+    func showsInFinder(_ path: RelativePath, of preset: Preset) -> some View {
+        contentShape(.rect).contextMenu { Button("Show in Finder") { Finder.show(preset.url(of: path)) } }
+    }
+
     /// Liquid Glass for all buttons and button-like menus inside, on every macOS that has it. The toolbar brings its own.
     @ViewBuilder func glassButtons() -> some View {
         if #available(macOS 26, *) {
@@ -141,6 +149,16 @@ extension View {
         } else {
             if isProminent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
         }
+    }
+}
+
+@MainActor enum Finder {
+    /// Something that is gone by now has at least a folder where it was.
+    static func show(_ url: URL?) {
+        var url = url
+        while let missing = url, missing.path != "/", !FileManager.default.fileExists(atPath: missing.path) { url = missing.deletingLastPathComponent() }
+        guard let url, url.path != "/" else { return NSSound.beep() }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 }
 

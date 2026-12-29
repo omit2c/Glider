@@ -4,8 +4,9 @@ import Synchronization
 /// What one run has done with files in iCloud. Unlike the copy phase, it outlives a lost destination, so
 /// a file that was downloaded before can still be released afterwards.
 ///
-/// It lives only in memory. After a crash, nobody knows any more which files Glider has downloaded. They
-/// count as local from then on and are never released, which costs space but no contents.
+/// It lives only in memory. What is left at the end of a run goes into a `DownloadRecord` for the next one. After a
+/// crash, nobody knows any more which files Glider has downloaded. They count as local from then on and are never
+/// released, which costs space but no contents.
 final class CloudSession: Sendable {
     /// A file that Glider has fetched and not released yet, or a whole package.
     struct Download: Sendable {
@@ -23,6 +24,8 @@ final class CloudSession: Sendable {
         /// macOS may have offloaded a file during the run that the user had on this Mac before.
         var offloadedBefore: Set<RelativePath>?
         var downloads: [RelativePath: Download] = [:]
+        /// Not released for a reason that may be gone by the next run.
+        var forLater: [RelativePath: Download] = [:]
         var downloaded = ChangePlan.Total()
         var released = ChangePlan.Total()
         var kept: [RunReport.Item: RunReport.KeptReason] = [:]
@@ -50,13 +53,29 @@ final class CloudSession: Sendable {
         }
     }
 
+    // MARK: Between two runs
+
+    /// False until the first scan is complete. Nothing is known about earlier downloads before that.
+    var hasPlan: Bool { state.withLock { $0.offloadedBefore != nil } }
+
+    /// Takes over what an earlier run has downloaded.
+    func resume(_ downloads: [Download]) {
+        guard mode == .saveSpace else { return }
+        state.withLock { for download in downloads { $0.downloads[download.item.fullPath] = download } }
+    }
+
+    /// What the next run may still release.
+    var left: [Download] { state.withLock { Array($0.downloads.values) + $0.forLater.values } }
+
     // MARK: Downloads
 
     /// Called right after Glider has requested a download that nobody had asked for before.
     func requested(_ item: RunReport.Item, _ facts: FileFacts) {
         guard mode == .saveSpace else { return }
         state.withLock { state in
-            if state.offloadedBefore?.contains(item.fullPath) == true {
+            state.forLater[item.fullPath] = nil
+            // An earlier run may have fetched it, and macOS has offloaded it since the scan.
+            if state.offloadedBefore?.contains(item.fullPath) == true || state.downloads[item.fullPath] != nil {
                 state.downloads[item.fullPath] = Download(item: item, facts: facts, size: facts.size)
             } else {
                 state.kept[item] = .wasLocal
@@ -102,6 +121,7 @@ final class CloudSession: Sendable {
         state.withLock { state in
             guard let download = state.downloads.removeValue(forKey: path) else { return }
             state.kept[download.item] = reason
+            if reason.mayBeGoneLater { state.forLater[path] = download }
         }
     }
 
@@ -111,6 +131,16 @@ final class CloudSession: Sendable {
             report.released = state.released
             report.keptDownloads = state.kept
             for download in state.downloads.values { report.keptDownloads[download.item] = .unfinished }
+        }
+    }
+}
+
+extension RunReport.KeptReason {
+    /// What macOS refuses stays for good, and so does whatever may belong to the user.
+    fileprivate var mayBeGoneLater: Bool {
+        switch self {
+        case .stillDownloading, .notUploaded, .copyNotConfirmed: true
+        case .wasLocal, .sourceChanged, .refused, .unfinished: false
         }
     }
 }
