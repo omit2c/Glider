@@ -97,13 +97,18 @@ import SwiftUI
     /// long, because the next run copes with an interruption.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         services.autopilot.stop()
-        guard app.isWorking else { return .terminateNow }
+        guard app.isWorking || hasLiveActivity else { return .terminateNow }
         Task {
             await app.stopAll()
             if #available(macOS 27.3, *) { await LiveActivities.endAll() }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// Also for a moment after the job. macOS would keep showing it without Glider.
+    private var hasLiveActivity: Bool {
+        if #available(macOS 27.3, *) { LiveActivities.areShown } else { false }
     }
 }
 

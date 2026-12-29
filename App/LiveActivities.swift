@@ -30,6 +30,8 @@ import Observation
         }
     }
 
+    static var areShown: Bool { !Shown.activities.isEmpty }
+
     static func endAll() async { await show([]) }
 
     private static func show(_ jobs: [(attributes: JobAttributes, state: JobAttributes.ContentState)]) async {
