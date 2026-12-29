@@ -6,18 +6,24 @@ import SwiftUI
 struct ConnectSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(Navigation.self) private var navigation
+    @Environment(AutomationServices.self) private var services
     @Environment(\.dismiss) private var dismiss
     @State private var found: [FoundBackup]?
     @State private var isWorking = false
     @State private var failure: String?
     @State private var held: (backup: FoundBackup, record: WriterRecord)?
-    @State private var connected: (model: PresetModel, report: ImportReport)?
+    @State private var connected: (model: PresetModel, report: ImportReport, settings: SavedSettings?)?
+    @State private var usesSettings = true
     @State private var draft = PresetDraft()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Form {
-                if let connected { folders(connected.model, connected.report) } else { search }
+                if let connected {
+                    folders(connected.model, connected.report, connected.settings)
+                    if let settings = connected.settings { self.settings(settings) }
+                    problems(connected.report)
+                } else { search }
                 if let failure { Notice(verbatim: failure, .warning) }
             }
             .formStyle(.grouped)
@@ -33,8 +39,8 @@ struct ConnectSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 540, height: connected == nil && found == nil && failure == nil ? 210 : 420)
-        .interactiveDismissDisabled(isWorking)
+        .frame(width: 540, height: connected != nil ? 520 : found == nil && failure == nil ? 210 : 420)
+        .interactiveDismissDisabled(isWorking || connected != nil)
         .confirmationDialog("Use this backup on this Mac?", isPresented: isPresent($held), presenting: held) { held in
             Button("Take Over") { Task { await connect(held.backup, takingOver: held.record) } }
         } message: { held in
@@ -63,28 +69,68 @@ struct ConnectSheet: View {
         }
     }
 
-    private func folders(_ model: PresetModel, _ report: ImportReport) -> some View {
-        Group {
-            Section {
-                ForEach(report.sources) { source in
-                    LabeledContent {
-                        Button("Choose…") { Task { await choose(source.folderName) } }
-                    } label: {
-                        Text(source.folderName)
-                        Text(draft.preset.sources.first { $0.folderName == source.folderName }?.folder.lastKnownPath ?? String(localized: "Not backed up from this Mac"))
+    private func folders(_ model: PresetModel, _ report: ImportReport, _ settings: SavedSettings?) -> some View {
+        Section {
+            ForEach(report.sources) { source in
+                LabeledContent {
+                    Button("Choose…") { Task { await choose(source.folderName) } }
+                } label: {
+                    Text(source.folderName)
+                    if let folder = draft.preset.sources.first(where: { $0.folderName == source.folderName })?.folder.lastKnownPath {
+                        Text(Texts.place(folder))
+                    } else if let path = settings?.path(ofSource: source.folderName) {
+                        Text("Not backed up from this Mac. It was \(path) before.")
+                    } else {
+                        Text("Not backed up from this Mac")
                     }
                 }
-            } header: {
-                Text("Folders in “\(model.preset.name)”")
-            } footer: {
-                Text("Choose where these folders are on this Mac to continue the backup. You can restore files without that.")
             }
-            if !report.lost.isEmpty || !report.unknownRuns.isEmpty || !report.damagedCopies.isEmpty {
-                Section("Problems") {
-                    if !report.lost.isEmpty { Text("\(report.lost.count) versions are missing at the destination.") }
-                    if !report.unknownRuns.isEmpty { Text("\(report.unknownRuns.count) states cannot be shown.") }
-                    if !report.damagedCopies.isEmpty { Text("The newest record of the backup was damaged, so an older one was used.") }
+        } header: {
+            Text("Folders in “\(model.preset.name)”")
+        } footer: {
+            HStack {
+                Text("Choose where these folders are on this Mac to continue the backup. You can restore files without that.")
+                Spacer()
+                if let settings, !sameFolders(report, settings).isEmpty {
+                    Button("Use the Same Folders") {
+                        Task { await work { try draft.setSources(named: report.sources.map(\.folderName), from: settings) } }
+                    }
+                    .help("Uses the folders at the same places on this Mac")
                 }
+            }
+        }
+    }
+
+    /// The names that have no folder yet although there is one at the same place.
+    private func sameFolders(_ report: ImportReport, _ settings: SavedSettings) -> [String] {
+        report.sources.map(\.folderName).filter { name in
+            !draft.preset.sources.contains { $0.folderName == name } && settings.folder(ofSource: name) != nil
+        }
+    }
+
+    private func settings(_ settings: SavedSettings) -> some View {
+        Section("Settings") {
+            Toggle(isOn: $usesSettings) {
+                Text("Use the settings of this backup")
+                Text("As they were at the last backup, with exclusions, automation and speed limit.")
+            }
+            if usesSettings {
+                let rules = Set((settings.preset.rules + settings.profiles.flatMap(\.rules)).filter(\.isEnabled).map(\.kind)).count
+                LabeledContent("Exclusions", value: String(localized: "\(rules) rules"))
+                LabeledContent("Automation", value: Texts.automation(settings.preset.automation))
+                if let limit = settings.preset.speedLimit {
+                    LabeledContent("Speed limit", value: String(localized: "\(Texts.bytes(limit.bytesPerSecond))/s"))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func problems(_ report: ImportReport) -> some View {
+        if !report.lost.isEmpty || !report.unknownRuns.isEmpty || !report.damagedCopies.isEmpty {
+            Section("Problems") {
+                if !report.lost.isEmpty { Text("\(report.lost.count) versions are missing at the destination.") }
+                if !report.unknownRuns.isEmpty { Text("\(report.unknownRuns.count) states cannot be shown.") }
+                if !report.damagedCopies.isEmpty { Text("The newest record of the backup was damaged, so an older one was used.") }
             }
         }
     }
@@ -97,7 +143,8 @@ struct ConnectSheet: View {
 
     private func choose(_ name: String) async {
         guard let folder = await Panels.folder(
-            String(localized: "Choose"), message: String(localized: "Where is “\(name)” on this Mac?")) else { return }
+            String(localized: "Choose"), message: String(localized: "Where is “\(name)” on this Mac?"),
+            from: connected?.settings?.folder(ofSource: name)) else { return }
         await work { try draft.setSource(named: name, to: folder) }
     }
 
@@ -122,7 +169,10 @@ struct ConnectSheet: View {
         guard let model = connected?.model else { return }
         if let issue = draft.issues.first { return failure = Texts.issue(issue) }
         do {
-            if draft.preset != model.preset { try app.save(draft.result(besides: app.presets.map(\.preset))) }
+            var preset = draft.preset == model.preset ? model.preset : draft.result(besides: app.presets.map(\.preset))
+            if usesSettings, let settings = connected?.settings { preset = app.use(settings, in: preset) }
+            if preset != model.preset { try app.save(preset) }
+            if preset.automation?.hasTrigger == true, !preset.sources.isEmpty { services.notifications.ask() }
             navigation.selection = model.id
             navigation.tab = .restore
             dismiss()

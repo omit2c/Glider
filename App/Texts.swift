@@ -104,6 +104,19 @@ enum Texts {
         }
     }
 
+    /// What starts a backup, without the conditions.
+    static func automation(_ automation: Automation?) -> String {
+        var parts: [String] = []
+        switch automation?.schedule {
+        case .every(let minutes): parts.append(String(localized: "Every \(duration(.seconds(minutes * 60)))"))
+        case .at: parts.append(String(localized: "At fixed times"))
+        case nil: break
+        }
+        if automation?.startsAtLaunch == true { parts.append(String(localized: "After Glider is opened")) }
+        if automation?.startsOnConnect == true { parts.append(String(localized: "When the destination is connected")) }
+        return parts.isEmpty ? String(localized: "Only when I start it") : parts.joined(separator: " · ")
+    }
+
     static func issue(_ issue: PresetDraft.Issue) -> String {
         switch issue {
         case .noName: String(localized: "Enter a name.")

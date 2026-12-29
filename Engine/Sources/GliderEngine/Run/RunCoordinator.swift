@@ -39,6 +39,7 @@ public final class RunCoordinator: Sendable {
 
     private let preset: Mutex<Preset>
     private let matcher: RuleMatcher
+    private let profiles: [RuleProfile]
     private let catalogFolder: URL
     private let writer: Writer
     private let approvals: [RelativePath: Approval]
@@ -100,6 +101,7 @@ public final class RunCoordinator: Sendable {
         tuner = CopyTuner(preset.concurrency)
         self.throttle = throttle ?? Throttle(preset.speedLimit)
         matcher = preset.matcher(profiles: profiles)
+        self.profiles = profiles
         self.catalogFolder = catalogFolder
         self.writer = writer
         self.approvals = approvals
@@ -273,6 +275,8 @@ public final class RunCoordinator: Sendable {
         do { result = .success(try await catalogExport(ledger.catalog, to: store).publish()) } catch { result = .failure(error) }
         if case .failure(let error) = result, Self.mayComeBack(error) { throw error }
         // Nothing depends on this. The next run of this Mac takes over what is left.
+        let settings = SavedSettings(currentPreset, profiles: profiles, backupSet: store.backupSet.id)
+        try? await onControl { try store.save(settings) }
         try? await onControl {
             try store.clearStaging(of: ledger.run.folderName)
             try store.releaseClaim()

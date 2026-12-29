@@ -64,15 +64,7 @@ struct ProfileFile {
         let document = try JSONDecoder().decode(Document.self, from: Data(contentsOf: url))
         guard document.format == 1 else { throw PresetError.newerFormat(document.format) }
         let saved = Dictionary(document.profiles.map { ($0.id, $0) }) { first, _ in first }
-        let builtIn = RuleProfile.builtIn.map { profile in
-            guard let changed = saved[profile.id] else { return profile }
-            let states = Dictionary(changed.rules.map { ($0.id, $0.isEnabled) }) { first, _ in first }
-            var profile = profile
-            let known = Set(profile.rules.map(\.id))
-            for index in profile.rules.indices { profile.rules[index].isEnabled = states[profile.rules[index].id] ?? false }
-            profile.rules += changed.rules.filter { !known.contains($0.id) && !$0.id.hasPrefix(profile.id + ".") }
-            return profile
-        }
+        let builtIn = RuleProfile.builtIn.map { profile in saved[profile.id].map(profile.withChoices) ?? profile }
         let own = Set(builtIn.map(\.id))
         return builtIn + document.profiles.filter { !own.contains($0.id) }
     }
@@ -82,6 +74,21 @@ struct ProfileFile {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(Document(profiles: profiles)).write(to: url, options: .atomic)
+    }
+}
+
+extension RuleProfile {
+    /// What matters for a backup.
+    var activeRules: Set<Rule.Kind> { Set(rules.filter(\.isEnabled).map(\.kind)) }
+
+    /// A built-in profile with what the user has changed about it, here or on another Mac.
+    func withChoices(from changed: RuleProfile) -> RuleProfile {
+        let states = Dictionary(changed.rules.map { ($0.id, $0.isEnabled) }) { first, _ in first }
+        var profile = self
+        let known = Set(rules.map(\.id))
+        for index in rules.indices { profile.rules[index].isEnabled = states[rules[index].id] ?? false }
+        profile.rules += changed.rules.filter { !known.contains($0.id) && !$0.id.hasPrefix(id + ".") }
+        return profile
     }
 }
 

@@ -138,22 +138,8 @@ import Observation
     public func duplicate(_ model: PresetModel, name: String) throws -> PresetModel {
         var copy = Preset(name: name, sources: model.preset.sources, destination: model.preset.destination, strategy: model.preset.strategy)
         let old = model.preset
-        copy.retention = old.retention
-        copy.profileIDs = old.profileIDs
-        copy.rules = old.rules
-        copy.exceptions = old.exceptions
-        copy.acceptedOmissions = old.acceptedOmissions
-        copy.cloudMode = old.cloudMode
-        copy.downloadBudget = old.downloadBudget
-        copy.freeSpaceReserve = old.freeSpaceReserve
-        copy.concurrency = old.concurrency
-        copy.suggestions = old.suggestions
-        copy.ignoredSuggestions = old.ignoredSuggestions
-        copy.includesCloudApps = old.includesCloudApps
-        copy.automation = old.automation
+        copy.takeSettings(from: old)
         copy.destinationShare = old.destinationShare
-        copy.checksParts = old.checksParts
-        copy.speedLimit = old.speedLimit
         return try save(copy)
     }
 
@@ -541,13 +527,43 @@ import Observation
         }
     }
 
-    /// Continues a backup that this Mac has no preset for. The preset has no sources yet.
-    public func connect(_ found: FoundBackup, takingOver seen: WriterRecord? = nil) async throws -> (PresetModel, ImportReport) {
+    /// Continues a backup that this Mac has no preset for. The preset has no sources yet, and `use` gives it the
+    /// settings that lie next to the backup.
+    public func connect(_ found: FoundBackup, takingOver seen: WriterRecord? = nil) async throws -> (PresetModel, ImportReport, SavedSettings?) {
         let hasCatalog = FileManager.default.fileExists(atPath: files.catalogs.appending(path: "\(found.location.id.uuidString).sqlite").path)
         let report = try await CatalogImport(found.location, writer: writer(), takingOver: seen, replacingCatalog: hasCatalog).run()
+        let settings = try? await Blocking.run { try found.location.savedSettings() }
         var preset = found.preset
-        if let strategy = report.newestState?.strategy { preset.strategy = strategy }
-        return (try save(preset), report)
+        if let strategy = report.newestState?.strategy ?? settings?.preset.strategy { preset.strategy = strategy }
+        return (try save(preset), report, settings)
+    }
+
+    /// Gives a preset the settings of another Mac. Profiles belong to all presets, so one that is different here
+    /// does not change. Its rules go into the preset instead.
+    public func use(_ settings: SavedSettings, in preset: Preset, now: Date = .now) -> Preset {
+        var preset = preset, profiles = profiles
+        preset.name = settings.preset.name
+        preset.takeSettings(from: settings.preset)
+        // Nothing before this was missed on this Mac.
+        if preset.automation?.schedule != nil { preset.automation?.since = now }
+        let cloud = CloudFolder.container.resolvingSymlinksInPath().path + "/"
+        if !preset.sources.contains(where: { $0.folder.lastKnownPath.hasPrefix(cloud) }) { preset.includesCloudApps = nil }
+        for saved in settings.profiles {
+            guard let index = profiles.firstIndex(where: { $0.id == saved.id }) else {
+                profiles.append(saved)
+                continue
+            }
+            if profiles[index].activeRules == saved.activeRules { continue }
+            if RuleProfile.builtIn.contains(profiles[index]), presets(using: saved.id).isEmpty {
+                profiles[index] = profiles[index].withChoices(from: saved)
+            } else {
+                preset.profileIDs.removeAll { $0 == saved.id }
+                let known = Set(preset.rules.map(\.kind))
+                preset.rules += saved.rules.filter { $0.isEnabled && !known.contains($0.kind) }.map { Rule(kind: $0.kind) }
+            }
+        }
+        if profiles != self.profiles { save(profiles) }
+        return preset
     }
 
     /// Looks for a backup in the folder the user has chosen: the folder of the backup itself, or one above it.

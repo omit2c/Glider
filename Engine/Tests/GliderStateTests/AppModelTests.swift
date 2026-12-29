@@ -402,10 +402,11 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         for folder in [fixture.destination, set.deletingLastPathComponent(), set] {
             #expect(try await other.findBackup(in: folder).map(\.name) == ["Work"], "\(folder.lastPathComponent)")
         }
-        let (connected, report) = try await other.connect(other.findBackup(in: fixture.destination)[0])
+        let (connected, report, settings) = try await other.connect(other.findBackup(in: fixture.destination)[0])
         #expect(report.sources.map(\.folderName) == ["Documents"])
         await other.refresh(connected)
         #expect(connected.runs.count == 1 && connected.preset.sources.isEmpty)
+        #expect(settings?.preset.name == "Work")
         var draft = PresetDraft(connected.preset)
         #expect(draft.issues.isEmpty)
         try draft.setSource(named: "Documents", to: fixture.source)
@@ -414,6 +415,77 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         other.startBackup(connected)
         while connected.isBusy { try await Task.sleep(for: .milliseconds(5)) }
         #expect(connected.status == .complete && connected.report?.copied.count == 0)
+    }
+
+    @Test func anotherMacGoesOnWithTheSettings() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        try fixture.write("two", to: "node_modules/b.js")
+        let model = try fixture.addPreset(), own = RuleProfile(name: "Mine", rules: [Rule(kind: .fileExtension("iso"))])
+        app.save(app.profiles + [own])
+        app.setProfile("development", isOn: true, in: model)
+        app.setProfile(own.id, isOn: true, in: model)
+        app.exclude(path("Documents/old"), in: model)
+        var automation = Automation()
+        automation.schedule = .every(minutes: 60)
+        app.setAutomation(automation, of: model)
+        app.change(model) {
+            $0.name = "Renamed"
+            $0.retention.days = 30
+            $0.speedLimit = SpeedLimit(bytesPerSecond: 1_000_000)
+        }
+        await fixture.backUp(model)
+
+        let file = fixture.destination.appending(path: "\(model.preset.destinationSubfolder!)/.glider/preset.json")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        #expect(!text.contains(fixture.root.path) && !text.contains(NSUserName()) && !text.contains(model.preset.destinationSubfolder!))
+
+        let other = AppModel(folder: fixture.root.appending(path: "other mac"))
+        let (connected, _, settings) = try await other.connect(other.findBackup(in: fixture.destination)[0])
+        var draft = PresetDraft(connected.preset)
+        try draft.setSource(named: "Documents", to: fixture.source)
+        let now = Date(timeIntervalSince1970: 1_900_000_000), new = try other.use(#require(settings), in: draft.preset, now: now)
+        try other.save(new)
+        #expect(new.id == connected.id && new.backupSetID == model.preset.backupSetID && new.destination == connected.preset.destination)
+        #expect(new.name == "Renamed" && new.retention.days == 30 && new.speedLimit == model.preset.speedLimit && new.rules == model.preset.rules)
+        #expect(new.automation?.schedule == .every(minutes: 60) && new.automation?.since == now)
+        #expect(new.profileIDs == ["development", own.id] && other.profiles == app.profiles)
+        other.startBackup(connected)
+        while connected.isBusy { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(connected.status == .complete && connected.report?.copied.count == 0 && connected.report?.outOfScope.isEmpty == true)
+    }
+
+    /// Only for somebody who has chosen a folder of iCloud Drive on this Mac, too. Nothing is backed up here.
+    @Test func foldersOfAppsInICloudAreNotAddedUnasked() throws {
+        let fixture = try AppFixture(), app = fixture.app, cloud = CloudFolder.container.appending(path: "com~apple~CloudDocs").path
+        var old = Preset(
+            name: "Work", sources: [.init(folderName: "iCloud Drive", folder: FolderReference(bookmark: Data(), lastKnownPath: cloud))],
+            destination: FolderReference(bookmark: Data(), lastKnownPath: ""), strategy: .versioned)
+        old.includesCloudApps = true
+        let settings = SavedSettings(old, profiles: [], backupSet: UUID())
+        #expect(app.use(settings, in: old).includesCloudApps == true)
+        var new = old
+        new.sources = []
+        #expect(app.use(settings, in: new).includesCloudApps == nil)
+    }
+
+    /// Other presets on that Mac must not back up anything else because of this.
+    @Test func aProfileThatIsDifferentOnThisMacStays() async throws {
+        let fixture = try AppFixture(), app = fixture.app, model = try fixture.addPreset()
+        app.setProfile("python", isOn: true, in: model)
+        app.setProfile("xcode", isOn: true, in: model)
+        await fixture.backUp(model)
+        let settings = try #require(try await app.location(of: model).savedSettings())
+
+        let other = AppModel(folder: fixture.root.appending(path: "other mac"))
+        var profiles = other.profiles
+        let python = try #require(profiles.firstIndex { $0.id == "python" })
+        profiles[python].rules[0].isEnabled = true
+        other.save(profiles)
+        let new = other.use(settings, in: Preset(name: "", sources: [], destination: model.preset.destination, strategy: .versioned))
+        #expect(new.profileIDs == ["xcode"] && other.profiles[python] == profiles[python])
+        #expect(Set(new.rules.map(\.kind)) == Set(app.profiles[python].rules.map(\.kind)))
+        #expect(other.profiles.first { $0.id == "xcode" } == app.profiles.first { $0.id == "xcode" })
     }
 
     @Test func aProfileStartsWithAllItsRules() async throws {

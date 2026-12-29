@@ -100,7 +100,11 @@ Glider checks every file that it restores.
 
 ### On a new Mac
 
-Install Glider, connect the drive or server, and choose **Connect Existing Backup…** from the + menu. Select the folder that contains `Glider Backups`. You can then restore right away. To continue the backup on this Mac, also choose where its folders are now.
+Install Glider, connect the drive or server, and choose **Connect Existing Backup…** from the + menu. Select the folder that contains `Glider Backups`. You can then restore right away. To continue the backup on this Mac, also choose where its folders are now. **Use the Same Folders** does that for all folders that are at the same place as on the other Mac.
+
+Glider also offers the settings of the preset as they were at the last backup: exclusions with the profiles they come from, automation, speed limit, iCloud and how long versions are kept. If a profile has other rules on this Mac, it stays as it is, and the preset gets the rules of the other Mac as its own. Automation starts as soon as you click **Done**. Turn off **Use the settings of this backup** to start with the standard settings.
+
+These settings are in the file `.glider/preset.json` of the backup. It has the names of your folders, exclusions and allowed Wi-Fi networks, but no password, no server and not your user name.
 
 ### Without Glider
 

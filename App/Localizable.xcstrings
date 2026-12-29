@@ -829,6 +829,46 @@
         }
       }
     },
+    "%lld rules" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Regel"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Regeln"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld rule"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld rules"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld states cannot be shown." : {
       "localizations" : {
         "de" : {
@@ -1575,6 +1615,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stand: %@"
+          }
+        }
+      }
+    },
+    "As they were at the last backup, with exclusions, automation and speed limit." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So wie beim letzten Backup, mit Ausschlüssen, Automatik und Tempolimit."
           }
         }
       }
@@ -2701,6 +2751,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abstand"
+          }
+        }
+      }
+    },
+    "Every %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle %@"
           }
         }
       }
@@ -4367,6 +4427,16 @@
         }
       }
     },
+    "Not backed up from this Mac. It was %@ before." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird nicht von diesem Mac gesichert. Bisher war es %@."
+          }
+        }
+      }
+    },
     "Not checked yet" : {
       "localizations" : {
         "de" : {
@@ -5819,6 +5889,16 @@
         }
       }
     },
+    "Speed limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempolimit"
+          }
+        }
+      }
+    },
     "Start a new backup?" : {
       "localizations" : {
         "de" : {
@@ -7101,6 +7181,26 @@
         }
       }
     },
+    "Use the Same Folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieselben Ordner verwenden"
+          }
+        }
+      }
+    },
+    "Use the settings of this backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen dieses Backups verwenden"
+          }
+        }
+      }
+    },
     "Use this backup on this Mac?" : {
       "localizations" : {
         "de" : {
@@ -7127,6 +7227,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verwendet von %@. Das nächste Backup enthält, was dieses Profil auslässt."
+          }
+        }
+      }
+    },
+    "Uses the folders at the same places on this Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet die Ordner an denselben Stellen auf diesem Mac"
           }
         }
       }

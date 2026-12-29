@@ -82,7 +82,7 @@ Proposed structure for a versioned preset
         Deleted/2026-12-28_190000-91AD/Documents/Project/Notes.txt
         .glider/
 
-The visible folders contain ordinary files. A timestamp plus a run identifier avoids collisions. Glider stores earlier content separately only when needed. The management data under `.glider` includes the backup set identifier, the format, checksums, the exported catalog and information for resuming. Anyone who writes directly into the backup folders can damage the history. When Glider detects outside changes, it reports the conflict and does not overwrite the affected file.
+The visible folders contain ordinary files. A timestamp plus a run identifier avoids collisions. Glider stores earlier content separately only when needed. The management data under `.glider` includes the backup set identifier, the format, checksums, the exported catalog, the settings of the preset and information for resuming. Anyone who writes directly into the backup folders can damage the history. When Glider detects outside changes, it reports the conflict and does not overwrite the affected file.
 
 ### Protection against data loss
 
@@ -127,7 +127,7 @@ Pause, network loss and restart preserve progress at file level. Before resuming
 
 The engine keeps the active SQLite catalog locally. Because of [SQLite's notes on network file systems](https://sqlite.org/useovernet.html), it opens no live database on the SMB share. At the destination it publishes consistent, versioned catalog exports with checksums. When switching, it keeps the generation valid so far until the new one is verified.
 
-A state describes the included relative paths, empty folders, file types, metadata and references to specific content versions. A version has a stable identifier. The catalog tracks where each version is stored, even when it moves from `Current` to `Versions` or `Deleted`. When importing on a new Mac, open journal operations must be evaluated first. Without a valid catalog, normal files stay readable. Glider marks points in time it cannot reconstruct instead of guessing a history.
+A state describes the included relative paths, empty folders, file types, metadata and references to specific content versions. A version has a stable identifier. The catalog tracks where each version is stored, even when it moves from `Current` to `Versions` or `Deleted`. When importing on a new Mac, open journal operations must be evaluated first. The settings of the preset lie next to the catalog, without its destination, without folder bookmarks and with paths relative to the home folder. The new Mac offers them, and the user decides. Without a valid catalog, normal files stay readable. Glider marks points in time it cannot reconstruct instead of guessing a history.
 
 Time travel shows the recorded state of every completed versioned run within retention. It does not promise an atomic snapshot of a source that changes during the scan. Acceptance example with three runs
 

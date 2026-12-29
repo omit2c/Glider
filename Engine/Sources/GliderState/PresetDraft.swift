@@ -69,6 +69,13 @@ public struct PresetDraft: Sendable {
         try preset.sources.append(.init(folderName: name, folder: FolderReference(to: folder)))
     }
 
+    /// Uses the folders of another Mac that are at the same place here, for all of these names without one.
+    public mutating func setSources(named names: [String], from settings: SavedSettings, home: URL = .homeDirectory) throws {
+        for name in names where !preset.sources.contains(where: { $0.folderName == name }) {
+            if let folder = settings.folder(ofSource: name, home: home) { try setSource(named: name, to: folder) }
+        }
+    }
+
     public mutating func setDestination(_ folder: URL) throws {
         let reference = try FolderReference(to: folder)
         preset.destination = reference
