@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: User guide
+    url: https://github.com/omit2c/Glider/blob/main/docs/guide.md
+    about: How Glider works, and what it asks you
+  - name: Security problem
+    url: https://github.com/omit2c/Glider/security/advisories/new
+    about: Please report it privately

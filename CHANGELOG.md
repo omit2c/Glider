@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.1
+
+The first release.
+
+- Presets with their own folders, destination and strategy: versioned, mirror or incremental
+- iCloud Drive with the folders of apps. Files that are only in iCloud are downloaded, backed up and removed from the Mac again
+- Preview before the first backup, and a question before many files are replaced or removed
+- Recommended exclusions, shared profiles, own rules and exceptions
+- Schedules, conditions, a speed limit, and an action for Shortcuts and Siri
+- Restore of files, folders and earlier states, with Quick Look
+- Connecting an existing backup on a new Mac, with the settings of its preset
+- A check of a part of the copies after each backup. Damaged copies are made again where possible
+- Space at the destination, with the largest folders and files
+- Live Activities on macOS 27.3
+- English and German
+- Updates that ask first and never interrupt a backup
