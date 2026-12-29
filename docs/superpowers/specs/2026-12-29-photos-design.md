@@ -1,6 +1,6 @@
 # Backing up the Photos library
 
-Draft of December 29, 2026, waiting for approval. It extends the [design of Glider](2026-12-28-glider-design.md), whose rules stay valid unless this document says otherwise.
+Approved on December 29, 2026. It extends the [design of Glider](2026-12-28-glider-design.md), whose rules stay valid unless this document says otherwise.
 
 ## What it is for
 
@@ -9,7 +9,7 @@ A library in iCloud Photos has only one real copy, the one at Apple. Most origin
 The backup has three jobs, in this order:
 
 1. A complete, safe copy of the originals and their edits.
-2. Photos that can be browsed on the NAS, first of all with Synology Photos.
+2. Photos that can be browsed on the NAS.
 3. Enough information to rebuild photos, Live Photos, edits and albums in the Photos app one day.
 
 ## Goals
@@ -39,7 +39,7 @@ It would be a failure if Glider filled up the Mac, removed good copies because a
 | Albums | A setting per preset: as a list, as folders with copies, or not at all. The list is the default |
 | Shared albums | Off, can be turned on per preset. They get a folder of their own |
 | When the Mac is full | The backup ends, says how much is left, and the next one goes on |
-| Viewer on the NAS | Synology Photos |
+| Viewer on the NAS | Synology Photos. How it shows the files does not decide anything here, saving them does |
 
 ## What we know
 
@@ -170,7 +170,7 @@ The interfaces between scan, reading and Photos, how an identifier is stored in 
 
 Each one leaves Glider working, and file backups never change.
 
-0. **Probe**, done except for two things. The later look at the downloads has to be known before step 3. A check with sample pictures in Synology Photos has to be done before step 2 fixes the names, because paths never move: Live Photo pairs, edited versions, edit steps, long names. If it does not pair a Live Photo by name, the names stay, because Photos and other viewers do.
+0. **Probe**, done except for the later look at the downloads, which has to be known before step 3.
 1. **Separate the source** from the file system, without any change in behavior. All existing tests pass.
 2. **Photos in the engine**, with a simulated library: names, changes, deletions, interruptions, a library that is empty, half there or another one.
 3. **Downloads and space**, with the simulated library.
