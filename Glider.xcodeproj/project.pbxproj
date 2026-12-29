@@ -8,16 +8,54 @@
 
 /* Begin PBXBuildFile section */
 		47C1DE000000000000000011 /* GliderState in Frameworks */ = {isa = PBXBuildFile; productRef = 47C1DE000000000000000010 /* GliderState */; };
+		47C1DE000000000000000020 /* LiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 47C1DE000000000000000021 /* LiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		47C1DE000000000000000022 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 47C1DE000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 47C1DE000000000000000023;
+			remoteInfo = LiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		47C1DE000000000000000024 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				47C1DE000000000000000020 /* LiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		47C1DE000000000000000004 /* Glider.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Glider.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		47C1DE000000000000000014 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		47C1DE000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		47C1DE000000000000000021 /* LiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		47C1DE000000000000000025 /* Exceptions for "App" folder in "LiveActivity" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Assets.xcassets,
+				JobAttributes.swift,
+			);
+			target = 47C1DE000000000000000023 /* LiveActivity */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		47C1DE000000000000000012 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		47C1DE000000000000000012 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (47C1DE000000000000000025 /* Exceptions for "App" folder in "LiveActivity" target */, ); path = App; sourceTree = "<group>"; };
+		47C1DE000000000000000026 /* LiveActivity */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LiveActivity; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -29,6 +67,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		47C1DE000000000000000028 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -36,6 +81,7 @@
 			isa = PBXGroup;
 			children = (
 				47C1DE000000000000000012 /* App */,
+				47C1DE000000000000000026 /* LiveActivity */,
 				47C1DE000000000000000013 /* Config */,
 				47C1DE000000000000000003 /* Products */,
 			);
@@ -54,6 +100,7 @@
 			isa = PBXGroup;
 			children = (
 				47C1DE000000000000000004 /* Glider.app */,
+				47C1DE000000000000000021 /* LiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -68,10 +115,12 @@
 				47C1DE000000000000000006 /* Sources */,
 				47C1DE000000000000000007 /* Frameworks */,
 				47C1DE000000000000000008 /* Resources */,
+				47C1DE000000000000000024 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				47C1DE000000000000000027 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				47C1DE000000000000000012 /* App */,
@@ -83,6 +132,26 @@
 			productName = Glider;
 			productReference = 47C1DE000000000000000004 /* Glider.app */;
 			productType = "com.apple.product-type.application";
+		};
+		47C1DE000000000000000023 /* LiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 47C1DE00000000000000002B /* Build configuration list for PBXNativeTarget "LiveActivity" */;
+			buildPhases = (
+				47C1DE00000000000000002A /* Sources */,
+				47C1DE000000000000000028 /* Frameworks */,
+				47C1DE000000000000000029 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				47C1DE000000000000000026 /* LiveActivity */,
+			);
+			name = LiveActivity;
+			productName = LiveActivity;
+			productReference = 47C1DE000000000000000021 /* LiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -112,12 +181,20 @@
 			projectRoot = "";
 			targets = (
 				47C1DE000000000000000005 /* Glider */,
+				47C1DE000000000000000023 /* LiveActivity */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		47C1DE000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		47C1DE000000000000000029 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -134,7 +211,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		47C1DE00000000000000002A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		47C1DE000000000000000027 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 47C1DE000000000000000023 /* LiveActivity */;
+			targetProxy = 47C1DE000000000000000022 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		47C1DE00000000000000000A /* Debug */ = {
@@ -214,6 +306,48 @@
 			};
 			name = Release;
 		};
+		47C1DE00000000000000002C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/LiveActivity-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Glider;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GLIDER_BUNDLE_ID).LiveActivity";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		47C1DE00000000000000002D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/LiveActivity-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Glider;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GLIDER_BUNDLE_ID).LiveActivity";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -231,6 +365,15 @@
 			buildConfigurations = (
 				47C1DE00000000000000000D /* Debug */,
 				47C1DE00000000000000000E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		47C1DE00000000000000002B /* Build configuration list for PBXNativeTarget "LiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				47C1DE00000000000000002C /* Debug */,
+				47C1DE00000000000000002D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

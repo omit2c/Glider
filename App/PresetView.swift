@@ -198,7 +198,7 @@ struct JobView: View {
                 }
                 Button("Stop", action: stop).disabled(job.isStopping)
             }
-            if let share {
+            if let share = job.share {
                 ProgressView(value: share)
             } else {
                 ProgressView().progressViewStyle(.linear)
@@ -220,14 +220,6 @@ struct JobView: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var share: Double? {
-        let progress = job.progress
-        guard let files = progress.filesTotal, let bytes = progress.bytesTotal, files > 0 else { return nil }
-        let done = Double(progress.filesDone) / Double(files)
-        // Large files move the bar, too, although they count as one.
-        return min(1, bytes > 0 ? (done + Double(progress.bytesDone) / Double(bytes)) / 2 : done)
-    }
-
     private var details: [String] {
         let progress = job.progress
         var parts: [String] = []
@@ -243,6 +235,16 @@ struct JobView: View {
         if progress.downloadsRunning > 0 { parts.append(String(localized: "\(progress.downloadsRunning) downloads from iCloud")) }
         if progress.errors > 0 { parts.append(String(localized: "\(progress.errors) problems")) }
         return parts
+    }
+}
+
+extension Job {
+    /// How much is done, from 0 to 1. Unknown until the scan has finished.
+    var share: Double? {
+        guard let files = progress.filesTotal, let bytes = progress.bytesTotal, files > 0 else { return nil }
+        let done = Double(progress.filesDone) / Double(files)
+        // Large files move the bar, too, although they count as one.
+        return min(1, bytes > 0 ? (done + Double(progress.bytesDone) / Double(bytes)) / 2 : done)
     }
 }
 

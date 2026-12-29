@@ -76,6 +76,7 @@ import SwiftUI
             services.monitor.start { [services] in services.autopilot.handle($0) }
             services.autopilot.start()
         }
+        if #available(macOS 27.3, *) { Task { await LiveActivities.follow(app) } }
     }
 
     /// Somebody has opened Glider again while it was only in the menu bar.
@@ -94,6 +95,7 @@ import SwiftUI
         guard app.isWorking else { return .terminateNow }
         Task {
             await app.stopAll()
+            if #available(macOS 27.3, *) { await LiveActivities.endAll() }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

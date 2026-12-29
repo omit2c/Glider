@@ -4,6 +4,8 @@
 <dict>
 	<key>LSMultipleInstancesProhibited</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSLocationUsageDescription</key>
 	<string>macOS counts the name of a Wi-Fi network as a location. Glider needs it to back up only in the networks you choose.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

@@ -44,7 +44,7 @@ Example of a running job with made-up values
     3 downloads from iCloud · 8 copies · 2 recommendations
     [Pause]  [Stop]  [Details]
 
-The menu bar shows activity or a need for action and offers start, pause, resume, stop and access to the main window. If the duration is unclear, Glider names the current bottleneck. A remaining time only appears once there is a reliable estimate. The interface supports keyboard, VoiceOver and the system settings for appearance and motion.
+The menu bar shows activity or a need for action and offers start, pause, resume, stop and access to the main window. From macOS 27.3, a running job is also a Live Activity. macOS only lets it start while Glider has a visible window, but it stays when the window is closed. If the duration is unclear, Glider names the current bottleneck. A remaining time only appears once there is a reliable estimate. The interface supports keyboard, VoiceOver and the system settings for appearance and motion.
 
 ### Presets
 
