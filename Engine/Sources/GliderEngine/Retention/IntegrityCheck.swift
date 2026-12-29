@@ -145,7 +145,7 @@ public final class IntegrityCheck: Sendable {
         let isFile = entry.version.kind == .file
         // The second look is not part of the total.
         let portion = isRepeated ? nil : ProgressPortion(files: 1, bytes: isFile ? entry.version.size : 0, of: meter)
-        defer { portion?.finish() }
+        defer { portion?.giveUp() }
         do {
             try await reader.find(entry) { [gate] place, job in
                 try gate.checkpoint(job)
@@ -153,9 +153,11 @@ public final class IntegrityCheck: Sendable {
                 try reader.read(entry, at: place, checkpoint: { try gate.checkpoint(job) }, use: { portion?.read($0.count) })
             }
             meter.log(.checked(isFile ? entry.version.size : 0), reader.places.fullPath(of: entry))
+            portion?.finish()
             return nil
         } catch let problem as RestoreProblem {
             meter.log(.damaged(problem), reader.places.fullPath(of: entry))
+            portion?.finish()
             return problem
         }
     }

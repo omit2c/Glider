@@ -108,16 +108,13 @@ struct CloudJob: Sendable {
         }
     }
 
-    /// Counts as much as the plan has counted for it. What comes late was counted before.
+    /// Counts as much as the plan has counted for it.
     fileprivate func portion(of meter: ProgressMeter) -> ProgressPortion {
-        if !isLate {
-            switch work {
-            case .file(let work): return ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter)
-            case .package(let package): return ProgressPortion(files: package.files, bytes: package.bytes, of: meter)
-            case .release: break
-            }
+        switch work {
+        case .file(let work): ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter)
+        case .package(let package): ProgressPortion(files: package.files, bytes: package.bytes, of: meter)
+        case .release: ProgressPortion(files: 0, bytes: 0, of: meter)
         }
-        return ProgressPortion(files: 0, bytes: 0, of: meter)
     }
 }
 
@@ -215,7 +212,7 @@ extension CopyPhase {
         try await gate.wait()
         switch job.work {
         case .file(let work): try await backUp(work, share, job.portion(of: meter))
-        case .package(let package): try await backUp(package, share, isLate: job.isLate)
+        case .package(let package): try await backUp(package, share)
         case .release(let download, let source, let version):
             // It never holds up a batch.
             if share.rest() { try await ledger.commitAll() }
@@ -226,14 +223,16 @@ extension CopyPhase {
     // MARK: Files
 
     private func backUp(_ work: Work, _ share: DownloadShare, _ portion: ProgressPortion) async throws {
-        defer { portion.finish() }
+        defer { portion.giveUp() }
         let copy: StagedCopy
         do {
             if failedFolders.contain(work.path) {
+                portion.finish()
                 return await ledger.omit([.init(item: work.reportItem, reason: .insideOmittedFolder)])
             }
             // The plan took it for the same file, so it did not count.
             if work.item.change == .verifyAtSource, !work.source.protection.allows(more: 1) {
+                portion.finish()
                 return await ledger.omit([.init(item: work.reportItem, reason: .awaitingConfirmation)])
             }
             copy = try await retrying(work.path) {
@@ -245,26 +244,31 @@ extension CopyPhase {
             }
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
+            portion.finish()
             return await ledger.omit([.init(item: work.reportItem, reason: reason)])
         }
+        // Not only after the release, which waits for the whole batch.
+        portion.finish()
         await ledger.note(copy.losses, of: work.reportItem)
         try await publishAndRelease([[Step(copy, for: work.item, of: work.source.scan.name, strategy)]], [work], nil, share)
     }
 
     /// A file that was on this Mac during the scan. It comes last, so that it holds up nobody.
-    func leaveForCloud(_ work: Work) async throws {
+    /// Returns false if there is nothing left to do for it.
+    func isLeftForCloud(_ work: Work) async throws -> Bool {
         if work.item.change == .verifyAtSource, let previous = work.item.previous?.version {
             // For an offloaded file, the same size and time are enough.
             let isSame = try await smallFiles.run(stallLimit: stallLimit) { _ in
                 (try? SourceFile.facts(of: work.path, in: work.source.scan))?.hasSizeAndTime(of: previous) == true
             }
-            if isSame { return }
+            if isSame { return false }
         }
         if cloudMode == .localOnly {
             await ledger.omit([.init(item: work.reportItem, reason: .onlineOnly)])
-        } else {
-            cloud.late.add(.file(work))
+            return false
         }
+        cloud.late.add(.file(work))
+        return true
     }
 
     // MARK: Downloads

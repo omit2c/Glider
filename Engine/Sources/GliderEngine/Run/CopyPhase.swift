@@ -229,7 +229,7 @@ struct CopyPhase: Sendable {
     private func backUp(_ work: Work) async throws {
         try await gate.wait()
         let portion = ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter)
-        defer { portion.finish() }
+        defer { portion.giveUp() }
         do {
             if failedFolders.contain(work.path) {
                 await ledger.omit([.init(item: work.reportItem, reason: .insideOmittedFolder)])
@@ -242,11 +242,13 @@ struct CopyPhase: Sendable {
                 await add(copy, work)
             }
         } catch SourceError.offloaded {
-            try await leaveForCloud(work)
+            if try await !isLeftForCloud(work) { portion.finish() }
+            return try await ledger.commitIfDue()
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
             await ledger.omit([.init(item: work.reportItem, reason: reason)])
         }
+        portion.finish()
         try await ledger.commitIfDue()
     }
 
@@ -394,9 +396,9 @@ struct CopyPhase: Sendable {
     ///
     /// With a `share` of the download budget, missing contents are fetched first. Without it, a package
     /// that lacks some waits until everything else is done.
-    func backUp(_ package: Package, _ share: DownloadShare? = nil, isLate: Bool = false) async throws {
-        let portion = ProgressPortion(files: isLate ? 0 : package.files, bytes: isLate ? 0 : package.bytes, of: meter)
-        defer { portion.finish() }
+    func backUp(_ package: Package, _ share: DownloadShare? = nil) async throws {
+        let portion = ProgressPortion(files: package.files, bytes: package.bytes, of: meter)
+        defer { portion.giveUp() }
         let item = RunReport.Item(source: package.source.scan.name, path: package.path.belowSource)
         var staged: [RelativePath: StagedCopy] = [:]
         var reason = RunReport.Reason.changedWhileCopying
@@ -512,10 +514,11 @@ struct CopyPhase: Sendable {
                 reason = .awaitingConfirmation
                 break
             }
-            return try await publish(list, results, of: package, after.facts, share)
+            return try await publish(list, results, of: package, after.facts, portion, share)
         }
         try await discard(Array(staged.values))
         await ledger.omit([.init(item: item, reason: reason)])
+        portion.finish()
     }
 
     func look(at package: Package) async -> (plan: ChangePlan.Source, facts: [RelativePath: FileFacts]) {
@@ -557,7 +560,7 @@ struct CopyPhase: Sendable {
     /// Puts everything into one batch, so that a crash cannot leave half of it.
     private func publish(
         _ list: Worklist, _ results: [PackageResult], of package: Package, _ facts: [RelativePath: FileFacts],
-        _ share: DownloadShare?
+        _ portion: ProgressPortion, _ share: DownloadShare?
     ) async throws {
         let source = package.source.scan.name
         var isComplete = list.omissions.isEmpty
@@ -580,6 +583,7 @@ struct CopyPhase: Sendable {
         for item in list.clearingFolders + list.newFolders { try await noteLosses(ofFolder: item, in: package.source) }
         let folders = (list.clearingFolders + list.newFolders).map { Step(folder: $0, of: source, strategy) }
         let sequence = Self.levels(folders).map(\.steps) + [files] + removals(of: list.deletions, source)
+        portion.finish()
         if let share {
             let whole = WholePackage(package: package, facts: facts, isComplete: isComplete)
             return try await publishAndRelease(sequence, copies, whole, share)

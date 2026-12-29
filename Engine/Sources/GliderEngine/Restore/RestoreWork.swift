@@ -152,6 +152,7 @@ final class RestoreWork: Sendable {
         let files = unit.entries.filter { $0.version.kind != .folder && !$0.isGone }
         let portion = ProgressPortion(
             files: files.count, bytes: files.reduce(0) { $0 + ($1.version.kind == .file ? $1.version.size : 0) }, of: meter)
+        defer { portion.giveUp() }
         do {
             try await restore(unit, portion)
         } catch let problem as RestoreProblem {

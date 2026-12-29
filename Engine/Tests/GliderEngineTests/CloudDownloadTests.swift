@@ -19,6 +19,12 @@ import Testing
         Dictionary(uniqueKeysWithValues: report.omissions.map { ($0.item.fullPath.description, $0.reason) })
     }
 
+    private func lastProgress(of coordinator: RunCoordinator) async -> RunProgress {
+        var last = RunProgress()
+        for await progress in coordinator.progress { last = progress }
+        return last
+    }
+
     // MARK: Modes
 
     @Test func savingSpaceFetchesBacksUpAndReleases() async throws {
@@ -256,14 +262,17 @@ import Testing
         backup.saved.concurrency.smallCopies = 1
         for name in ["a", "b"] { try backup.write(name, to: name) }
         let first = Mutex<String?>(nil)
-        let report = await backup.run { point in
+        let coordinator = backup.coordinator(hook: { point in
             guard case .reading(let path) = point else { return }
             try first.withLock { first in
                 guard first == nil else { return }
                 first = "\(path)" == "S/a" ? "b" : "a"
                 try backup.offload(first!)
             }
-        }
+        })
+        let report = await coordinator.run()
+        let progress = await lastProgress(of: coordinator)
+        #expect(progress.filesDone == 2 && progress.filesTotal == 2 && progress.bytesDone == 2)
         let other = try #require(first.withLock { $0 })
         #expect(report.status == .complete, "\(report.omissions)")
         #expect(try backup.current() == ["a": "file a", "b": "file b"])
@@ -322,6 +331,29 @@ import Testing
         try backup.cloud.deliver(backup.source.appending(path: "stuck"))
         #expect(await backup.run().status == .complete)
         #expect(backup.cloud.released.isEmpty)
+        #expect(try backup.current().count == 2)
+    }
+
+    @Test func onlyCopiedFilesCountAsDone() async throws {
+        let backup = try BackupFixture(.mirror)
+        backup.cloud.change { $0.stalled = ["stuck 1", "stuck 2", "stuck 3"] }
+        try backup.write("here", to: "local")
+        try offload(["online", "stuck 1", "stuck 2", "stuck 3"], in: backup)
+        let batches = Mutex(0)
+        let coordinator = backup.coordinator(hook: { if case .journaling = $0 { batches.withLock { $0 += 1 } } })
+        let run = Task { await coordinator.run() }
+        var last = RunProgress()
+        for await progress in coordinator.progress {
+            last = progress
+            guard progress.filesDone == 2, !run.isCancelled else { continue }
+            // They count before their batch is full.
+            #expect(batches.withLock { $0 } == 0)
+            run.cancel()
+        }
+        #expect(await run.value.status == .canceled)
+        // The stop ends three downloads, and none of them is a backup.
+        #expect(last.filesDone == 2 && last.filesTotal == 5)
+        #expect(last.bytesDone == 14 && last.bytesTotal == 44)
         #expect(try backup.current().count == 2)
     }
 
@@ -597,10 +629,13 @@ import Testing
         let backup = try BackupFixture(.mirror)
         try writePackage(in: backup)
         let isDone = Mutex(false)
-        let report = await backup.run { point in
+        let coordinator = backup.coordinator(hook: { point in
             guard case .staged = point, !isDone.withLock({ let old = $0; $0 = true; return old }) else { return }
             try backup.offload("Note.rtfd")
-        }
+        })
+        let report = await coordinator.run()
+        let progress = await lastProgress(of: coordinator)
+        #expect(progress.filesDone == progress.filesTotal && progress.bytesDone == progress.bytesTotal)
         #expect(report.status == .complete, "\(report.omissions)")
         #expect(try backup.current().count == 4)
         #expect(backup.cloud.released.isEmpty)

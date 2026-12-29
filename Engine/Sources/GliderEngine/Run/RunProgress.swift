@@ -130,10 +130,10 @@ final class ProgressMeter: Sendable {
     /// How long each phase has taken, once the run is over.
     var times: [RunProgress.Phase: Duration] { state.withLock { $0.times } }
 
-    func read(_ count: Int) {
+    func read(_ count: Int, isDone: Bool) {
         state.withLock {
             $0.progress.bytesRead += Int64(count)
-            $0.progress.bytesDone += Int64(count)
+            if isDone { $0.progress.bytesDone += Int64(count) }
         }
     }
 
@@ -150,11 +150,12 @@ final class ProgressMeter: Sendable {
 }
 
 /// The part of the progress that belongs to one file or package. In the end it counts exactly as much
-/// as planned, however often the work started over.
+/// as planned, however often the work started over, or nothing if the work was given up.
 final class ProgressPortion: Sendable {
     private let files: Int
     private let bytes: Int64
-    private let counted = Atomic<Int64>(0)
+    /// How much has been counted. Nothing once the end is reached, because an abandoned call may still read.
+    private let counted = Mutex<Int64?>(0)
     private let meter: ProgressMeter
 
     init(files: Int, bytes: Int64, of meter: ProgressMeter) {
@@ -164,20 +165,34 @@ final class ProgressPortion: Sendable {
     }
 
     func read(_ count: Int) {
-        counted.add(Int64(count), ordering: .relaxed)
-        meter.read(count)
+        counted.withLock {
+            $0? += Int64(count)
+            meter.read(count, isDone: $0 != nil)
+        }
     }
 
     func takeBack(_ count: Int64) {
-        counted.subtract(count, ordering: .relaxed)
-        meter.change { $0.bytesDone -= count }
+        counted.withLock {
+            guard $0 != nil else { return }
+            $0? -= count
+            meter.change { $0.bytesDone -= count }
+        }
     }
 
-    func finish() {
-        let missing = bytes - counted.load(ordering: .relaxed)
-        meter.change {
-            $0.bytesDone += missing
-            $0.filesDone += files
+    /// Everything is copied, compared or omitted.
+    func finish() { end(files: files, bytes: bytes) }
+
+    /// Takes everything back, unless it is finished. For work that was stopped or comes again later.
+    func giveUp() { end(files: 0, bytes: 0) }
+
+    private func end(files: Int, bytes: Int64) {
+        counted.withLock {
+            guard let before = $0 else { return }
+            $0 = nil
+            meter.change {
+                $0.bytesDone += bytes - before
+                $0.filesDone += files
+            }
         }
     }
 }

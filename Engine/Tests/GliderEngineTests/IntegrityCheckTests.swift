@@ -91,9 +91,13 @@ import Testing
         let backup = try await backup(), check = IntegrityCheck(try backup.location())
         check.pause()
         let run = Task { await check.run() }
-        for await progress in check.progress where progress.phase == .checking { break }
-        run.cancel()
+        var last = RunProgress()
+        for await progress in check.progress {
+            last = progress
+            if progress.phase == .checking { run.cancel() }
+        }
         let report = await run.value
+        #expect(last.filesDone == 0 && last.bytesDone == 0 && last.filesTotal == 4)
         #expect(report.wasCanceled && report.failure == nil && report.problems.isEmpty)
         #expect(try await backup.cleanUp(.deletedFiles).failure == nil)
     }
