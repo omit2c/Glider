@@ -6,14 +6,55 @@ Glider is a native macOS backup app for iCloud Drive, other folders and the Phot
 
 ![A preset in Glider](docs/images/overview.png)
 
-**Glider is not ready for real backups.** The app runs, also on a schedule, but nobody has used it for real data yet. Keep your other backups.
+## What it does
 
-- [User guide](docs/guide.md)
-- [Design](docs/superpowers/specs/2026-12-28-glider-design.md)
-- [Implementation plan](docs/superpowers/plans/2026-12-28-glider.md)
-- [Results of experiments](docs/decisions)
-- [Acceptance of the first version](docs/acceptance.md)
-- [How to release a version](docs/releasing.md)
+- Keeps earlier versions, mirrors a folder or only adds files. You choose for each preset.
+- Backs up files that are only in iCloud, and gives the space back afterwards.
+- Runs on a schedule or when the drive or server is connected, and continues after an interruption.
+- Restores single files, folders or everything, also on a new Mac.
+- Reads a small part of the copies again after each backup and tells you if one is damaged.
+- Is in English and German.
+
+The [user guide](docs/guide.md) explains all of it.
+
+## Install
+
+You need macOS 15 or later. Glider was only used on a Mac with Apple silicon and macOS 27.3 so far. The download also contains a version for Intel Macs, which nobody has tried yet.
+
+1. Download the zip file from the [latest release](https://github.com/omit2c/Glider/releases/latest) and open it.
+2. Move Glider to your Applications folder and open it. macOS blocks this the first time. Click **Done**, not **Move to Trash**.
+3. Open **System Settings**, then **Privacy & Security**. Scroll down to the message about Glider, click **Open Anyway** and confirm. You only do this once.
+4. Follow [The first backup](docs/guide.md#the-first-backup).
+
+macOS blocks Glider because this release is signed with a Developer ID, but not notarized. That means Apple has not checked it for malware. If you do not want to allow it, [build Glider yourself](#build). Only allow a copy that comes from the releases of this repository. Its checksum is on the release page, and `shasum -a 256 Glider-0.1.zip` shows the one of your download.
+
+Glider asks before it looks for updates, and installs none without your click.
+
+## Before you rely on it
+
+**This is the first release. Keep another backup, and restore a few files now and then to see that it works.**
+
+What was tested, and how, is in the [acceptance report](docs/acceptance.md). Two points in it are still open. A restore was only checked on the same Mac with a new identity, not on a second Mac or in another user account. And how automatic backups behave when the Mac sleeps, when the server goes away and after login is only covered by tests with a simulated system.
+
+Known limits:
+
+- Glider only backs up while it is open. It can open at login and wait in the menu bar.
+- The copies are normal files and not encrypted. If others can get at the drive or server, use an encrypted one.
+- Only one Mac can write to a backup.
+- It backs up folders, not the whole Mac, and makes no bootable copy.
+- Photo backups need macOS 27. Glider restores photos to a folder and does not import them into Photos.
+- Access control lists, and the tags and custom icons of folders, are not kept.
+- Many small files are slow over a network. In our [measurements](docs/decisions/0005-speed.md), a NAS took about 9 of them per second. 100,000 would take about 3 hours. Excluding folders like `node_modules` helps most.
+- Servers were only tested over SMB, with one Synology NAS.
+
+## Privacy
+
+Glider has no account, no analytics and no server of its own. Your files only go to the destination you choose.
+
+- **Updates.** If you allow it, Glider asks GitHub once a day whether there is a new version. GitHub then sees your IP address and the version of Glider. Glider sends nothing else about your Mac.
+- **Location.** macOS counts the name of a Wi-Fi network as a location. Glider only asks for it if you limit a preset to certain networks, and only uses it to compare the name.
+- **The backup itself.** Next to your files, Glider stores the names of all files, your folders, exclusions and allowed Wi-Fi networks, and the name of your Mac. It stores no password.
+- **Reports.** The activity log stays on your Mac. It contains file names, so look through it before you attach it to an issue.
 
 ## Build
 
@@ -30,14 +71,24 @@ The engine and its tests build without Xcode's app project:
 
 ```sh
 cd Engine
-swift test
+SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=3 swift test
 ```
+
+Without the limit, all tests start at once. They then need more threads than macOS gives to one process, and fail.
 
 If `swift test` cannot find the Testing module, point it to Xcode:
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```
+
+## More
+
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md) and [reporting a security problem](SECURITY.md)
+- [Design](docs/superpowers/specs/2026-12-28-glider-design.md) and [implementation plan](docs/superpowers/plans/2026-12-28-glider.md)
+- [Results of experiments](docs/decisions)
+- [How to release a version](docs/releasing.md)
 
 ## License
 

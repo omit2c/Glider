@@ -4,7 +4,9 @@ Glider backs up iCloud Drive, other folders and your Photos library to an extern
 
 Glider needs macOS 15 or later. It is in English and German and follows the language of your Mac. To change only Glider, open **Language & Region** in System Settings and add Glider under **Applications**.
 
-**It has not been used for real data for long. Keep your other backups.**
+**This is the first release. Keep another backup as well.** The [README](../README.md#before-you-rely-on-it) lists what was tested and what the limits are.
+
+To install it, download the zip file from the [latest release](https://github.com/omit2c/Glider/releases/latest), open it and move Glider to your Applications folder. macOS blocks the first start, because this release is not notarized by Apple. [Install](../README.md#install) in the README shows how to allow it.
 
 ![A preset in Glider](images/overview.png)
 
@@ -202,6 +204,8 @@ Right-click a folder or file in that list to exclude it. **Exclude** leaves its 
 Glider measures the space after every backup. It warns you when little is left, or when the destination would be full within 30 days if your backups keep growing as before. It needs about two weeks of backups to know that. To make room, exclude folders and remove them from the backup, keep earlier versions for a shorter time, or use **Remove Deleted Files…** if your preset has that.
 
 ## What is not kept
+
+The copies are normal files, so Glider does not encrypt them. If others can get at the drive or server, use an encrypted one.
 
 Glider restores contents, names, dates, permissions, links and most other attributes. It does not keep:
 
