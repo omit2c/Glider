@@ -130,7 +130,8 @@ final class BackupFixture: Sendable {
 
     func loseCatalog() throws {
         for name in try FileManager.default.contentsOfDirectory(atPath: catalogs.path) where name != "mac-id" {
-            try FileManager.default.removeItem(at: catalogs.appending(path: name))
+            // SQLite may remove its own -wal and -shm files in the meantime.
+            do { try FileManager.default.removeItem(at: catalogs.appending(path: name)) } catch CocoaError.fileNoSuchFile {}
         }
     }
 
