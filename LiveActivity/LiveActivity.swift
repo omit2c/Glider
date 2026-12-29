@@ -8,57 +8,143 @@ import WidgetKit
 struct JobActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: JobAttributes.self) { context in
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 10) {
                 HStack {
-                    Label(context.attributes.name, systemImage: symbol).font(.headline)
-                    Spacer()
-                    Percent(value: context.state.percent)
+                    Title(name: context.attributes.name, state: context.state)
+                    Spacer(minLength: 12)
+                    Percent(state: context.state)
                 }
-                Details(state: context.state)
+                Progress(state: context.state)
             }
-            .padding()
-            .tint(Color("AccentColor"))
+            .padding(16)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Label(context.attributes.name, systemImage: symbol).font(.headline) }
-                DynamicIslandExpandedRegion(.trailing) { Percent(value: context.state.percent) }
-                DynamicIslandExpandedRegion(.bottom) { Details(state: context.state).tint(Color("AccentColor")) }
+                DynamicIslandExpandedRegion(.leading, priority: 1) { Title(name: context.attributes.name, state: context.state) }
+                DynamicIslandExpandedRegion(.trailing) { Percent(state: context.state) }
+                DynamicIslandExpandedRegion(.bottom) { Progress(state: context.state) }
             } compactLeading: {
-                Image(systemName: symbol).accessibilityLabel(Text(verbatim: "\(context.attributes.name), \(context.state.phase)"))
+                Wing(height: 15).accessibilityLabel(context.summary)
             } compactTrailing: {
-                Percent(value: context.state.percent)
+                CompactPercent(state: context.state)
             } minimal: {
-                Image(systemName: symbol).accessibilityLabel(Text(verbatim: "\(context.attributes.name), \(context.state.phase)"))
+                Minimal(state: context.state).accessibilityLabel(context.summary)
             }
-            .keylineTint(Color("AccentColor"))
+            .keylineTint(.accent)
         }
     }
 }
 
-/// The same as in the menu bar item.
-private let symbol = "arrow.triangle.2.circlepath"
-
-private struct Percent: View {
-    let value: Int?
-
-    var body: some View {
-        if let value { Text(value, format: .percent).monospacedDigit() }
-    }
+extension ActivityViewContext<JobAttributes> {
+    fileprivate var summary: Text { Text(verbatim: "\(attributes.name), \(state.phase)") }
 }
 
-private struct Details: View {
+extension ShapeStyle where Self == Color {
+    fileprivate static var accent: Color { Color("AccentColor") }
+}
+
+/// The wing from the icon of the app. The arrows of the menu bar item would look like a second one of it.
+private struct Wing: View {
+    let height: Double
+
+    var body: some View { Image("Wing").resizable().scaledToFit().frame(height: height).foregroundStyle(.accent) }
+}
+
+/// Which backup it is and what happens right now.
+private struct Title: View {
+    let name: String
     let state: JobAttributes.ContentState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let percent = state.percent { ProgressView(value: Double(percent), total: 100).labelsHidden() }
-            HStack {
-                Text(state.phase)
-                Spacer()
-                if let timeLeft = state.timeLeft { Text(timeLeft) }
+        HStack(spacing: 10) {
+            Wing(height: 30).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.headline)
+                HStack(spacing: 4) {
+                    if let hold = state.hold { Image(systemName: hold).imageScale(.small).accessibilityHidden(true) }
+                    Text(state.phase)
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
             }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct Percent: View {
+    let state: JobAttributes.ContentState
+
+    var body: some View {
+        if let percent = state.percent {
+            Text(percent, format: .percent)
+                .font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
+                .contentTransition(.numericText(value: Double(percent)))
+                .foregroundStyle(state.hold == nil ? .primary : .secondary)
+        }
+    }
+}
+
+private struct Progress: View {
+    let state: JobAttributes.ContentState
+
+    var body: some View {
+        if let percent = state.percent {
+            VStack(alignment: .leading, spacing: 8) {
+                Bar(share: Double(percent) / 100, color: state.hold == nil ? .accent : .secondary)
+                if let timeLeft = state.timeLeft { Text(timeLeft).font(.subheadline).foregroundStyle(.secondary) }
+            }
+        }
+    }
+}
+
+/// The bar and the ring of macOS lose their color in a window that is not active. Here, grey means that nothing moves.
+private struct Bar: View {
+    let share: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { area in
+            Capsule().fill(color).frame(width: max(area.size.height, area.size.width * share))
+        }
+        .frame(height: 6)
+        .background(.quaternary, in: .capsule)
+        .accessibilityHidden(true)   // the number is next to it
+    }
+}
+
+private struct Ring: View {
+    let share: Double
+
+    var body: some View {
+        Circle().stroke(.quaternary, lineWidth: 3)
+            .overlay { Circle().trim(to: share).stroke(.accent, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) }
+            .frame(width: 14, height: 14)
+    }
+}
+
+/// While nothing moves, the reason says more than a number that stands still.
+private struct CompactPercent: View {
+    let state: JobAttributes.ContentState
+
+    var body: some View {
+        if let hold = state.hold {
+            Image(systemName: hold).foregroundStyle(.secondary).accessibilityLabel(state.phase)
+        } else if let percent = state.percent {
+            Text(percent, format: .percent).monospacedDigit().contentTransition(.numericText(value: Double(percent)))
+        }
+    }
+}
+
+private struct Minimal: View {
+    let state: JobAttributes.ContentState
+
+    var body: some View {
+        if let hold = state.hold {
+            Image(systemName: hold).foregroundStyle(.secondary)
+        } else if let percent = state.percent {
+            Ring(share: Double(percent) / 100)
+        } else {
+            Wing(height: 15)
         }
     }
 }

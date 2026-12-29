@@ -9,6 +9,8 @@ struct JobAttributes: ActivityAttributes {
         /// In whole percent, so that not every file causes an update. Unknown until the scan has finished.
         var percent: Int?
         var timeLeft: String?
+        /// The symbol for what holds up the job, if anything does.
+        var hold: String?
     }
 
     let preset: UUID

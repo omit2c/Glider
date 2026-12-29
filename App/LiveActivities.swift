@@ -53,6 +53,13 @@ import Observation
         JobAttributes.ContentState(
             phase: job.isStopping ? String(localized: "Stopping…") : Texts.phase(job),
             percent: job.share.map { Int($0 * 100) },
-            timeLeft: job.bottleneck == nil ? job.estimate.remaining.map(Texts.timeLeft) : nil)
+            timeLeft: job.bottleneck == nil ? job.estimate.remaining.map(Texts.timeLeft) : nil,
+            hold: job.bottleneck.map {
+                switch $0 {
+                case .paused: "pause.fill"
+                case .destination: "externaldrive.fill"
+                case .iCloud: "icloud.fill"
+                }
+            })
     }
 }
