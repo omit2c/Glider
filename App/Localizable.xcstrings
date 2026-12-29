@@ -598,9 +598,11 @@
     "Back Up" : {},
     "Back Up Anyway" : {},
     "Back Up Now" : {},
+    "Back Up Preset" : {},
     "Back Up…" : {},
     "Back to where it was" : {},
     "Back up" : {},
+    "Back up ${preset}" : {},
     "Back up anyway?" : {},
     "Back up these items even if a rule excludes them." : {},
     "Backed up %@" : {},
@@ -767,6 +769,7 @@
     "Glider forgets the unclear copies and backs up the current files again. Earlier versions of these files may be lost." : {},
     "Glider has no access to %@. Allow it in System Settings under Privacy & Security." : {},
     "Glider has no access to these items." : {},
+    "Glider has no preset “%@” any more." : {},
     "Glider is still waiting for the destination to answer an earlier request. Try again later. If that does not help, reconnect the server or restart Glider." : {},
     "Glider keeps looking for the destination and goes on by itself." : {},
     "Glider looks how much space is left once the destination is there." : {},
@@ -951,6 +954,7 @@
     "Permissions" : {},
     "Permissions. Glider remembers them and restores them." : {},
     "Preparing" : {},
+    "Preset" : {},
     "Preview" : {},
     "Preview of “%@”" : {},
     "Preview…" : {},
@@ -1081,6 +1085,8 @@
     "Sparkle, which installs the updates" : {},
     "Speed" : {},
     "Start a new backup?" : {},
+    "Start the first backup of “%@” in Glider. It shows you a preview before it copies anything." : {},
+    "Starts the backup of a preset. Glider does not open its window for that." : {},
     "Startup" : {},
     "State" : {},
     "Still in the backup, but not part of it any more" : {},
@@ -1101,6 +1107,7 @@
     "The backup looks like your folders. Deleted files move to a separate folder. Changed files are replaced." : {},
     "The backup must not be inside “%@” or the other way round." : {},
     "The backup must not be inside “%@”, or it would back up itself." : {},
+    "The backup of “%@” has started." : {},
     "The backup was changed by another Mac. Its record has to be read from the destination first." : {},
     "The backups at the destination stay. You can connect them again later." : {},
     "The check ended early. %@" : {},
@@ -1310,6 +1317,8 @@
         }
       }
     },
+    "“%@” has no folders to back up. Add some in Glider first." : {},
+    "“%@” is already being backed up." : {},
     "“%@” is already part of “%@”." : {
       "localizations" : {
         "en" : {

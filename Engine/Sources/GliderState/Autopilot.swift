@@ -39,6 +39,14 @@ public enum SystemEvent: Hashable, Sendable {
         case space
     }
 
+    /// Why a backup cannot start without the user in front of the window.
+    public enum Refusal: Error, Hashable {
+        case removed, noFolders
+        /// Glider shows a preview before it copies anything for the first time.
+        case neverBackedUp
+        case condition(Waiting)
+    }
+
     private struct Record {
         /// A backup should start as soon as it can.
         var isDue = false
@@ -131,8 +139,8 @@ public enum SystemEvent: Hashable, Sendable {
         case .failed:
             if case ShareError.loginNeeded? = model.failure { record.needsLogin = true }
             if Self.isAway(model.failure) { record.isThere = false }
-            // The user has seen how a backup ended that they started.
-            if isAutomatic, record.needsLogin || Self.isAway(model.failure) {
+            // The user has seen how a backup ended that they started, and without a schedule nobody would try again.
+            if isAutomatic, isActive(model), record.needsLogin || Self.isAway(model.failure) {
                 record.isDue = true
                 delay(&record)
             }
@@ -318,6 +326,20 @@ public enum SystemEvent: Hashable, Sendable {
         records[model.id]!.isThere = true
         records[model.id]!.handled = now()
         app.startBackup(model, isAutomatic: true)
+    }
+
+    /// For somebody who is not in front of the window, such as Shortcuts or Siri. Returns false if a backup of this
+    /// preset is running or waiting already.
+    public func requestBackup(of id: Preset.ID) async throws(Refusal) -> Bool {
+        await app.loaded()
+        guard let model = app.model(id) else { throw .removed }
+        guard !model.preset.sources.isEmpty else { throw .noFolders }
+        guard model.hasBackup else { throw .neverBackedUp }
+        guard !model.isBusy else { return false }
+        if let condition = await unmetCondition(of: model) { throw .condition(condition) }
+        guard !model.isBusy else { return false }
+        app.startBackup(model, isAutomatic: true)
+        return true
     }
 
     /// A condition that the user may skip for one backup.

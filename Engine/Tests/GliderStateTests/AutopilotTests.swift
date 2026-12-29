@@ -44,6 +44,7 @@ private final class FakeServer: DestinationAccess {
         files = try AppFixture()
         try files.write("one", to: "a.txt")
         app = AppModel(folder: files.root.appending(path: "support"), destinations: server)
+        await app.load()
         var preset = try files.draft().result(besides: [])
         preset.destinationShare = ShareAddress(URL(string: "smb://server.local/backup")!)
         model = try app.save(preset)
@@ -258,6 +259,44 @@ private final class FakeServer: DestinationAccess {
             await fixture.wait(minutes: 61)
         }
         #expect(fixture.notices == [.space, .space])
+    }
+
+    @Test func aBackupCanBeRequested() async throws {
+        let fixture = try await PilotFixture { $0.needsMainsPower = true }
+        #expect(try await fixture.pilot.requestBackup(of: fixture.model.id))
+        #expect(try await fixture.pilot.requestBackup(of: fixture.model.id) == false)
+        await fixture.pilot.settle()
+        #expect(fixture.runs == 2 && fixture.notices.isEmpty)
+
+        fixture.system.hasMainsPower = false
+        await #expect(throws: Autopilot.Refusal.condition(.mainsPower)) { try await fixture.pilot.requestBackup(of: fixture.model.id) }
+        let other = try fixture.app.duplicate(fixture.model, name: "Copy")
+        await #expect(throws: Autopilot.Refusal.neverBackedUp) { try await fixture.pilot.requestBackup(of: other.id) }
+        fixture.app.change(other) { $0.sources = [] }
+        await #expect(throws: Autopilot.Refusal.noFolders) { try await fixture.pilot.requestBackup(of: other.id) }
+        await #expect(throws: Autopilot.Refusal.removed) { try await fixture.pilot.requestBackup(of: UUID()) }
+        #expect(fixture.runs == 2)
+    }
+
+    /// Nobody looks at the window, and without a schedule nothing would try again.
+    @Test func aRequestedBackupThatFailsIsTold() async throws {
+        let fixture = try await PilotFixture { _ in }
+        fixture.server.set { ($0.isMounted, $0.hasLogin) = (false, false) }
+        #expect(try await fixture.pilot.requestBackup(of: fixture.model.id))
+        await fixture.pilot.settle()
+        #expect(fixture.notices == [.login] && fixture.server.state.withLock { $0.logins } == 0)
+    }
+
+    @Test func aRequestWaitsUntilThePresetsAreThere() async throws {
+        let fixture = try await PilotFixture { _ in }
+        let again = AppModel(folder: fixture.files.root.appending(path: "support"), destinations: fixture.server)
+        let pilot = Autopilot(again, state: { .init() }, notify: { _, _ in }, usesTimer: false), id = fixture.model.id
+        async let answer = pilot.requestBackup(of: id)
+        await Task.yield()
+        await again.load()
+        #expect(try await answer)
+        await again.idle()
+        #expect(again.presets[0].runs.count == 2)
     }
 
     @Test func aDecisionIsAskedFor() async throws {

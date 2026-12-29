@@ -69,6 +69,12 @@ Allow notifications in Settings, so you hear about a backup that failed or needs
 
 Under **Speed** in the **Automation** tab, you can limit how much a preset may move per second, always or only at certain times, for example from 8 AM to 6 PM. A change also counts for a backup that is running. The limit applies to backups and checks. It does not apply to restoring, and not to downloads from iCloud, because macOS does those by itself.
 
+### Shortcuts and Siri
+
+The Shortcuts app has the action **Back Up Preset**. You can use it in your own shortcuts and automations, or say "Back up Home to NAS with Glider" to Siri. Glider starts in the background if it is not open.
+
+The action ends as soon as the backup has started. The first backup of a preset and the conditions in the **Automation** tab count here, too. If one of them is in the way, the shortcut says which one.
+
 ## When Glider asks you
 
 - **Many files changed or are gone.** If 1,000 items, or at least 20 that make up a tenth of one of your folders, would be replaced or removed, Glider keeps their copies as they are and asks. Click **Review…** to see the list. If you did not expect this, look at your files first.

@@ -60,6 +60,8 @@ import SwiftUI
         navigation.autopilot = autopilot
         updates = Updates(app, navigation)
         super.init()
+        // Before macOS hands out the shortcut that may have opened Glider.
+        Shortcuts.start(app, autopilot)
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -73,12 +75,13 @@ import SwiftUI
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if LoginItem.hasOpenedGlider { NSApp.setActivationPolicy(.accessory) } else { navigation.showWindow() }
+        if LoginItem.hasOpenedGlider || Shortcuts.haveOpenedGlider(notification) { NSApp.setActivationPolicy(.accessory) } else { navigation.showWindow() }
         Task {
             await app.load()
             navigation.selection = navigation.selection ?? app.presets.first?.id
             services.monitor.start { [services] in services.autopilot.handle($0) }
             services.autopilot.start()
+            Shortcuts.follow(app)
         }
         updates.start()
         if #available(macOS 27.3, *) { Task { await LiveActivities.follow(app) } }

@@ -8,6 +8,7 @@ import Observation
     /// Presets that Glider cannot read. They are left alone.
     public private(set) var unreadablePresets: [(file: URL, error: PresetError)] = []
     public private(set) var profiles = RuleProfile.builtIn
+    private var isLoaded = false
     /// Something with Glider's own files went wrong.
     public var problem: (any Error)?
 
@@ -60,16 +61,22 @@ import Observation
             model.attempt = (try? Data(contentsOf: files.attempt(model.id))).flatMap { try? JSONDecoder().decode(Attempt.self, from: $0) }
             await refresh(model)
         }
+        isLoaded = true
     }
+
+    /// Returns once the presets are there, for whoever comes in while Glider is starting.
+    public func loaded() async { await wait { $0.isLoaded } }
 
     public func model(_ id: Preset.ID?) -> PresetModel? { presets.first { $0.id == id } }
     public var isWorking: Bool { presets.contains(where: \.isBusy) }
 
     /// Returns once nothing runs and nothing waits for its turn.
-    public func idle() async {
-        while isWorking {
+    public func idle() async { await wait { !$0.isWorking } }
+
+    private func wait(until condition: (AppModel) -> Bool) async {
+        while !condition(self) {
             await withCheckedContinuation { continuation in
-                withObservationTracking { _ = isWorking } onChange: { continuation.resume() }
+                withObservationTracking { _ = condition(self) } onChange: { continuation.resume() }
             }
         }
     }
