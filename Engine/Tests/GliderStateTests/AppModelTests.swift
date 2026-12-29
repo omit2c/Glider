@@ -488,6 +488,30 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(other.profiles.first { $0.id == "xcode" } == app.profiles.first { $0.id == "xcode" })
     }
 
+    @Test func aFolderInTheStorageListCanBeExcludedAndRemoved() async throws {
+        let fixture = try AppFixture(), app = fixture.app
+        try fixture.write("one", to: "a.txt")
+        try fixture.write("large", to: "videos/b.mov")
+        let model = try fixture.addPreset(), folder = path("Documents/videos")
+        await fixture.backUp(model)
+        let details = StorageDetails(of: model, in: app)
+        await details.load()
+        #expect(details.use?.files.count == 2)
+        #expect(!details.canExclude(path("Documents"), isFolder: true) && details.canExclude(folder, isFolder: true))
+        details.exclude(folder)
+        #expect(details.isExcluded(folder, isFolder: true) && details.isExcluded(path("Documents/videos/b.mov"), isFolder: false))
+        #expect(!details.canExclude(folder, isFolder: true) && details.canExclude(path("Documents/a.txt"), isFolder: false))
+        #expect(try fixture.current(model) == ["a.txt", "videos", "videos/b.mov"])
+
+        let cleanup = CleanupModel(.excludedFiles, of: model, in: app)
+        await cleanup.load()
+        cleanup.confirm()
+        await fixture.wait(model)
+        #expect(try fixture.current(model) == ["a.txt"])
+        await details.load()
+        #expect(details.use?.files.map(\.path) == [path("Documents/a.txt")])
+    }
+
     @Test func aProfileStartsWithAllItsRules() async throws {
         let fixture = try AppFixture(), app = fixture.app
         try fixture.write("a", to: "a.txt")

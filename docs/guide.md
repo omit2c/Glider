@@ -139,6 +139,8 @@ The next backup copies such a file again if it still has the contents that were 
 
 **Storage** on the overview shows how full the destination is, and how much of that is this backup. **Show Details…** lists the folders and files that take up the most space, with all their versions. If the destination is not there, you see what Glider measured last.
 
+Right-click a folder or file in that list to exclude it. **Exclude** leaves its copies in the backup. **Exclude and Remove Copies…** then shows everything in the backup that your rules exclude, and removes it once you confirm. That includes what you excluded earlier.
+
 Glider measures the space after every backup. It warns you when little is left, or when the destination would be full within 30 days if your backups keep growing as before. It needs about two weeks of backups to know that. To make room, exclude folders and remove them from the backup, keep earlier versions for a shorter time, or use **Remove Deleted Files…** if your preset has that.
 
 ## What is not kept

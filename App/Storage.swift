@@ -127,8 +127,11 @@ struct StorageSheet: View {
     private enum Category: CaseIterable { case folders, files }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
+    @Environment(Navigation.self) private var navigation
     let details: StorageDetails
     @State private var selection: Category?
+    @State private var excluding: (path: RelativePath, bytes: Int64)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -155,6 +158,20 @@ struct StorageSheet: View {
         .frame(width: 820, height: 620)
         .task { await details.load() }
         .onExitCommand { dismiss() }
+        .confirmationDialog(
+            "Exclude “\(excluding.map { Texts.name($0.path) } ?? "")” from the backup?", isPresented: isPresent($excluding), presenting: excluding
+        ) { item in
+            Button("Exclude") { details.exclude(item.path) }
+            // Nothing can be removed while a backup runs.
+            if !details.model.isBusy {
+                Button("Exclude and Remove Copies…") {
+                    details.exclude(item.path)
+                    navigation.sheet = .cleanup(CleanupModel(.excludedFiles, of: details.model, in: app))
+                }
+            }
+        } message: { item in
+            Text("The next backups leave it out. Its copies take up \(Texts.bytes(item.bytes)) and stay until you remove them.")
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -172,8 +189,8 @@ struct StorageSheet: View {
                 } rows: { category in
                     VStack(alignment: .leading, spacing: 0) {
                         Text(category == .folders
-                            ? "What each folder takes up in the backup, with all versions."
-                            : "The files that take up the most space in the backup, with all versions.")
+                            ? "What each folder takes up in the backup, with all versions. Right-click a folder to exclude it."
+                            : "The files that take up the most space in the backup, with all versions. Right-click a file to exclude it.")
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
                         Divider()
@@ -191,14 +208,14 @@ struct StorageSheet: View {
             switch category {
             case .folders:
                 List(use.folders, children: \.folders) { folder in
-                    row(folder.path, symbol: "folder", bytes: folder.totals.bytes, of: use, note: folder.totals.earlier.bytes > 0
+                    row(folder.path, isFolder: true, bytes: folder.totals.bytes, of: use, note: folder.totals.earlier.bytes > 0
                         ? String(localized: "\(Texts.bytes(folder.totals.earlier.bytes)) of it in earlier versions") : nil) {
                         Text(Texts.name(folder.path)).lineLimit(1).truncationMode(.middle)
                     }
                 }
             case .files:
                 List(use.files) { file in
-                    row(file.path, symbol: "doc", bytes: file.bytes, of: use, note: note(file)) { PathText(path: file.path) }
+                    row(file.path, isFolder: false, bytes: file.bytes, of: use, note: note(file)) { PathText(path: file.path) }
                 }
             }
         }
@@ -213,19 +230,22 @@ struct StorageSheet: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private func row(_ path: RelativePath, symbol: String, bytes: Int64, of use: StorageUse, note: String?, @ViewBuilder name: () -> some View) -> some View {
-        HStack {
-            ItemIcon(symbol: symbol)
+    private func row(_ path: RelativePath, isFolder: Bool, bytes: Int64, of use: StorageUse, note: String?, @ViewBuilder name: () -> some View) -> some View {
+        let notes = [details.isExcluded(path, isFolder: isFolder) ? String(localized: "Excluded") : nil, note].compactMap(\.self)
+        return HStack {
+            ItemIcon(symbol: isFolder ? "folder" : "doc")
             VStack(alignment: .leading, spacing: 2) {
                 name()
-                if let note { Text(note).font(.subheadline).foregroundStyle(.secondary) }
+                if !notes.isEmpty { Text(notes.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 12)
             ShareBar(share: Double(bytes) / Double(max(use.totals.bytes, 1)))
             Text(Texts.bytes(bytes)).foregroundStyle(.secondary).monospacedDigit().frame(width: 76, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
-        .showsInFinder(path, of: details.model.preset)
+        .showsInFinder(path, of: details.model.preset) {
+            if details.canExclude(path, isFolder: isFolder) { Button("Exclude…") { excluding = (path, bytes) } }
+        }
         .listRowSeparator(.hidden)
     }
 }

@@ -130,8 +130,13 @@ extension View {
     func fillsRow() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
 
     /// Offers to show an item of a source where it is on this Mac. The whole row reacts, not only its text.
-    func showsInFinder(_ path: RelativePath, of preset: Preset) -> some View {
-        contentShape(.rect).contextMenu { Button("Show in Finder") { Finder.show(preset.url(of: path)) } }
+    func showsInFinder(_ path: RelativePath, of preset: Preset) -> some View { showsInFinder(path, of: preset) { EmptyView() } }
+
+    func showsInFinder(_ path: RelativePath, of preset: Preset, @ViewBuilder more: () -> some View) -> some View {
+        contentShape(.rect).contextMenu {
+            Button("Show in Finder") { Finder.show(preset.url(of: path)) }
+            more()
+        }
     }
 
     /// Liquid Glass for all buttons and button-like menus inside, on every macOS that has it. The toolbar brings its own.

@@ -2815,6 +2815,16 @@
         }
       }
     },
+    "Exclude and Remove Copies…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschließen und Kopien entfernen …"
+          }
+        }
+      }
+    },
     "Exclude folders you do not need, or keep earlier versions for a shorter time." : {
       "localizations" : {
         "de" : {
@@ -2835,6 +2845,16 @@
         }
       }
     },
+    "Exclude “%@” from the backup?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ vom Backup ausschließen?"
+          }
+        }
+      }
+    },
     "Excluded" : {
       "localizations" : {
         "de" : {
@@ -2851,6 +2871,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ausgeschlossen, aber noch im Backup"
+          }
+        }
+      }
+    },
+    "Exclude…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschließen …"
           }
         }
       }
@@ -6415,12 +6445,12 @@
         }
       }
     },
-    "The files that take up the most space in the backup, with all versions." : {
+    "The files that take up the most space in the backup, with all versions. Right-click a file to exclude it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Dateien, die im Backup mit allen Versionen am meisten Platz belegen."
+            "value" : "Die Dateien, die im Backup mit allen Versionen am meisten Platz belegen. Klicke mit der rechten Maustaste auf eine Datei, um sie auszuschließen."
           }
         }
       }
@@ -6531,6 +6561,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das nächste Backup kopiert eine Datei noch einmal, wenn ihr Inhalt noch derselbe ist. Frühere Versionen lassen sich nicht reparieren. Bei vielen beschädigten Kopien prüfe das Laufwerk oder den Server."
+          }
+        }
+      }
+    },
+    "The next backups leave it out. Its copies take up %@ and stay until you remove them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die nächsten Backups lassen das Objekt aus. Seine Kopien belegen %@ und bleiben, bis du sie entfernst."
           }
         }
       }
@@ -7413,12 +7453,12 @@
         }
       }
     },
-    "What each folder takes up in the backup, with all versions." : {
+    "What each folder takes up in the backup, with all versions. Right-click a folder to exclude it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie viel Platz jeder Ordner im Backup mit allen Versionen belegt."
+            "value" : "Wie viel Platz jeder Ordner im Backup mit allen Versionen belegt. Klicke mit der rechten Maustaste auf einen Ordner, um ihn auszuschließen."
           }
         }
       }
