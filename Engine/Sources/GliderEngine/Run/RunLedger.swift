@@ -83,15 +83,15 @@ actor RunLedger {
 
     func register(_ source: RunPlaces.Source, approval: Approval) async throws -> KnownSource {
         var registered = try await catalog.registerSource(
-            folderName: source.scan.name.description, volumeID: source.identity?.volumeID, rootID: source.identity?.rootID)
+            folderName: source.name.description, volumeID: source.identity?.volumeID, rootID: source.identity?.rootID)
         if approval.allowsNewFolder, let identity = source.identity {
             try await catalog.updateIdentity(of: registered.id, volumeID: identity.volumeID, rootID: identity.rootID)
             registered = .init(
                 id: registered.id, folderName: registered.folderName, volumeID: identity.volumeID, rootID: identity.rootID)
         }
-        sourceIDs[source.scan.name] = registered.id
+        sourceIDs[source.name] = registered.id
         var known = try await KnownSource(
-            name: source.scan.name, volumeID: source.identity?.volumeID, rootID: source.identity?.rootID,
+            name: source.name, volumeID: source.identity?.volumeID, rootID: source.identity?.rootID,
             registered: registered, open: catalog.openEntries(of: registered.id),
             retained: catalog.retainedEntries(of: registered.id))
         known.mayBeEmpty = approval.allowsEmptySource

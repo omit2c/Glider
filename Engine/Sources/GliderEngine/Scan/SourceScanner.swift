@@ -4,7 +4,7 @@ import Foundation
 public struct SourceScanner: Sendable {
     static let threadName = "Glider scan"
 
-    private let sources: [ScanSource]
+    private let sources: [any SourceAccess]
     private let matcher: RuleMatcher
     private let thresholds: SuggestionThresholds
     private let bufferedEvents: Int
@@ -14,6 +14,15 @@ public struct SourceScanner: Sendable {
     /// one thread only.
     public init(
         sources: [ScanSource], matcher: RuleMatcher, thresholds: SuggestionThresholds = SuggestionThresholds(),
+        bufferedEvents: Int = 1024, prepareThread: @escaping @Sendable () -> Void = {}
+    ) {
+        self.init(
+            sources.map(FolderAccess.init), matcher: matcher, thresholds: thresholds, bufferedEvents: bufferedEvents,
+            prepareThread: prepareThread)
+    }
+
+    init(
+        _ sources: [any SourceAccess], matcher: RuleMatcher, thresholds: SuggestionThresholds = SuggestionThresholds(),
         bufferedEvents: Int = 1024, prepareThread: @escaping @Sendable () -> Void = {}
     ) {
         self.sources = sources
@@ -31,9 +40,8 @@ public struct SourceScanner: Sendable {
             prepareThread()
             var isComplete = true
             for source in sources {
-                var walk = SourceWalk(source: source, matcher: matcher, thresholds: thresholds, channel: channel)
-                guard walk.run() else { return }
-                isComplete = isComplete && walk.isComplete
+                guard let wasReadable = source.scan(matcher, thresholds, to: channel) else { return }
+                isComplete = isComplete && wasReadable
             }
             _ = channel.send(.finished(isComplete: isComplete))
             channel.finish()

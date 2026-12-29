@@ -60,6 +60,8 @@ public final class RunCoordinator: Sendable {
     private let activeStore = Mutex(ActiveStore())
     private let activeLedger = Mutex<RunLedger?>(nil)
     private let lock = Mutex<RunLock?>(nil)
+    /// Tests put sources here that are no folders.
+    let openSource = Mutex(RunPlaces.openFolder)
     /// The threads that change what is already at the destination, of the current connection.
     private let moves = Mutex<IOThreadPool?>(nil)
     /// For everything besides copying, such as flushing while the workers continue.
@@ -133,12 +135,12 @@ public final class RunCoordinator: Sendable {
                 throw DestinationError.alreadyABackupSet(found.id)
             }
         }
-        var known = places.sources.map { KnownSource(name: $0.scan.name) }
+        var known = places.sources.map { KnownSource(name: $0.name) }
         if let catalog = try existingCatalog() {
             for (index, source) in places.sources.enumerated() {
                 known[index] = try await KnownSource(
-                    name: source.scan.name, volumeID: source.identity?.volumeID, rootID: source.identity?.rootID, in: catalog)
-                let approval = approvals[source.scan.name] ?? Approval()
+                    name: source.name, volumeID: source.identity?.volumeID, rootID: source.identity?.rootID, in: catalog)
+                let approval = approvals[source.name] ?? Approval()
                 known[index].mayBeEmpty = approval.allowsEmptySource
                 if approval.allowsNewFolder, source.identity != nil { known[index].isSameFolder = true }
                 known[index].damaged = damagedCopies(isPreview: true)
@@ -466,14 +468,14 @@ public final class RunCoordinator: Sendable {
 
         var known: [KnownSource] = []
         for source in places.sources {
-            try await known.append(ledger.register(source, approval: approvals[source.scan.name] ?? Approval()))
+            try await known.append(ledger.register(source, approval: approvals[source.name] ?? Approval()))
         }
         // Not those that this run has made again before the connection broke.
         let damaged = damagedCopies(), repaired = await ledger.repairs
         for index in known.indices { known[index].damaged = damaged.filter { repaired[$0.key] == nil } }
         let plan = try await plan(places, known)
         let sources = zip(zip(places.sources, known), plan.sources).map {
-            CopyPhase.Source(scan: $0.0.scan, known: $0.1, protection: protection(for: $1))
+            CopyPhase.Source(access: $0.0.access, known: $0.1, protection: protection(for: $1))
         }
         var held: [RelativePath: ChangePlan.Extent] = [:]
         for (source, part) in zip(sources, plan.sources) where source.protection.isHeld { held[part.name] = part.extent }
@@ -521,7 +523,7 @@ public final class RunCoordinator: Sendable {
     /// forgotten, because they have no copy.
     private func resumeDownloads(_ plan: ChangePlan, _ sources: [CopyPhase.Source]) async throws {
         guard cloud.mode == .saveSpace, let file = downloadRecord, let record = DownloadRecord.read(file) else { return }
-        let folders = sources.map(\.scan)
+        let folders = sources.compactMap(\.access.folder)
         let untouched = (try? await onSources { record.untouched(in: folders) }) ?? []
         // The record has to survive a stop in this moment.
         try Task.checkCancellation()
@@ -586,7 +588,7 @@ public final class RunCoordinator: Sendable {
     }
 
     private func locate() async throws -> RunPlaces {
-        try await onControl { [preset = currentPreset] in try RunPlaces(preset) }
+        try await onControl { [preset = currentPreset, open = openSource.withLock(\.self)] in try RunPlaces(preset, open: open) }
     }
 
     private func catalogFile(_ id: UUID) -> URL { catalogFolder.appending(path: "\(id.uuidString).sqlite") }
@@ -672,10 +674,10 @@ public final class RunCoordinator: Sendable {
         }
         var planner = ChangePlanner(sources: known, matcher: matcher, cloudMode: currentPreset.cloudMode)
         for source in places.sources where source.identity == nil {
-            planner.add(.unreadable(source.scan.name, errno: source.errno))
+            planner.add(.unreadable(source.name, errno: source.errno))
         }
         let scanner = SourceScanner(
-            sources: places.sources.filter { $0.identity != nil }.map(\.scan), matcher: matcher,
+            places.sources.filter { $0.identity != nil }.map(\.access), matcher: matcher,
             thresholds: currentPreset.suggestions, prepareThread: OffloadedItems.allowListing)
         for await event in scanner.scan() {
             planner.add(event)

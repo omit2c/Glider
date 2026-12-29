@@ -1,57 +1,47 @@
 import Foundation
 
-/// The folders of a preset as they are found right now. Reading them can block.
+/// The sources and the destination of a preset as they are found right now. Reading them can block.
 struct RunPlaces: Sendable {
     struct Source: Sendable {
-        let scan: ScanSource
-        /// Together they tell whether this is still the same folder. Empty if it cannot be opened.
-        let identity: (volumeID: String?, rootID: String)?
+        let access: any SourceAccess
+        /// Empty if it cannot be opened.
+        let identity: SourceIdentity?
         let errno: Int32
+
+        var name: RelativePath { access.name }
+
+        init(_ access: any SourceAccess) {
+            self.access = access
+            (identity, errno) = access.find()
+        }
     }
 
     let sources: [Source]
     let destination: DestinationAddress
 
-    var sourceURLs: [URL] { sources.map(\.scan.url) }
+    /// Folders where no destination may be.
+    var sourceURLs: [URL] { sources.compactMap(\.access.folder?.url) }
 
-    init(_ preset: Preset) throws {
+    /// Where the files of a source of a preset come from.
+    typealias Opener = @Sendable (Preset.Source) throws -> any SourceAccess
+
+    static let openFolder: Opener = { source in
+        try FolderAccess(ScanSource(name: RelativePath(source.folderName), url: source.folder.locate()))
+    }
+
+    init(_ preset: Preset, open: Opener = openFolder) throws {
         guard preset.problems.isEmpty else { throw RunFailure.invalidPreset(preset.problems) }
-        sources = try preset.sources.map { source in
-            try Source(ScanSource(name: RelativePath(source.folderName), url: source.folder.locate()))
-        }
+        sources = try preset.sources.map { try Source(open($0)) }
         // The preset compares the last known paths, but folders may have moved since.
-        let overlaps = SourceOverlap.find(in: sources.map(\.scan))
+        let folders = zip(preset.sources, sources).compactMap { source, found in found.access.folder.map { (id: source.id, folder: $0) } }
+        let overlaps = SourceOverlap.find(in: folders.map(\.folder))
         guard overlaps.isEmpty else {
-            throw RunFailure.invalidPreset(overlaps.map {
-                .overlap(outer: preset.sources[$0.outer].id, inner: preset.sources[$0.inner].id)
-            })
+            throw RunFailure.invalidPreset(overlaps.map { .overlap(outer: folders[$0.outer].id, inner: folders[$0.inner].id) })
         }
         let folder = preset.destination.locate()
         destination = try DestinationAddress(
             folder: folder, subfolder: RelativePath(preset.destinationSubfolder ?? preset.suggestedSubfolder),
             volume: preset.destinationVolume ?? VolumeIdentity(of: folder))
-    }
-}
-
-extension RunPlaces.Source {
-    init(_ source: ScanSource) {
-        scan = source
-        let descriptor = open(source.url.path.inSystemForm, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        var info = stat()
-        guard descriptor >= 0, fstat(descriptor, &info) == 0 else {
-            errno = Darwin.errno
-            identity = nil
-            if descriptor >= 0 { close(descriptor) }
-            return
-        }
-        defer { close(descriptor) }
-        errno = 0
-        let volume: String? = switch try? VolumeIdentity(descriptor: descriptor) {
-        case .local(let uuid): uuid
-        case .network(let share): "share:\(share)"
-        case nil: nil
-        }
-        identity = (volume, String(info.st_ino))
     }
 }
 

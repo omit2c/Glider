@@ -95,15 +95,15 @@ struct CloudJob: Sendable {
     fileprivate var item: RunReport.Item {
         switch work {
         case .file(let work): work.reportItem
-        case .package(let package): .init(source: package.source.scan.name, path: package.path.belowSource)
+        case .package(let package): .init(source: package.source.name, path: package.path.belowSource)
         case .release(let download, _, _): download.item
         }
     }
 
-    fileprivate var folder: URL {
+    fileprivate var place: URL {
         switch work {
-        case .file(let work): work.source.scan.url
-        case .package(let package): package.source.scan.url
+        case .file(let work): work.source.access.downloadPlace
+        case .package(let package): package.source.access.downloadPlace
         case .release(_, let source, _): source.url
         }
     }
@@ -190,7 +190,7 @@ extension CopyPhase {
         }
     }
 
-    private func freeSpace(for job: CloudJob) async throws -> Int64 { try await freeSpace(at: job.folder) }
+    private func freeSpace(for job: CloudJob) async throws -> Int64 { try await freeSpace(at: job.place) }
 
     /// If nobody knows how much is free, nothing is.
     private func freeSpace(at folder: URL) async throws -> Int64 {
@@ -252,7 +252,7 @@ extension CopyPhase {
         portion.finish()
         guard try await isAllowed(copy, work) else { return }
         await ledger.note(copy.losses, of: work.reportItem)
-        try await publishAndRelease([[Step(copy, for: work.item, of: work.source.scan.name, strategy)]], [work], nil, share)
+        try await publishAndRelease([[Step(copy, for: work.item, of: work.source.name, strategy)]], [work], nil, share)
     }
 
     /// A file that was on this Mac during the scan. It comes last, so that it holds up nobody.
@@ -261,7 +261,7 @@ extension CopyPhase {
         if work.item.change == .verifyAtSource, let previous = work.item.previous?.version {
             // For an offloaded file, the same size and time are enough.
             let isSame = try await smallFiles.run(stallLimit: stallLimit) { _ in
-                (try? SourceFile.facts(of: work.path, in: work.source.scan))?.hasSizeAndTime(of: previous) == true
+                (try? work.source.access.facts(of: work.path, kind: .file))?.hasSizeAndTime(of: previous) == true
             }
             if isSame { return false }
         }
@@ -276,14 +276,14 @@ extension CopyPhase {
     // MARK: Downloads
 
     func fetch(_ work: Work, _ share: DownloadShare) async throws {
-        try await fetch(work.reportItem, .file, in: work.source.scan, share)
+        try await fetch(work.reportItem, .file, in: work.source, share)
     }
 
     /// Returns once the contents are on this Mac. Whatever hangs here is iCloud and not the destination.
     /// A folder has to be a package, which macOS fetches as a whole.
     /// `size` is what the catalog knows of a package, or nothing.
     func fetch(
-        _ item: RunReport.Item, _ kind: FileKind, size: Int64 = 0, in source: ScanSource, _ share: DownloadShare
+        _ item: RunReport.Item, _ kind: FileKind, size: Int64 = 0, in source: Source, _ share: DownloadShare
     ) async throws {
         try await gate.wait()
         do {
@@ -298,14 +298,14 @@ extension CopyPhase {
     }
 
     private func download(
-        _ item: RunReport.Item, _ kind: FileKind, _ known: Int64, in source: ScanSource, _ share: DownloadShare, _ job: IOJob
+        _ item: RunReport.Item, _ kind: FileKind, _ known: Int64, in source: Source, _ share: DownloadShare, _ job: IOJob
     ) throws {
         let session = cloud.session, path = item.fullPath
         try gate.checkpoint(job)
-        let facts = try SourceFile.facts(of: path, in: source, kind: kind)
+        let facts = try source.access.facts(of: path, kind: kind)
         guard facts.isOffloaded else { return share.arrived(facts.size) }
         guard session.failuresInARow < cloud.maximumFailures else { throw CloudError.unavailable }
-        guard let url = source.url(of: path) else { throw CloudError.failed("name") }
+        guard let url = source.access.folder?.url(of: path) else { throw CloudError.failed("name") }
         meter.log(.downloading(kind == .folder ? known : facts.size), path)
         let start = ContinuousClock.now
         meter.change { $0.downloadsRunning += 1 }
@@ -322,7 +322,7 @@ extension CopyPhase {
         // Counts only its own naps. So neither a pause nor a sleeping Mac uses up the time.
         let limit = kind == .folder ? cloud.timeLimit(forPackage: known) : cloud.timeLimit(for: facts.size)
         var waited = 0.0, nap = 0.02
-        while try SourceFile.facts(of: path, in: source, kind: kind).isOffloaded {
+        while try source.access.facts(of: path, kind: kind).isOffloaded {
             guard waited < limit else { throw CloudError.stalled }
             usleep(useconds_t(nap * 1_000_000))
             waited += nap
@@ -354,20 +354,20 @@ extension CopyPhase {
 
     /// What the catalog knows tells about how large the package is. Otherwise it may take half of the space
     /// that is left, so that it is neither turned down nor fetched next to many others.
-    func offloadedPackage(_ entry: ScannedEntry, in source: Source, mayDelete: Bool) async throws -> Package {
-        var package = knownPackage(at: source.scan.name.appending(entry.path), in: source, mayDelete: mayDelete)
+    func offloadedPackage(_ entry: ScannedEntry, in source: Source, _ folder: ScanSource, mayDelete: Bool) async throws -> Package {
+        var package = knownPackage(at: source.name.appending(entry.path), in: source, folder, mayDelete: mayDelete)
         package.downloads = 1
         package.downloadBytes = package.bytes
         if package.files == 0 {
-            let free = try await freeSpace(at: source.scan.url)
+            let free = try await freeSpace(at: folder.url)
             package.downloadBytes = max(1, min(cloud.budget, (free - cloud.reserve) / 2))
         }
         return package
     }
 
     /// Works from the catalog alone.
-    private func knownPackage(at path: RelativePath, in source: Source, mayDelete: Bool) -> Package {
-        let root = SearchText.fold(path.bytes), below = root + [RelativePath.slash], name = source.scan.name
+    private func knownPackage(at path: RelativePath, in source: Source, _ folder: ScanSource, mayDelete: Bool) -> Package {
+        let root = SearchText.fold(path.bytes), below = root + [RelativePath.slash], name = source.name
         func isPart(_ entry: Catalog.Entry) -> Bool {
             let place = SearchText.fold(name.appending(entry.path).bytes)
             return place == root || place.starts(with: below)
@@ -378,16 +378,16 @@ extension CopyPhase {
         known.mayBeEmpty = true
         let files = known.open.filter { $0.version.kind == .file }
         return Package(
-            source: source, path: path, files: files.count, bytes: files.reduce(0) { $0 + $1.version.size }, downloads: 0,
+            source: source, folder: folder, path: path, files: files.count, bytes: files.reduce(0) { $0 + $1.version.size }, downloads: 0,
             downloadBytes: 0, affected: 0, known: known, mayDelete: mayDelete)
     }
 
     func isOffloaded(_ package: Package) async throws -> Bool {
         // The source itself is never treated as a package here.
-        guard package.path != package.source.scan.name else { return false }
+        guard package.path != package.source.name else { return false }
         do {
             return try await smallFiles.run(stallLimit: stallLimit) { _ in
-                (try? SourceFile.facts(of: package.path, in: package.source.scan, kind: .folder))?.isOffloaded == true
+                (try? package.source.access.facts(of: package.path, kind: .folder))?.isOffloaded == true
             }
         } catch IOThreadPoolError.stalled where !Task.isCancelled {
             // The source hangs, not the destination. The next look will find out.
@@ -405,7 +405,7 @@ extension CopyPhase {
 
     /// Every file in it needs a confirmed copy, also those that this run did not have to copy.
     private func release(_ whole: WholePackage, _ recorded: [RelativePath: Catalog.Version]) async throws {
-        let package = whole.package, source = package.source.scan
+        let package = whole.package, source = package.folder
         func copyRelease(_ path: RelativePath, _ version: Catalog.Version, folder: FileFacts? = nil) -> CopyRelease {
             CopyRelease(
                 session: cloud.session, store: store, proof: cloud.proof, source: source, path: path, version: version,
@@ -490,7 +490,9 @@ extension CopyPhase {
         }
         _ = try await concurrently(copies) { [recorded] work in
             // Otherwise it was not published, and the report says why.
-            if let version = recorded[work.path] { try await release(work.reportItem, version, in: work.source.scan) }
+            if let version = recorded[work.path], let folder = work.source.access.folder {
+                try await release(work.reportItem, version, in: folder)
+            }
         }
         if let package {
             let isComplete = package.isComplete && isComplete
@@ -567,18 +569,19 @@ extension CopyPhase {
             }
         }
         guard !left.isEmpty else { return [] }
-        return sources.flatMap { source in
-            source.known.open.compactMap { entry in
-                let path = source.scan.name.appending(entry.path)
+        return sources.flatMap { source -> [CloudJob] in
+            guard let folder = source.access.folder else { return [] }
+            return source.known.open.compactMap { entry in
+                let path = source.name.appending(entry.path)
                 guard let download = left[path] else { return nil }
                 if entry.version.kind == .folder {
                     // Everything in it was counted before.
-                    let known = knownPackage(at: path, in: source, mayDelete: false).known
+                    let known = knownPackage(at: path, in: source, folder, mayDelete: false).known
                     return CloudJob(work: .package(Package(
-                        source: source, path: path, files: 0, bytes: 0, downloads: 0, downloadBytes: download.size, affected: 0,
+                        source: source, folder: folder, path: path, files: 0, bytes: 0, downloads: 0, downloadBytes: download.size, affected: 0,
                         known: known, mayDelete: false)))
                 }
-                return CloudJob(work: .release(download, source.scan, entry.version))
+                return CloudJob(work: .release(download, folder, entry.version))
             }
         }
     }

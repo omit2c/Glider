@@ -21,7 +21,8 @@ public final class SourceFile: Sendable {
     /// Taken from the open file, not from the scan, so they belong to the contents that are read.
     public let facts: FileFacts
     let descriptor: Int32
-    private let folder: SourceFolder
+    /// Empty for a file that only this process can see.
+    private let folder: SourceFolder?
     private let watch: SourceWatch
 
     public convenience init(_ path: RelativePath, in source: ScanSource) throws {
@@ -48,6 +49,23 @@ public final class SourceFile: Sendable {
         guard !facts.isOffloaded else {
             close(descriptor)
             throw SourceError.offloaded(path)
+        }
+    }
+
+    /// Takes over a temporary file with contents that come from somewhere else, and `facts` that describe them there.
+    /// Its name goes away at once and its contents with this object, so nothing is left behind, not even by a crash.
+    init(_ path: RelativePath, takingOver file: URL, facts: FileFacts, watch: SourceWatch) throws {
+        folder = nil
+        self.path = path
+        self.facts = facts
+        self.watch = watch
+        descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw SourceError(errno, path) }
+        unlink(file.path)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == facts.size else {
+            close(descriptor)
+            throw SourceError.changed(path)
         }
     }
 
@@ -79,6 +97,10 @@ public final class SourceFile: Sendable {
     /// Throws unless the open file is unchanged and still the one at its path. The status change time
     /// counts too, because it also reveals new extended attributes.
     func requireUnchanged(bytesRead: Int64) throws {
+        guard let folder else {
+            guard bytesRead == facts.size else { throw SourceError.changed(path) }
+            return
+        }
         var open = stat(), atPath = stat()
         guard bytesRead == facts.size, fstat(descriptor, &open) == 0, FileFacts(open, kind: .file).isUnchanged(since: facts),
               fstatat(folder.descriptor, folder.relative, &atPath, AT_SYMLINK_NOFOLLOW_ANY) == 0,
