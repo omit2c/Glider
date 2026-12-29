@@ -16,6 +16,8 @@ Glider needs macOS 15 or later. **It has not been used for real data for long. K
 
 You can close the window during a backup. Glider goes on from the menu bar. Quitting with ⌘Q stops the backup, and the next one continues where it stopped.
 
+The overview lists earlier backups under **History**. Click one to see which files were new, changed, deleted or missing.
+
 ## Strategies
 
 | | Changed file | Deleted file | You can restore |

@@ -123,6 +123,7 @@ import SwiftUI
         case preview(PreviewModel)
         case restore(RestoreModel)
         case cleanup(CleanupModel)
+        case run(RunDetails)
 
         var id: String {
             switch self {
@@ -132,6 +133,7 @@ import SwiftUI
             case .preview(let model): "preview \(ObjectIdentifier(model))"
             case .restore(let model): "restore \(ObjectIdentifier(model))"
             case .cleanup(let model): "cleanup \(ObjectIdentifier(model))"
+            case .run(let details): "run \(ObjectIdentifier(details))"
             }
         }
     }

@@ -262,6 +262,25 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(model.integrityReport?.problems.map(\.path) == [path("Documents/a.txt")])
     }
 
+    @Test func theHistoryKnowsWhatABackupHasChanged() async throws {
+        let fixture = try AppFixture()
+        for name in ["a.txt", "b.txt"] { try fixture.write("one", to: name) }
+        let model = try fixture.addPreset()
+        await fixture.backUp(model)
+        try fixture.write("newer", to: "a.txt")
+        try fixture.remove("b.txt")
+        try fixture.write("secret", to: "locked.txt")
+        chmod(fixture.source.appending(path: "locked.txt").path, 0)
+        await fixture.backUp(model)
+        let details = RunDetails(model.runs[0], of: model, in: fixture.app)
+        await details.load()
+        let result = try #require(details.result)
+        #expect(result.counts == [.changed: 1, .deleted: 1, .missing: 1])
+        #expect(result.rows[.changed]?.map(\.path) == [path("Documents/a.txt")] && result.rows[.changed]?.first?.size == 5)
+        #expect(result.rows[.deleted]?.map(\.path) == [path("Documents/b.txt")])
+        #expect(result.reasons == [path("Documents/locked.txt"): "unreadable:13"])
+    }
+
     @Test func aPauseReachesThePartOfTheJobThatRuns() async throws {
         let calls = Mutex<Set<String>>([]), job = Job(.backup) { paused in calls.withLock { _ = $0.insert("backup \(paused)") } }
         job.pause()

@@ -57,6 +57,7 @@ struct MainWindow: View {
                 case .preview(let preview): PreviewSheet(preview: preview)
                 case .restore(let restore): RestoreSheet(restore: restore)
                 case .cleanup(let cleanup): CleanupSheet(cleanup: cleanup)
+                case .run(let details): RunSheet(details: details)
                 }
             }
             .glassButtons()

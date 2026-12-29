@@ -101,7 +101,7 @@ struct OverviewTab: View {
             }
             if let report = model.report, !model.isBusy { ReportSection(report: report, preset: model.preset) }
             MaintenanceSection(model: model)
-            if !model.runs.isEmpty { HistorySection(runs: model.runs) }
+            if !model.runs.isEmpty { HistorySection(model: model) }
         }
         .formStyle(.grouped)
     }
@@ -514,45 +514,5 @@ struct PathGroup: View {
         .padding(.trailing, 4)   // in line with the number above
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-    }
-}
-
-private struct HistorySection: View {
-    let runs: [Catalog.Run]
-
-    var body: some View {
-        Section("History") {
-            ForEach(runs.prefix(30)) { run in
-                LabeledContent {
-                    HStack(spacing: 6) {
-                        Text(text(run.status))
-                        icon(run.status)
-                    }
-                } label: {
-                    Text(Texts.recent(run.startedAt))
-                }
-            }
-        }
-    }
-
-    /// Lets a failure stand out in a long list.
-    private func icon(_ status: Catalog.Run.Status) -> some View {
-        let (symbol, color): (String, Color) = switch status {
-        case .complete: ("checkmark.circle.fill", .green)
-        case .omissions: ("exclamationmark.triangle.fill", .orange)
-        case .failed: ("xmark.octagon.fill", .red)
-        case .running, .canceled: ("stop.circle", .secondary)
-        }
-        return ItemIcon(symbol: symbol, color: color)
-    }
-
-    private func text(_ status: Catalog.Run.Status) -> LocalizedStringKey {
-        switch status {
-        case .running: "Interrupted"
-        case .complete: "Complete"
-        case .omissions: "Files missing"
-        case .failed: "Failed"
-        case .canceled: "Stopped"
-        }
     }
 }

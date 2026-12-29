@@ -24,6 +24,12 @@ enum Texts {
         return String(localized: "\(total.files) files, \(bytes(total.bytes))")
     }
 
+    /// For lists whose numbers count folders, too.
+    static func totalWithFolders(_ total: ChangePlan.Total) -> String {
+        guard total.files > 0, total.folders > 0 else { return self.total(total) }
+        return self.total(total) + " · " + String(localized: "\(total.folders) folders")
+    }
+
     static func duration(_ duration: Duration) -> String {
         duration.formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2, fractionalPart: .hide(rounded: .up)))
     }

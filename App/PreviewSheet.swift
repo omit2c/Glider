@@ -61,23 +61,10 @@ struct PreviewSheet: View {
                         Spacer()
                     }
                 } else {
-                    HSplitView {
-                        List(categories(result), id: \.self, selection: $selection) { category in
-                            LabeledContent {
-                                Text(result.counts[category] ?? 0, format: .number).monospacedDigit()
-                            } label: {
-                                Label(category.title, systemImage: category.symbol)
-                            }
-                        }
-                        .listStyle(.sidebar)
-                        .scrollContentBackground(.hidden)
-                        .frame(minWidth: 220, idealWidth: 240, maxWidth: 320)
-                        rows(result).frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                    CategoryList(categories(result), counts: result.counts, selection: $selection) { ($0.title, $0.symbol) } rows: { category in
+                        rows(result, category)
                     }
                 }
-            }
-            .onChange(of: categories(result), initial: true) { _, categories in
-                if !categories.contains(where: { $0 == selection }) { selection = categories.first }
             }
         } else {
             VStack(spacing: 12) {
@@ -91,33 +78,88 @@ struct PreviewSheet: View {
         PreviewModel.Category.allCases.filter { result.counts[$0, default: 0] > 0 }
     }
 
-    @ViewBuilder private func rows(_ result: PreviewModel.Result) -> some View {
-        if let selection, let rows = result.rows[selection] {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(selection.explanation)
-                    let total = selection.total(result.summary)
-                    if !total.isEmpty { Text(total).foregroundStyle(.secondary) }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                Divider()
-                List {
-                    ForEach(rows) { row in
-                        HStack {
-                            ItemIcon(symbol: selection.hasUnknownKinds ? selection.symbol : row.isFolder ? "folder" : "doc")
-                            PathText(path: row.path)
-                            Spacer()
-                            if let size = row.size { Text(Texts.bytes(size)).foregroundStyle(.secondary).monospacedDigit() }
-                        }
-                        .listRowSeparator(.hidden)
-                    }
-                    if let count = result.counts[selection], count > rows.count {
-                        Text("And \(count - rows.count) more").foregroundStyle(.secondary).listRowSeparator(.hidden)
-                    }
-                }
-                .listStyle(.inset(alternatesRowBackgrounds: true))
+    @ViewBuilder private func rows(_ result: PreviewModel.Result, _ category: PreviewModel.Category) -> some View {
+        if let rows = result.rows[category] {
+            CategoryRows(rows, count: result.counts[category] ?? 0, explanation: category.explanation, total: category.total(result.summary)) { row in
+                ItemIcon(symbol: category.hasUnknownKinds ? category.symbol : row.isFolder ? "folder" : "doc")
+                PathText(path: row.path)
             }
+        }
+    }
+}
+
+/// Categories with their numbers on the left, and what belongs to the selected one on the right.
+struct CategoryList<Category: Hashable, Rows: View>: View {
+    private let categories: [Category]
+    private let counts: [Category: Int]
+    @Binding private var selection: Category?
+    private let label: (Category) -> (title: LocalizedStringKey, symbol: String)
+    private let rows: (Category) -> Rows
+
+    init(
+        _ categories: [Category], counts: [Category: Int], selection: Binding<Category?>,
+        label: @escaping (Category) -> (title: LocalizedStringKey, symbol: String), @ViewBuilder rows: @escaping (Category) -> Rows
+    ) {
+        (self.categories, self.counts, _selection, self.label, self.rows) = (categories, counts, selection, label, rows)
+    }
+
+    var body: some View {
+        HSplitView {
+            List(categories, id: \.self, selection: $selection) { category in
+                LabeledContent {
+                    Text(counts[category] ?? 0, format: .number).monospacedDigit()
+                } label: {
+                    Label(label(category).title, systemImage: label(category).symbol)
+                }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .frame(minWidth: 220, idealWidth: 240, maxWidth: 320)
+            Group { if let selection { rows(selection) } }.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onChange(of: categories, initial: true) { _, categories in
+            if !categories.contains(where: { $0 == selection }) { selection = categories.first }
+        }
+    }
+}
+
+struct CategoryRows<Name: View>: View {
+    private let rows: [PreviewModel.Row]
+    private let count: Int
+    private let explanation: LocalizedStringKey
+    private let total: String
+    private let name: (PreviewModel.Row) -> Name
+
+    init(
+        _ rows: [PreviewModel.Row], count: Int, explanation: LocalizedStringKey, total: String,
+        @ViewBuilder name: @escaping (PreviewModel.Row) -> Name
+    ) {
+        (self.rows, self.count, self.explanation, self.total, self.name) = (rows, count, explanation, total, name)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(explanation)
+                if !total.isEmpty { Text(total).foregroundStyle(.secondary) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Divider()
+            List {
+                ForEach(rows) { row in
+                    HStack {
+                        name(row)
+                        Spacer()
+                        if let size = row.size { Text(Texts.bytes(size)).foregroundStyle(.secondary).monospacedDigit() }
+                    }
+                    .listRowSeparator(.hidden)
+                }
+                if count > rows.count {
+                    Text("And \(count - rows.count) more").foregroundStyle(.secondary).listRowSeparator(.hidden)
+                }
+            }
+            .listStyle(.inset(alternatesRowBackgrounds: true))
         }
     }
 }
@@ -222,9 +264,6 @@ extension PreviewModel.Category {
         case .blocked: summary.blocked
         case .excluded, .unreadable: nil
         }
-        guard let total else { return "" }
-        // The numbers in the list count folders, too.
-        guard total.files > 0, total.folders > 0 else { return Texts.total(total) }
-        return Texts.total(total) + " · " + String(localized: "\(total.folders) folders")
+        return total.map(Texts.totalWithFolders) ?? ""
     }
 }
