@@ -163,6 +163,7 @@ struct NextBackup: View {
 }
 
 private struct TimesEditor: View {
+    @Environment(\.appearsActive) private var isActive
     let minutes: [Int]
     let weekdays: Set<Int>
     let change: (Schedule) -> Void
@@ -194,7 +195,8 @@ private struct TimesEditor: View {
                         if !new.isEmpty { change(.at(minutes: minutes, weekdays: new)) }
                     })
                     .toggleStyle(.button)
-                    .foregroundStyle(weekdays.contains(day) ? .white : .primary)
+                    // In an inactive window, the background has no accent color.
+                    .foregroundStyle(weekdays.contains(day) && isActive ? .white : .primary)
                     .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day - 1])
                 }
             }
