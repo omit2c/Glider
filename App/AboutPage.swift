@@ -37,9 +37,8 @@ struct AboutPage: View {
 
     private var header: some View {
         VStack(spacing: 0) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 112, height: 112)
+            FlyingIcon(size: 90)
+                .padding(11)
                 .help("The orange wing is the current state of your files. The glass wings behind it are earlier versions.")
                 .accessibilityHidden(true)
             Text(verbatim: "Glider")
