@@ -2,7 +2,7 @@
 
 ## 0.4
 
-Not released yet.
+December 30, 2026.
 
 - Glider is notarized by Apple, so macOS opens it without a detour through System Settings
 - The folder of an app in iCloud Drive gets the name of the app when you choose it yourself
