@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A welcome window introduces Glider, lets you review optional permissions and takes you to your first backup.
+
 ## 0.2
 
 December 29, 2026. After the update, 0.1 can no longer open your presets and backups.

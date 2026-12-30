@@ -15,7 +15,7 @@ import SwiftUI
                 .environment(delegate.photos)
         }
         .defaultSize(width: 980, height: 700)
-        // `MenuBarLabel` opens it, unless macOS has opened Glider at login.
+        // The app decides which window to open once it knows why it was launched.
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
         .commands { AppCommands(app: delegate.app, navigation: delegate.navigation, updates: delegate.updates) }
@@ -34,6 +34,20 @@ import SwiftUI
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        Window("Welcome to Glider", id: Navigation.WindowID.onboarding.rawValue) {
+            OnboardingWindow()
+                .environment(delegate.navigation)
+                .environment(delegate.services)
+                .environment(delegate.photos)
+                .preferredColorScheme(.dark)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .defaultSize(width: OnboardingWindow.width, height: OnboardingWindow.contentHeight)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         MenuBarExtra {
             MenuBarMenu(app: delegate.app, navigation: delegate.navigation, updates: delegate.updates)
         } label: {
@@ -48,6 +62,7 @@ import SwiftUI
     let services: AutomationServices
     let updates: Updates
     let photos = PhotosAccess()
+    private var openedFromNotification = false
 
     override init() {
         var folder = AppModel.defaultFolder
@@ -70,7 +85,9 @@ import SwiftUI
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Has to be set before macOS hands out the click that has opened Glider.
         services.notifications.start()
-        services.notifications.open = { [navigation] id in
+        services.notifications.open = { [weak self] id in
+            guard let self else { return }
+            openedFromNotification = true
             navigation.selection = id
             navigation.tab = .overview
             navigation.showWindow()
@@ -78,7 +95,13 @@ import SwiftUI
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if LoginItem.hasOpenedGlider || Shortcuts.haveOpenedGlider(notification) { NSApp.setActivationPolicy(.accessory) } else { navigation.showWindow() }
+        if !openedFromNotification {
+            if LoginItem.hasOpenedGlider || Shortcuts.haveOpenedGlider(notification) {
+                NSApp.setActivationPolicy(.accessory)
+            } else {
+                navigation.showEntryWindow(for: app)
+            }
+        }
         Task {
             await app.load()
             navigation.selection = navigation.selection ?? app.presets.first?.id
@@ -92,7 +115,7 @@ import SwiftUI
 
     /// Somebody has opened Glider again while it was only in the menu bar.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { navigation.showWindow() }
+        if !hasVisibleWindows { navigation.showEntryWindow(for: app) }
         return true
     }
 
@@ -102,6 +125,7 @@ import SwiftUI
     /// Lets a running backup save its progress first. A destination that does not answer cannot hold this up for
     /// long, because the next run copes with an interruption.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        navigation.isTerminating = true
         services.autopilot.stop()
         QuickLookModel.removeFiles()
         guard app.isWorking || hasLiveActivity else { return .terminateNow }
@@ -129,7 +153,7 @@ import SwiftUI
     }
 
     enum Sheet: Identifiable {
-        case newPreset
+        case newPreset(startsWithPhotos: Bool = false)
         case edit(PresetModel)
         case connect
         case preview(PreviewModel)
@@ -141,7 +165,7 @@ import SwiftUI
 
         var id: String {
             switch self {
-            case .newPreset: "new"
+            case .newPreset(let startsWithPhotos): startsWithPhotos ? "new photos" : "new"
             case .edit(let model): "edit \(model.id)"
             case .connect: "connect"
             case .preview(let model): "preview \(ObjectIdentifier(model))"
@@ -164,14 +188,39 @@ import SwiftUI
     var skipping: (model: PresetModel, condition: Autopilot.Waiting)?
     @ObservationIgnored var autopilot: Autopilot?
 
-    enum WindowID: String { case main, settings }
+    enum WindowID: String { case main, settings, onboarding }
 
     /// Only a view can open a window, so the menu bar item lends its way to do that.
     @ObservationIgnored var openWindow: ((WindowID) -> Void)? { didSet { if let wanted { show(wanted) } } }
     @ObservationIgnored private var wanted: WindowID?
     @ObservationIgnored private var visible: Set<WindowID> = []
+    @ObservationIgnored var isTerminating = false
+    private(set) var welcomeSession = UUID()
+    private static let welcomeFinishedKey = "OnboardingFinished"
 
     func showWindow() { show(.main) }
+
+    func showEntryWindow(for app: AppModel) {
+        if UserDefaults.standard.bool(forKey: Self.welcomeFinishedKey) || app.hasPresetFiles {
+            showWindow()
+        } else if visible.contains(.onboarding) || wanted == .onboarding {
+            show(.onboarding)
+        } else {
+            showWelcome()
+        }
+    }
+
+    func showWelcome() {
+        welcomeSession = UUID()
+        show(.onboarding)
+    }
+
+    func finishWelcome(opening sheet: Sheet?) {
+        guard !isTerminating else { return }
+        UserDefaults.standard.set(true, forKey: Self.welcomeFinishedKey)
+        if let sheet { self.sheet = sheet }
+        showWindow()
+    }
 
     func showSettings(_ page: SettingsPage? = nil) {
         if let page { settings.show(page) }
@@ -227,8 +276,11 @@ struct AppCommands: Commands {
             Button("Settings…") { navigation.showSettings() }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Preset…") { navigation.sheet = .newPreset }.keyboardShortcut("n")
+            Button("New Preset…") { navigation.sheet = .newPreset() }.keyboardShortcut("n")
             Button("Connect Existing Backup…") { navigation.sheet = .connect }
+        }
+        CommandGroup(after: .help) {
+            Button("Welcome to Glider") { navigation.showWelcome() }
         }
         CommandMenu("Backup") {
             Button("Back Up Now") { if let model { navigation.backUp(model, in: app) } }

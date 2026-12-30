@@ -1833,6 +1833,16 @@
         }
       }
     },
+    "All of this is optional. You can change it later in Settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles hier ist freiwillig. Du kannst es später in den Einstellungen ändern."
+          }
+        }
+      }
+    },
     "All Presets" : {
       "localizations" : {
         "de" : {
@@ -2409,6 +2419,16 @@
         }
       }
     },
+    "Backing up…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup läuft …"
+          }
+        }
+      }
+    },
     "Backs up iCloud Drive and other folders, and keeps every file readable in Finder." : {
       "localizations" : {
         "de" : {
@@ -2435,6 +2455,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Backup: %@"
+          }
+        }
+      }
+    },
+    "Backups you can open in Finder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backups, die du im Finder öffnen kannst"
           }
         }
       }
@@ -2511,6 +2541,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prüf vorher, ob es die einzigen Kopien einer App sind, die du noch brauchst."
+          }
+        }
+      }
+    },
+    "Choose Full Access to back up your Photos library." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle „Vollzugriff“, um deine Fotos-Mediathek zu sichern."
           }
         }
       }
@@ -2921,6 +2961,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verbinden"
+          }
+        }
+      }
+    },
+    "Connect Existing Backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorhandenes Backup verbinden"
           }
         }
       }
@@ -4057,6 +4107,16 @@
         }
       }
     },
+    "Get Started" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loslegen"
+          }
+        }
+      }
+    },
     "GLIDER" : {
       "localizations" : {
         "de" : {
@@ -4139,6 +4199,46 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Glider %1$@ is available. You have %2$@."
+          }
+        }
+      }
+    },
+    "Glider can leave out build output and dependencies." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider kann Build-Dateien und Abhängigkeiten auslassen."
+          }
+        }
+      }
+    },
+    "Glider can start a backup when you connect a drive." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider kann ein Backup starten, wenn du ein Laufwerk anschließt."
+          }
+        }
+      }
+    },
+    "Glider copies your folders, iCloud Drive and photos to a drive or server of yours." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider kopiert deine Ordner, iCloud Drive und Fotos auf dein Laufwerk oder deinen Server."
+          }
+        }
+      }
+    },
+    "Glider downloads files from iCloud, copies them and frees the space again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider lädt Dateien aus iCloud, sichert sie und gibt den Speicherplatz wieder frei."
           }
         }
       }
@@ -4283,6 +4383,16 @@
         }
       }
     },
+    "Glider makes normal files and folders, not one big archive. You can read them on any Mac, also without Glider." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Backup besteht aus normalen Dateien und Ordnern. Du kannst sie auf jedem Mac lesen, auch ohne Glider."
+          }
+        }
+      }
+    },
     "Glider may not see the name of the Wi-Fi network" : {
       "localizations" : {
         "de" : {
@@ -4383,12 +4493,32 @@
         }
       }
     },
+    "Glider waits in the menu bar. It only backs up while it is open." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider wartet in der Menüleiste. Backups laufen nur, solange Glider geöffnet ist."
+          }
+        }
+      }
+    },
     "Glider, %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glider, %@"
+          }
+        }
+      }
+    },
+    "Go back to an earlier version of a file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kehre zu einer früheren Version einer Datei zurück."
           }
         }
       }
@@ -4933,6 +5063,26 @@
         }
       }
     },
+    "Last Month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzten Monat"
+          }
+        }
+      }
+    },
+    "Last Week" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Woche"
+          }
+        }
+      }
+    },
     "Leave Out" : {
       "localizations" : {
         "de" : {
@@ -5079,6 +5229,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sieht gleich aus"
+          }
+        }
+      }
+    },
+    "Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac"
           }
         }
       }
@@ -5583,6 +5743,16 @@
         }
       }
     },
+    "Normal files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normale Dateien"
+          }
+        }
+      }
+    },
     "Not Possible Now" : {
       "localizations" : {
         "de" : {
@@ -5949,6 +6119,16 @@
         }
       }
     },
+    "Only needed to back up your Photos library." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur für Backups deiner Fotos-Mediathek nötig."
+          }
+        }
+      }
+    },
     "Only This Folder" : {
       "localizations" : {
         "de" : {
@@ -6075,6 +6255,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bei der Anmeldung öffnen"
+          }
+        }
+      }
+    },
+    "Open the files and folders in your backup in Finder." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Dateien und Ordner aus deinem Backup im Finder."
           }
         }
       }
@@ -6255,6 +6445,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fotos in iCloud"
+          }
+        }
+      }
+    },
+    "Photos Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos-Mediathek"
           }
         }
       }
@@ -6965,6 +7165,16 @@
         }
       }
     },
+    "Runs by itself" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet von allein"
+          }
+        }
+      }
+    },
     "SAVE" : {
       "localizations" : {
         "de" : {
@@ -7105,6 +7315,16 @@
         }
       }
     },
+    "Set Up Later" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Später einrichten"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "de" : {
@@ -7237,6 +7457,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Überspringen"
+          }
+        }
+      }
+    },
+    "Skips what you can rebuild" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überspringt, was du neu bauen kannst"
           }
         }
       }
@@ -7421,6 +7651,16 @@
         }
       }
     },
+    "Space freed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platz freigegeben"
+          }
+        }
+      }
+    },
     "Space freed again" : {
       "localizations" : {
         "de" : {
@@ -7517,6 +7757,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Statistik"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritt %lld von %lld"
           }
         }
       }
@@ -7627,6 +7877,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Übernehmen …"
+          }
+        }
+      }
+    },
+    "Tells you when a backup fails or needs a decision." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sagt dir, wenn ein Backup fehlschlägt oder du etwas entscheiden musst."
           }
         }
       }
@@ -8827,6 +9087,16 @@
         }
       }
     },
+    "Today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute"
+          }
+        }
+      }
+    },
     "Treat as Deleted" : {
       "localizations" : {
         "de" : {
@@ -9255,12 +9525,42 @@
         }
       }
     },
+    "Welcome to Glider" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Willkommen bei Glider"
+          }
+        }
+      }
+    },
     "What each folder takes up in the backup, with all versions. Right-click a folder to exclude it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wie viel Platz jeder Ordner im Backup mit allen Versionen belegt. Klicke mit der rechten Maustaste auf einen Ordner, um ihn auszuschließen."
+          }
+        }
+      }
+    },
+    "What Glider may do" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was Glider tun darf"
+          }
+        }
+      }
+    },
+    "What should Glider back up first?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was soll Glider zuerst sichern?"
           }
         }
       }
@@ -9415,6 +9715,16 @@
         }
       }
     },
+    "You choose the folders and the destination next. Nothing is copied until you have seen a preview." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Nächstes wählst du die Ordner und das Ziel. Du siehst vor dem Kopieren eine Vorschau."
+          }
+        }
+      }
+    },
     "You take photos most often on a %@ after %@" : {
       "localizations" : {
         "de" : {
@@ -9463,6 +9773,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine Dateien auf diesem Mac sind nicht betroffen"
+          }
+        }
+      }
+    },
+    "Your files, in two places." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Dateien an zwei Orten."
           }
         }
       }
@@ -9523,6 +9843,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "github.com/omit2c/Glider"
+          }
+        }
+      }
+    },
+    "iCloud" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
           }
         }
       }
@@ -9623,6 +9953,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS gibt den Platz geladener Fotos nach einer Weile wieder frei. Glider macht dann von selbst weiter."
+          }
+        }
+      }
+    },
+    "macOS asks about folders when you add them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS fragt nach Zugriff, wenn du Ordner hinzufügst."
           }
         }
       }

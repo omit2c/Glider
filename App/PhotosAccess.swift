@@ -3,7 +3,7 @@ import GliderEngine
 import GliderPhotos
 import SwiftUI
 
-/// Whether Glider may read the Photos library. macOS asks only once, and only when the user creates a preset for photos.
+/// Whether Glider may read the Photos library. Glider can ask during onboarding or when the user sets up a Photos preset.
 @MainActor @Observable final class PhotosAccess {
     enum Status {
         /// Needs a newer version of macOS.

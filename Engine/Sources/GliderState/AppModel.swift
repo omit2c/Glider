@@ -55,6 +55,9 @@ import Observation
         self.describe = describe
     }
 
+    /// Checks the local preset directory without decoding presets or opening their destinations.
+    public var hasPresetFiles: Bool { (try? files.presets.hasFiles()) ?? true }
+
     public func load() async {
         do {
             profiles = try ProfileFile(url: files.profiles).load()

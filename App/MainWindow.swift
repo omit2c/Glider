@@ -20,7 +20,7 @@ struct MainWindow: View {
             .toolbar {
                 ToolbarItem {
                     Menu("Add", systemImage: "plus") {
-                        Button("New Preset…") { navigation.sheet = .newPreset }
+                        Button("New Preset…") { navigation.sheet = .newPreset() }
                         Button("Connect Existing Backup…") { navigation.sheet = .connect }
                     }
                 }
@@ -46,7 +46,7 @@ struct MainWindow: View {
                 } description: {
                     Text("A preset says what to back up, where to and how.")
                 } actions: {
-                    Button("New Preset…") { navigation.sheet = .newPreset }.prominent()
+                    Button("New Preset…") { navigation.sheet = .newPreset() }.prominent()
                     Button("Connect Existing Backup…") { navigation.sheet = .connect }
                 }
                 .glassButtons()
@@ -59,7 +59,7 @@ struct MainWindow: View {
         .sheet(item: $navigation.sheet) { sheet in
             Group {
                 switch sheet {
-                case .newPreset: PresetEditor(model: nil)
+                case .newPreset(let startsWithPhotos): PresetEditor(model: nil, startsWithPhotos: startsWithPhotos)
                 case .edit(let model): PresetEditor(model: model)
                 case .connect: ConnectSheet()
                 case .preview(let preview): PreviewSheet(preview: preview)

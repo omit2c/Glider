@@ -2,7 +2,7 @@ import AppKit
 import GliderState
 import UserNotifications
 
-/// Notifications for failures and decisions. macOS asks for permission when the first schedule is turned on.
+/// Notifications for failures and decisions. Glider can ask during onboarding, in Settings or when a schedule is enabled.
 @MainActor @Observable final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private(set) var status = PermissionStatus.open
     @ObservationIgnored var open: ((UUID) -> Void)?
@@ -25,6 +25,10 @@ import UserNotifications
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             await refresh()
         }
+    }
+
+    static func openSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
     }
 
     func show(_ notice: Autopilot.Notice, about model: PresetModel) {

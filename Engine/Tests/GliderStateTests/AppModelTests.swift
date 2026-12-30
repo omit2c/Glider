@@ -57,6 +57,35 @@ import Testing
 func path(_ text: String) -> RelativePath { try! RelativePath(text) }
 
 @Suite(.timeLimit(.minutes(2))) @MainActor struct AppModelTests {
+    @Test func findsPresetFilesBeforeLoading() throws {
+        let fixture = try AppFixture()
+        let folder = fixture.root.appending(path: "support")
+        let unopened = AppModel(folder: folder)
+        let presets = folder.appending(path: "Presets")
+        #expect(!unopened.hasPresetFiles)
+
+        try FileManager.default.createDirectory(at: presets, withIntermediateDirectories: true)
+        try Data().write(to: presets.appending(path: ".DS_Store"))
+        #expect(!unopened.hasPresetFiles)
+
+        let broken = presets.appending(path: "broken.json")
+        try Data().write(to: broken)
+        #expect(unopened.hasPresetFiles)
+
+        try FileManager.default.removeItem(at: broken)
+        _ = try fixture.addPreset()
+        #expect(unopened.hasPresetFiles)
+        #expect(unopened.presets.isEmpty)
+    }
+
+    @Test func assumesThereArePresetsIfTheDirectoryCannotBeRead() throws {
+        let fixture = try AppFixture()
+        let folder = fixture.root.appending(path: "support")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: folder.appending(path: "Presets"))
+        #expect(AppModel(folder: folder).hasPresetFiles)
+    }
+
     @Test func aBackupUpdatesEverythingThatIsShown() async throws {
         let fixture = try AppFixture(), app = fixture.app
         try fixture.write("one", to: "a.txt")

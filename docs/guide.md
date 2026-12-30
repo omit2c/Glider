@@ -12,7 +12,9 @@ To install it, download the zip file from the [latest release](https://github.co
 
 ## The first backup
 
-1. Click **New Preset…**. A preset says what to back up, where to and how. You can have several, each with its own destination.
+Glider opens a welcome window if you have no presets and are new to the app. Choose **Files and Folders** to start a preset, or open **Help → Welcome to Glider** to return to the welcome window later.
+
+1. If you did not choose **Files and Folders** in the welcome window, click **New Preset…**. A preset says what to back up, where to and how. You can have several, each with its own destination.
 2. Click **Add Folder**. For all of iCloud Drive, choose **iCloud Drive With App Folders**. macOS then asks whether Glider may read these folders.
 3. Choose a **Destination**. Glider creates a folder named `Glider Backups` there. For a server, connect to it in Finder first and choose a folder on it.
 4. Pick a strategy, see below, and click **Create**.

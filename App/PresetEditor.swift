@@ -15,9 +15,10 @@ struct PresetEditor: View {
     @State private var retentionPlan: CleanupPlan?
     @State private var asksAboutNewSet = false
 
-    init(model: PresetModel?) {
+    init(model: PresetModel?, startsWithPhotos: Bool = false) {
         self.model = model
         var draft = model.map { PresetDraft($0.preset) } ?? PresetDraft()
+        if model == nil, startsWithPhotos { draft.isPhotos = true }
         draft.hasVersions = model?.runs.contains { $0.strategy == .versioned && [.complete, .omissions].contains($0.status) } ?? false
         _draft = State(initialValue: draft)
     }

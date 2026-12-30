@@ -32,11 +32,12 @@ public struct PresetStore: Sendable {
     /// The folder is created with the first preset.
     public init(folder: URL) { self.folder = folder }
 
+    /// Includes files Glider cannot decode.
+    public func hasFiles() throws -> Bool { try !presetFiles().isEmpty }
+
     public func load() throws -> Contents {
-        guard FileManager.default.fileExists(atPath: folder.path) else { return Contents() }
         var contents = Contents()
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-        for file in files.sorted(by: { $0.path < $1.path }) where file.pathExtension == "json" {
+        for file in try presetFiles().sorted(by: { $0.path < $1.path }) {
             do throws(PresetError) {
                 contents.presets.append(try stored(in: file))
             } catch {
@@ -45,6 +46,15 @@ public struct PresetStore: Sendable {
         }
         contents.presets.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return contents
+    }
+
+    private func presetFiles() throws -> [URL] {
+        do {
+            return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension == "json" }
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
     }
 
     /// Reads one preset from any place.

@@ -83,7 +83,7 @@ struct MenuBarMenu: View {
         } else if let version = updates.available {
             Button("Update to Glider \(version)…") { updates.check() }
         }
-        Button("Open Glider") { navigation.showWindow() }
+        Button("Open Glider") { navigation.showEntryWindow(for: app) }
         Button("Settings…") { navigation.showSettings() }
         Divider()
         Button("Quit Glider") { NSApp.terminate(nil) }.keyboardShortcut("q")

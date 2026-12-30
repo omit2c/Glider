@@ -156,9 +156,7 @@ private struct GeneralSettings: View {
             }
             Section("Permissions") {
                 LabeledContent {
-                    Permission(status: notifications.status) { notifications.ask() } openSettings: {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
-                    }
+                    Permission(status: notifications.status, ask: notifications.ask, openSettings: Notifications.openSettings)
                 } label: {
                     Text("Notifications")
                     Text("Glider tells you when a backup fails or needs a decision. Otherwise only the menu bar shows it.")
@@ -185,16 +183,26 @@ private struct GeneralSettings: View {
 
 enum PermissionStatus { case open, allowed, denied }
 
-private struct Permission: View {
+struct Permission: View {
     let status: PermissionStatus
+    var onDarkBackground = false
     let ask: () -> Void
     let openSettings: () -> Void
 
     var body: some View {
         switch status {
-        case .open: Button("Allow…", action: ask)
+        case .open: button("Allow…", action: ask)
         case .allowed: Notice("Allowed", .success)
-        case .denied: Button("Open System Settings", action: openSettings)
+        case .denied: button("Open System Settings", action: openSettings)
+        }
+    }
+
+    @ViewBuilder private func button(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        if onDarkBackground {
+            Button(action: action) { Text(title).foregroundStyle(.white) }
+                .background(.white.opacity(0.08), in: .capsule)
+        } else {
+            Button(title, action: action)
         }
     }
 }
