@@ -90,11 +90,20 @@ struct PresetEditor: View {
                 GlassMenu("Add Folder") {
                     Button("Choose…") { Task { await choose() } }
                     Divider()
-                    Button("iCloud Drive") { Task { await addCloud(withApps: false) } }
-                    Button("iCloud Drive With App Folders") { Task { await addCloud(withApps: true) } }
-                    Divider()
-                    Button("Desktop") { add([.desktopDirectory]) }
-                    Button("Documents") { add([.documentDirectory]) }
+                    if Sandbox.isActive {
+                        // Glider can only open what is chosen in the panel, so each of these opens it at the right place.
+                        Button("iCloud Drive…") { Task { await choose(from: CloudFolder.driveURL) } }
+                        Button("App Folders in iCloud Drive…") { Task { await chooseAppFolders() } }
+                        Divider()
+                        Button("Desktop…") { Task { await choose(from: Sandbox.home.appending(path: "Desktop")) } }
+                        Button("Documents…") { Task { await choose(from: Sandbox.home.appending(path: "Documents")) } }
+                    } else {
+                        Button("iCloud Drive") { Task { await addCloud(withApps: false) } }
+                        Button("iCloud Drive With App Folders") { Task { await addCloud(withApps: true) } }
+                        Divider()
+                        Button("Desktop") { add([.desktopDirectory]) }
+                        Button("Documents") { add([.documentDirectory]) }
+                    }
                 }
                 .fixedSize()
                 if isLoadingCloud { ProgressView().controlSize(.small) }
@@ -229,9 +238,19 @@ struct PresetEditor: View {
         } catch { failure = Texts.error(error) }
     }
 
-    private func choose() async {
-        let folders = await Panels.folders(
-            String(localized: "Add"), message: String(localized: "Choose the folders to back up."), several: true)
+    private func choose(from folder: URL? = nil) async {
+        let message = folder == nil ? String(localized: "Choose the folders to back up.")
+            : String(localized: "Click “Add” to back up this folder, or choose others.")
+        await choose(message, from: folder)
+    }
+
+    private func chooseAppFolders() async {
+        await choose(
+            String(localized: "Select the folders of apps, several with ⌘. New ones are not added automatically."), from: CloudFolder.driveURL)
+    }
+
+    private func choose(_ message: String, from folder: URL?) async {
+        let folders = await Panels.folders(String(localized: "Add"), message: message, several: true, from: folder)
         attempt { for folder in folders { try draft.addSource(folder) } }
     }
 

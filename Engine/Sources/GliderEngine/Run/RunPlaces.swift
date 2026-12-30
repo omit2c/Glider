@@ -59,19 +59,19 @@ extension FolderReference {
     /// Falls back to the last known path. Another folder there does no harm: a source is recognized by
     /// its identity and a destination by its volume and backup set.
     public func locate() -> URL {
-        var isStale = false
-        let found = try? URL(
-            resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale)
-        return found ?? URL(filePath: lastKnownPath, directoryHint: .isDirectory)
+        resolve()?.folder ?? URL(filePath: lastKnownPath, directoryHint: .isDirectory)
     }
 
     /// A new reference if macOS calls this one stale or the folder has moved. Otherwise nothing. Can block.
     public func refreshed() -> FolderReference? {
+        guard let found = resolve(), found.isStale || found.folder.resolvingSymlinksInPath().path != lastKnownPath else { return nil }
+        return try? FolderReference(to: found.folder)
+    }
+
+    private func resolve() -> (folder: URL, isStale: Bool)? {
         var isStale = false
-        guard let found = try? URL(
-            resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale),
-            isStale || found.resolvingSymlinksInPath().path != lastKnownPath
-        else { return nil }
-        return try? FolderReference(to: found)
+        guard let folder = try? URL(resolvingBookmarkData: bookmark, options: Sandbox.resolution, bookmarkDataIsStale: &isStale) else { return nil }
+        Sandbox.open(folder)
+        return (folder, isStale)
     }
 }

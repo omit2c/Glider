@@ -1,0 +1,9 @@
+// The copy for the App Store. It runs in the App Sandbox and has no updates of its own, see docs/decisions/0007-app-store.md.
+#include "Base.xcconfig"
+// Not the ID of the other copy, because macOS mixes up two copies with the same one. It can never change once the app is
+// in App Store Connect.
+GLIDER_BUNDLE_ID = io.github.omit2c.Glider.AppStore
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = APP_STORE
+// Xcode makes the certificates and profiles for the App Store.
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development

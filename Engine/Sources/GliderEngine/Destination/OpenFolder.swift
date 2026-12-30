@@ -5,6 +5,8 @@ import Synchronization
 final class OpenFolder: Sendable {
     let descriptor: Int32
     let isNetwork: Bool
+    /// Whether each file has to be flushed on its own, because nothing flushes them all at once.
+    var flushesEachFile: Bool { isNetwork || Sandbox.isActive }
     private let canRenameExclusively = Atomic(true)
     private let simulation: Simulation?
 
@@ -171,8 +173,10 @@ final class OpenFolder: Sendable {
         guard send(.flush, path, { fsync(file) }) == 0 else { throw error(errno, place) }
     }
 
-    /// Returns false if the volume cannot do this, which is the case for SMB shares.
+    /// Returns false if the volume cannot do this, which is the case for SMB shares. The sandbox does not allow it
+    /// for any volume.
     func flushVolume(marker: RelativePath) throws -> Bool {
+        if Sandbox.isActive { return false }
         let simulated = simulation?.answer(.flushVolume, marker)
         #if DEBUG
         // Flushing the whole disk of a busy Mac dozens of times makes tests slow, and says nothing about a

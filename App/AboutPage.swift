@@ -4,8 +4,13 @@ import SwiftUI
 struct AboutPage: View {
     /// What the search finds on this page.
     static var names: [String] {
-        [String(localized: "About"), String(localized: "Updates"), String(localized: "Check for updates automatically"),
-         String(localized: "Source Code"), String(localized: "Report a Problem"), String(localized: "License")]
+        var names = [
+            String(localized: "About"), String(localized: "Source Code"), String(localized: "Report a Problem"), String(localized: "License"),
+        ]
+        #if !APP_STORE
+        names += [String(localized: "Updates"), String(localized: "Check for updates automatically")]
+        #endif
+        return names
     }
 
     private static let repository = URL(string: "https://github.com/omit2c/Glider")!
@@ -15,7 +20,9 @@ struct AboutPage: View {
     var body: some View {
         Form {
             Section { header }
+            #if !APP_STORE
             Section("Updates") { updateRows }
+            #endif
             Section {
                 LinkRow("Source Code", symbol: "chevron.left.forwardslash.chevron.right", detail: "github.com/omit2c/Glider", url: Self.repository)
                 LinkRow("Report a Problem", symbol: "ladybug", detail: "GitHub Issues", url: Self.repository.appending(path: "issues"))
@@ -30,9 +37,11 @@ struct AboutPage: View {
             }
         }
         .formStyle(.grouped)
+        #if !APP_STORE
         .onAppear { updates.refresh() }
         // Sparkle asks in a window of its own whether it may look for updates.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in updates.refresh() }
+        #endif
     }
 
     private var header: some View {
@@ -46,7 +55,7 @@ struct AboutPage: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 6)
             // Can be selected, because a report of a problem needs it.
-            Text("Version \(Updates.current) (\(Updates.build))")
+            Text("Version \(AppVersion.current) (\(AppVersion.build))")
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .textSelection(.enabled)
@@ -61,6 +70,7 @@ struct AboutPage: View {
         .padding(.bottom, 14)
     }
 
+    #if !APP_STORE
     @ViewBuilder private var updateRows: some View {
         if !updates.isSupported {
             Text("This copy was built from source, so it does not update itself.").foregroundStyle(.secondary)
@@ -91,6 +101,7 @@ struct AboutPage: View {
             }
         }
     }
+    #endif
 }
 
 /// A row that opens something outside of Glider. All of it can be clicked.

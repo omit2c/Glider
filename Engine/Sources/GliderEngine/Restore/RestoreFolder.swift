@@ -5,17 +5,26 @@ import Foundation
 ///
 /// Files are built up in a temporary folder of the system on the same volume. So a backup or a sync service
 /// that watches the folder never sees half a file.
+///
+/// In the sandbox, macOS marks whatever is written there like a download, and restored apps and scripts would not
+/// open. It does not do that in folders that the user has chosen, so there the temporary folder is a hidden one
+/// inside. iCloud Drive leaves it out because of its extension.
 final class RestoreFolder: Sendable {
     let url: URL
     let folder: OpenFolder
     let temporary: OpenFolder
     private let temporaryURL: URL
 
-    init(_ url: URL) throws {
+    init(_ url: URL, staysInside: Bool = Sandbox.isActive) throws {
         self.url = url
         folder = try Self.open(url)
-        temporaryURL = try FileManager.default.url(
-            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
+        if staysInside {
+            temporaryURL = url.appending(path: ".Glider-\(UUID().uuidString).nosync", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: temporaryURL, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        } else {
+            temporaryURL = try FileManager.default.url(
+                for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
+        }
         temporary = try Self.open(temporaryURL)
     }
 

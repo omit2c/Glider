@@ -259,7 +259,8 @@ public final class DestinationStore: Sendable {
     ///
     /// SMB shares refuse to flush a whole volume. There, the contents of each staged file are flushed on
     /// their own, and this only flushes a marker file. Whether the server secures moves along with it is
-    /// not proven, so on a share this is not enough to release an iCloud copy.
+    /// not proven, so on a share this is not enough to release an iCloud copy. In the sandbox, every volume is
+    /// treated like that.
     public func flush() throws {
         if try !root.flushVolume(marker: Self.flushMarker) { try root.flush(through: Self.flushMarker) }
     }

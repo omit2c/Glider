@@ -12,7 +12,7 @@ public struct SavedSettings: Codable, Hashable, Sendable {
     /// The profiles that the preset uses.
     public let profiles: [RuleProfile]
 
-    package init(_ preset: Preset, profiles: [RuleProfile], backupSet: UUID, home: URL = .homeDirectory) {
+    package init(_ preset: Preset, profiles: [RuleProfile], backupSet: UUID, home: URL = Sandbox.home) {
         format = PresetStore.format
         self.backupSet = backupSet
         let sources = preset.sources.map { source in
@@ -44,7 +44,7 @@ public struct SavedSettings: Codable, Hashable, Sendable {
     }
 
     /// The same folder on this Mac, if there is one.
-    public func folder(ofSource name: String, home: URL = .homeDirectory) -> URL? {
+    public func folder(ofSource name: String, home: URL = Sandbox.home) -> URL? {
         guard let path = path(ofSource: name) else { return nil }
         let folder: URL
         if path == "~" { folder = home } else if path.hasPrefix("~/"), let rest = try? RelativePath(String(path.dropFirst(2))) {

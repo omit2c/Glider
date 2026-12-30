@@ -1,10 +1,10 @@
 # Releasing Glider
 
-Publishing needs the maintainer's go-ahead. 0.1 was released this way on December 29, 2026, without the notarization, which has not been tried yet. The update was only tried between test copies on one Mac, see [0006](decisions/0006-updates.md).
+Publishing needs the maintainer's go-ahead. 0.1 to 0.3 were released without the notarization. The update was only tried between test copies on one Mac, see [0006](decisions/0006-updates.md).
 
 ## Once
 
-- `xcodebuild` belongs to Xcode 27.3. If `xcode-select -p` shows the command line tools, run `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` with the path of your Xcode first.
+- `xcodebuild` belongs to Xcode 27.3. If `xcode-select -p` shows the command line tools, run `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` with the path of your Xcode first, for example `/Applications/Xcode-27.3.0.app`.
 - `Config/Local.xcconfig` contains `DEVELOPMENT_TEAM`, or you add `DEVELOPMENT_TEAM=<your team ID>` to the archive command. A build for yourself works without it, an archive does not.
 - The private update key is in the login keychain, under the account `io.github.omit2c.Glider`. Keep a copy in a safe place that is not this Mac, for example a password manager. Sparkle's tools are in `build/SourcePackages/artifacts/sparkle/Sparkle/bin` after a build. This writes the key to a file, which you delete afterwards:
 
@@ -36,30 +36,58 @@ Publishing needs the maintainer's go-ahead. 0.1 was released this way on Decembe
    /usr/libexec/PlistBuddy -c "Print :SUFeedURL" build/release/Glider.app/Contents/Info.plist
    ```
 
-4. Notarize the app with `notarytool submit --keychain-profile glider --wait` and attach the result with `stapler staple`. Without this step, the app still works, but macOS blocks its first start. The README, the guide and the release notes then have to say how to allow it.
+4. Notarize the app and attach the result, so that it also opens without a network. `notarytool` takes a zip file, and the result goes to the app itself:
+
+   ```sh
+   ditto -c -k --keepParent build/release/Glider.app build/release/notarize.zip
+   xcrun notarytool submit build/release/notarize.zip --keychain-profile glider --wait
+   xcrun stapler staple build/release/Glider.app
+   ```
 5. Pack the app twice. The disk image is for people, the zip file for Glider's own updates.
 
-   `Config/make-dmg.sh build/release/Glider.app build/release/Glider-0.3.dmg` makes and signs the disk image. Finder arranges its window, so the window opens for a moment. Open the image once and look at it. CI packs an image too, but without a certificate. It only shows that the script works and is not for a release. With a notarization, send the finished image to `notarytool` as well and staple it.
+   `Config/make-dmg.sh build/release/Glider.app build/release/Glider-0.4.dmg` makes and signs the disk image. Finder arranges its window, so the window opens for a moment. Open the image once and look at it. CI packs an image too, but without a certificate. It only shows that the script works and is not for a release. Then send the finished image to `notarytool` as well and staple it, before you make its checksum.
 
-   The zip file goes into a folder of its own, for example `build/release/updates`, together with the release notes under the same name: `ditto -c -k --keepParent Glider.app updates/Glider-0.3.zip` and `updates/Glider-0.3.md`. Keep the disk image out of this folder, or `generate_appcast` finds the version twice.
+   The zip file goes into a folder of its own, for example `build/release/updates`, together with the release notes under the same name: `ditto -c -k --keepParent Glider.app updates/Glider-0.4.zip` and `updates/Glider-0.4.md`. Keep the disk image out of this folder, or `generate_appcast` finds the version twice.
 6. Write the signed update list:
 
    ```sh
    generate_appcast --account io.github.omit2c.Glider --embed-release-notes --maximum-deltas 0 \
-     --download-url-prefix https://github.com/omit2c/Glider/releases/download/v0.3/ updates
+     --download-url-prefix https://github.com/omit2c/Glider/releases/download/v0.4/ updates
    ```
 
-7. Create the release `v0.3` on GitHub as a draft, which only the maintainer sees. It gets the disk image, its checksum from `shasum -a 256`, the zip file and `appcast.xml`. Every release needs `appcast.xml`, because Glider reads the one of the latest release.
+7. Create the release `v0.4` on GitHub as a draft, which only the maintainer sees. It gets the disk image, its checksum from `shasum -a 256`, the zip file and `appcast.xml`. Every release needs `appcast.xml`, because Glider reads the one of the latest release.
 
    ```sh
-   gh release create v0.3 --draft --target <commit> --title "Glider 0.3" --notes-file docs/releases/0.3.md \
-     Glider-0.3.dmg Glider-0.3.dmg.sha256 "updates/Glider-0.3.zip#Glider-0.3.zip (only for updates inside Glider)" \
+   gh release create v0.4 --draft --target <commit> --title "Glider 0.4" --notes-file docs/releases/0.4.md \
+     Glider-0.4.dmg Glider-0.4.dmg.sha256 "updates/Glider-0.4.zip#Glider-0.4.zip (only for updates inside Glider)" \
      updates/appcast.xml
    ```
 
-8. Publish it once CI has passed for this commit: `gh release edit v0.3 --draft=false --latest`. GitHub does not always have a Mac free and gives up after 15 minutes. `gh run rerun` tries again. Do not mark the release as a pre-release, or Glider will not see it.
-9. Download the disk image and the zip file from GitHub and check the app in each with `codesign --verify --deep --strict` and `spctl -a -t exec -vv`. Without the notarization, `spctl` answers "Unnotarized Developer ID". Open the address from step 2 and see that it shows the new version.
+8. Publish it once CI has passed for this commit: `gh release edit v0.4 --draft=false --latest`. GitHub does not always have a Mac free and gives up after 15 minutes. `gh run rerun` tries again. Do not mark the release as a pre-release, or Glider will not see it.
+9. Download the disk image and the zip file from GitHub and check the app in each with `codesign --verify --deep --strict` and `spctl -a -t exec -vv`. `spctl` has to answer "Notarized Developer ID". Open the address from step 2 and see that it shows the new version.
 10. Update a copy of the previous version before telling anybody.
+
+## App Store
+
+The scheme **Glider App Store** makes the copy for the App Store, see [0007](decisions/0007-app-store.md). The texts of its page are in [app-store.md](app-store.md).
+
+Once, on the website of App Store Connect: accept the agreement for paid apps, enter bank account and tax forms, answer whether you are a trader in the EU, and create the app with the bundle ID from `Config/AppStore.xcconfig`. In Xcode, sign in under **Settings → Apple Accounts**.
+
+For each version:
+
+1. Every upload needs a higher `CURRENT_PROJECT_VERSION`, also after a rejection.
+2. Archive and export. `-allowProvisioningUpdates` lets Xcode create the certificates, the bundle IDs and the profiles in your account.
+
+   ```sh
+   xcodebuild -project Glider.xcodeproj -scheme "Glider App Store" -derivedDataPath build/Store \
+     -archivePath build/GliderAppStore.xcarchive -allowProvisioningUpdates archive
+   xcodebuild -exportArchive -archivePath build/GliderAppStore.xcarchive -exportPath build/store \
+     -exportOptionsPlist Config/AppStoreExportOptions.plist -allowProvisioningUpdates
+   ```
+
+3. Upload `build/store/Glider.pkg` with Transporter, or open the archive in the Organizer of Xcode and click **Distribute App**.
+4. Try the build from TestFlight. It is signed and sandboxed like the one in the App Store.
+5. Choose the build in App Store Connect and submit it for review.
 
 ## Afterwards
 

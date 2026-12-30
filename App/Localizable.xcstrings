@@ -2083,6 +2083,16 @@
         }
       }
     },
+    "App Folders in iCloud Drive…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Ordner in iCloud Drive …"
+          }
+        }
+      }
+    },
     "Applies to backups and checks of this preset, also while one is running. macOS downloads files from iCloud by itself, so there is no limit for that. Restoring always runs at full speed." : {
       "localizations" : {
         "de" : {
@@ -2551,6 +2561,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wähle „Vollzugriff“, um deine Fotos-Mediathek zu sichern."
+          }
+        }
+      }
+    },
+    "Choose “Glider Backups” or the folder that contains it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle „Glider Backups“ oder den Ordner, in dem es liegt."
+          }
+        }
+      }
+    },
+    "Click “Add” to back up this folder, or choose others." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klicke auf „Hinzufügen“, um diesen Ordner zu sichern, oder wähle andere."
           }
         }
       }
@@ -3157,6 +3187,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "LÖSCHEN"
+          }
+        }
+      }
+    },
+    "Desktop…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreibtisch …"
+          }
+        }
+      }
+    },
+    "Documents…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokumente …"
           }
         }
       }
@@ -4609,6 +4659,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stunden der Woche"
+          }
+        }
+      }
+    },
+    "iCloud Drive…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Drive …"
           }
         }
       }
@@ -7235,6 +7295,16 @@
         }
       }
     },
+    "Select the folders of apps, several with ⌘. New ones are not added automatically." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle die Ordner von Apps aus, mehrere mit ⌘. Neue kommen nicht automatisch dazu."
+          }
+        }
+      }
+    },
     "SKIP" : {
       "localizations" : {
         "de" : {
@@ -9761,6 +9831,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Als Nächstes wählst du die Ordner und das Ziel. Du siehst vor dem Kopieren eine Vorschau."
+          }
+        }
+      }
+    },
+    "You choose the folders when you create a preset." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Ordner wählst du aus, wenn du ein Preset anlegst."
           }
         }
       }

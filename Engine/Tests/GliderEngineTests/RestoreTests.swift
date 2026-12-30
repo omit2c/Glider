@@ -211,6 +211,22 @@ import Testing
         #expect(try RestoreFolder.name(path(".hidden"), "restored", 1) == path(".hidden (restored)"))
     }
 
+    /// As in the sandbox.
+    @Test func theTemporaryFolderCanBeInsideTheTarget() throws {
+        let target = FileManager.default.temporaryDirectory.appending(path: "target-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: target) }
+        func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: target.path) }
+        do {
+            let folder = try RestoreFolder(target, staysInside: true)
+            let hidden = try #require(try names().first)
+            #expect(hidden.hasPrefix(".") && hidden.hasSuffix(".nosync"))
+            try Data("new".utf8).write(to: target.appending(path: hidden).appending(path: "1"))
+            try folder.publish(RelativePath("1"), at: RelativePath("file"))
+        }
+        #expect(try names() == ["file"])
+    }
+
     @Test func whatHasChangedSinceThePlanIsNotReplaced() async throws {
         let (backup, run) = try await conflicting()
         let service = try RestoreService(backup.location())

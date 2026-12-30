@@ -57,4 +57,15 @@ import Testing
         }
         #expect(preset.problems.isEmpty)
     }
+
+    /// In the sandbox, the user picks these folders one by one.
+    @Test func aChosenFolderOfAnAppGetsTheNameOfTheApp() throws {
+        let app = container.appending(path: "iCloud~org~example~apes/Documents")
+        #expect(CloudFolder(at: app, in: container)?.displayName == "apes")
+        #expect(CloudFolder(at: container.appending(path: "com~apple~CloudDocs"), in: container)?.displayName == "iCloud Drive")
+        try FileManager.default.createDirectory(at: app.appending(path: "Letters"), withIntermediateDirectories: true)
+        for other in [app.appending(path: "Letters"), app.deletingLastPathComponent(), container, container.deletingLastPathComponent()] {
+            #expect(CloudFolder(at: other, in: container) == nil)
+        }
+    }
 }

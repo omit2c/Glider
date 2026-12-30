@@ -15,7 +15,9 @@ public struct CloudFolder: Hashable, Sendable, Identifiable {
     private static let drive = "com~apple~CloudDocs"
 
     /// `~/Library/Mobile Documents` of this user.
-    public static var container: URL { URL.libraryDirectory.appending(path: "Mobile Documents", directoryHint: .isDirectory) }
+    public static var container: URL { Sandbox.home.appending(path: "Library/Mobile Documents", directoryHint: .isDirectory) }
+    /// iCloud Drive itself.
+    public static var driveURL: URL { container.appending(path: drive, directoryHint: .isDirectory) }
 
     /// Lists iCloud Drive first and then the app folders by name.
     ///
@@ -28,6 +30,14 @@ public struct CloudFolder: Hashable, Sendable, Identifiable {
         close(folder)
         return try FileManager.default.contentsOfDirectory(atPath: container.path).compactMap { CloudFolder($0, in: container) }
             .sorted { ($0.isDrive ? 0 : 1, $0.displayName.lowercased(), $0.id) < ($1.isDrive ? 0 : 1, $1.displayName.lowercased(), $1.id) }
+    }
+
+    /// The folder that Finder shows in iCloud Drive for this one, if it is one.
+    init?(at folder: URL, in container: URL = container) {
+        let parts = folder.resolvingSymlinksInPath().pathComponents, start = container.resolvingSymlinksInPath().pathComponents
+        guard parts.count > start.count, parts.starts(with: start) else { return nil }
+        self.init(parts[start.count], in: container)
+        guard url.resolvingSymlinksInPath().pathComponents == parts else { return nil }
     }
 
     /// Returns nothing for what Finder does not show either.
@@ -73,7 +83,8 @@ extension Preset {
 
     /// Adds a folder that the user has chosen, under its own name. Can block.
     public mutating func addSource(_ folder: URL) throws {
-        let shown = FileManager.default.displayName(atPath: folder.path)
+        // The folder of an app is called "Documents", which says nothing.
+        let shown = CloudFolder(at: folder)?.displayName ?? FileManager.default.displayName(atPath: folder.path)
         try sources.append(.init(folderName: freeFolderName(shown, or: folder.lastPathComponent), folder: FolderReference(to: folder)))
     }
 

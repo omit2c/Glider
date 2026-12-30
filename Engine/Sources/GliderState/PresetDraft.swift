@@ -94,7 +94,7 @@ public struct PresetDraft: Sendable {
     }
 
     /// Uses the folders of another Mac that are at the same place here, for all of these names without one.
-    public mutating func setSources(named names: [String], from settings: SavedSettings, home: URL = .homeDirectory) throws {
+    public mutating func setSources(named names: [String], from settings: SavedSettings, home: URL = Sandbox.home) throws {
         for name in names where !preset.sources.contains(where: { $0.folderName == name }) {
             if let folder = settings.folder(ofSource: name, home: home) { try setSource(named: name, to: folder) }
         }

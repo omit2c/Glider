@@ -57,7 +57,9 @@ struct ConnectSheet: View {
                     Button("Choose…") { Task { await choose() } }.keyboardShortcut(found == nil ? .defaultAction : nil).prominent(found == nil).disabled(isWorking)
                 } label: {
                     Text("Folder with the backup")
-                    Text("You can also choose the drive or server folder that contains “Glider Backups”.")
+                    // In the sandbox, Glider cannot look at the folder around the chosen one, where it would find its name.
+                    Text(Sandbox.isActive ? "Choose “Glider Backups” or the folder that contains it."
+                        : "You can also choose the drive or server folder that contains “Glider Backups”.")
                 }
             } header: { Text("Connect an Existing Backup") }
             if let found {
@@ -105,7 +107,9 @@ struct ConnectSheet: View {
 
     /// The names that have no folder yet although there is one at the same place.
     private func sameFolders(_ report: ImportReport, _ settings: SavedSettings) -> [String] {
-        report.sources.map(\.folderName).filter { name in
+        // In the sandbox, each folder has to be chosen in the panel, which opens at the same place.
+        guard !Sandbox.isActive else { return [] }
+        return report.sources.map(\.folderName).filter { name in
             !draft.preset.sources.contains { $0.folderName == name } && settings.folder(ofSource: name) != nil
         }
     }

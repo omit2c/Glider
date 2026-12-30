@@ -1,3 +1,4 @@
+import GliderEngine
 import ServiceManagement
 import SwiftUI
 
@@ -346,7 +347,7 @@ private struct OnboardingPermissions: View {
                 }
             }
             Divider()
-            Text("macOS asks about folders when you add them.")
+            Text(Sandbox.isActive ? "You choose the folders when you create a preset." : "macOS asks about folders when you add them.")
                 .font(.system(size: 13))
                 .foregroundStyle(OnboardingInk.secondary)
                 .padding(.top, 16)

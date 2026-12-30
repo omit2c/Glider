@@ -123,7 +123,7 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
 
 /// A folder the user has chosen.
 public struct FolderReference: Codable, Hashable, Sendable {
-    /// An ordinary bookmark, which finds the folder after it was moved or renamed.
+    /// Finds the folder after it was moved or renamed. In the sandbox, it also gives access to it.
     public var bookmark: Data
     /// With links resolved. For display and for finding overlaps.
     public var lastKnownPath: String
@@ -135,7 +135,7 @@ public struct FolderReference: Codable, Hashable, Sendable {
 
     /// For a folder that exists. Can block.
     public init(to folder: URL) throws {
-        self.init(bookmark: try folder.bookmarkData(), lastKnownPath: folder.resolvingSymlinksInPath().path)
+        self.init(bookmark: try folder.bookmarkData(options: Sandbox.creation), lastKnownPath: folder.resolvingSymlinksInPath().path)
     }
 }
 

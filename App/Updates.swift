@@ -1,3 +1,4 @@
+#if !APP_STORE
 import GliderState
 import Sparkle
 import SwiftUI
@@ -8,9 +9,6 @@ import SwiftUI
 /// An update that the daily check finds never opens a window. It shows up as a button in the sidebar and in the menu
 /// bar, and Sparkle takes over once the user clicks it.
 @MainActor @Observable final class Updates: NSObject {
-    static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-    static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-
     /// The newer version that Glider knows of.
     private(set) var available: String?
     /// The user has said yes, but something is still running.
@@ -134,7 +132,7 @@ struct UpdateButton: View {
                     }
                 }
                 .glassButtons()
-                .help("Glider \(version) is available. You have \(Updates.current).")
+                .help("Glider \(version) is available. You have \(AppVersion.current).")
                 .accessibilityValue(Text("Glider \(version)"))
             }
         }
@@ -143,3 +141,4 @@ struct UpdateButton: View {
         .transition(.opacity)
     }
 }
+#endif

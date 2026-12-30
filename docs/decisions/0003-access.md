@@ -1,5 +1,7 @@
 # 0003 Folder access without the sandbox
 
+The copy for the App Store runs in the sandbox, see [0007](0007-app-store.md).
+
 December 28, 2026, macOS 27.3, one Mac.
 
 ## Question

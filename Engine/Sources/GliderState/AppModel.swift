@@ -592,7 +592,10 @@ import Observation
         // Nothing before this was missed on this Mac.
         if preset.automation?.schedule != nil { preset.automation?.since = now }
         let cloud = CloudFolder.container.resolvingSymlinksInPath().path + "/"
-        if !preset.sources.contains(where: { $0.folder?.lastKnownPath.hasPrefix(cloud) == true }) { preset.includesCloudApps = nil }
+        // In the sandbox, Glider only sees the folders of apps that the user has chosen.
+        if Sandbox.isActive || !preset.sources.contains(where: { $0.folder?.lastKnownPath.hasPrefix(cloud) == true }) {
+            preset.includesCloudApps = nil
+        }
         for saved in settings.profiles {
             guard let index = profiles.firstIndex(where: { $0.id == saved.id }) else {
                 profiles.append(saved)

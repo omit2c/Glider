@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Glider contributors</string>
+	<key>LSMultipleInstancesProhibited</key>
+	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>macOS counts the name of a Wi-Fi network as a location. Glider needs it to back up only in the networks you choose.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>macOS counts the name of a Wi-Fi network as a location. Glider needs it to back up only in the networks you choose.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Glider backs up your photos and videos if you create a preset for them. It only reads them and never changes your library.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Glider backs up the files you choose. It needs access to your Desktop if you add it to a backup.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Glider backs up the files you choose. It needs access to your Documents folder if you add it to a backup.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Glider backs up the files you choose. It needs access to your Downloads folder if you add it to a backup.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Glider backs up the files you choose. It needs access to network folders that you back up or use as a destination.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Glider backs up the files you choose. It needs access to external drives that you back up or use as a destination.</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>Glider backs up the files you choose. It needs access to iCloud Drive if you add it to a backup.</string>
+	<key>NSAppDataUsageDescription</key>
+	<string>Glider backs up the files you choose. It needs access to the folders of your apps in iCloud Drive if you back up all of it.</string>
+</dict>
+</plist>

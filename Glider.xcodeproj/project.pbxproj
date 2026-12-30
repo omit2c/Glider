@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		47C1DE00000000000000003B /* GliderPhotos in Frameworks */ = {isa = PBXBuildFile; productRef = 47C1DE00000000000000003E /* GliderPhotos */; };
+		47C1DE00000000000000003C /* GliderState in Frameworks */ = {isa = PBXBuildFile; productRef = 47C1DE00000000000000003F /* GliderState */; };
+		47C1DE00000000000000003D /* LiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 47C1DE000000000000000021 /* LiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		47C1DE000000000000000032 /* GliderPhotos in Frameworks */ = {isa = PBXBuildFile; productRef = 47C1DE000000000000000031 /* GliderPhotos */; };
 		47C1DE000000000000000011 /* GliderState in Frameworks */ = {isa = PBXBuildFile; productRef = 47C1DE000000000000000010 /* GliderState */; };
 		47C1DE000000000000000020 /* LiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 47C1DE000000000000000021 /* LiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -15,6 +18,13 @@
 
 /* Begin PBXContainerItemProxy section */
 		47C1DE000000000000000022 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 47C1DE000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 47C1DE000000000000000023;
+			remoteInfo = LiveActivity;
+		};
+		47C1DE000000000000000039 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 47C1DE000000000000000001 /* Project object */;
 			proxyType = 1;
@@ -35,6 +45,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		47C1DE000000000000000037 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				47C1DE00000000000000003D /* LiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +63,9 @@
 		47C1DE000000000000000014 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		47C1DE000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		47C1DE000000000000000021 /* LiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		47C1DE00000000000000003A /* Glider.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Glider.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		47C1DE000000000000000045 /* AppStore.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AppStore.xcconfig; sourceTree = "<group>"; };
+		47C1DE000000000000000046 /* AppStore-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "AppStore-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -53,10 +77,17 @@
 			);
 			target = 47C1DE000000000000000023 /* LiveActivity */;
 		};
+		47C1DE000000000000000040 /* Exceptions for "App" folder in "Glider App Store" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Licenses/Sparkle.txt,
+			);
+			target = 47C1DE000000000000000033 /* Glider App Store */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		47C1DE000000000000000012 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (47C1DE000000000000000025 /* Exceptions for "App" folder in "LiveActivity" target */, ); path = App; sourceTree = "<group>"; };
+		47C1DE000000000000000012 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (47C1DE000000000000000025 /* Exceptions for "App" folder in "LiveActivity" target */, 47C1DE000000000000000040 /* Exceptions for "App" folder in "Glider App Store" target */, ); path = App; sourceTree = "<group>"; };
 		47C1DE000000000000000026 /* LiveActivity */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LiveActivity; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -78,6 +109,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		47C1DE000000000000000034 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				47C1DE00000000000000003C /* GliderState in Frameworks */,
+				47C1DE00000000000000003B /* GliderPhotos in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -96,6 +136,8 @@
 			children = (
 				47C1DE000000000000000014 /* Base.xcconfig */,
 				47C1DE000000000000000015 /* Info.plist */,
+				47C1DE000000000000000045 /* AppStore.xcconfig */,
+				47C1DE000000000000000046 /* AppStore-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -105,6 +147,7 @@
 			children = (
 				47C1DE000000000000000004 /* Glider.app */,
 				47C1DE000000000000000021 /* LiveActivity.appex */,
+				47C1DE00000000000000003A /* Glider.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -159,6 +202,32 @@
 			productReference = 47C1DE000000000000000021 /* LiveActivity.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		47C1DE000000000000000033 /* Glider App Store */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 47C1DE000000000000000041 /* Build configuration list for PBXNativeTarget "Glider App Store" */;
+			buildPhases = (
+				47C1DE000000000000000036 /* Sources */,
+				47C1DE000000000000000034 /* Frameworks */,
+				47C1DE000000000000000035 /* Resources */,
+				47C1DE000000000000000037 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				47C1DE000000000000000038 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				47C1DE000000000000000012 /* App */,
+			);
+			name = "Glider App Store";
+			packageProductDependencies = (
+				47C1DE00000000000000003F /* GliderState */,
+				47C1DE00000000000000003E /* GliderPhotos */,
+			);
+			productName = Glider;
+			productReference = 47C1DE00000000000000003A /* Glider.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -189,6 +258,7 @@
 			projectRoot = "";
 			targets = (
 				47C1DE000000000000000005 /* Glider */,
+				47C1DE000000000000000033 /* Glider App Store */,
 				47C1DE000000000000000023 /* LiveActivity */,
 			);
 		};
@@ -203,6 +273,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		47C1DE000000000000000029 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		47C1DE000000000000000035 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -226,6 +303,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		47C1DE000000000000000036 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -233,6 +317,11 @@
 			isa = PBXTargetDependency;
 			target = 47C1DE000000000000000023 /* LiveActivity */;
 			targetProxy = 47C1DE000000000000000022 /* PBXContainerItemProxy */;
+		};
+		47C1DE000000000000000038 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 47C1DE000000000000000023 /* LiveActivity */;
+			targetProxy = 47C1DE000000000000000039 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -356,6 +445,64 @@
 			};
 			name = Release;
 		};
+		47C1DE000000000000000042 /* App Store */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 47C1DE000000000000000045 /* AppStore.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = "App Store";
+		};
+		47C1DE000000000000000043 /* App Store */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = "$(GLIDER_HARDENED_RUNTIME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/AppStore-Info.plist";
+				CODE_SIGN_ENTITLEMENTS = Config/AppStore.entitlements;
+				INFOPLIST_KEY_CFBundleDisplayName = Glider;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GLIDER_BUNDLE_ID)";
+				PRODUCT_NAME = Glider;
+			};
+			name = "App Store";
+		};
+		47C1DE000000000000000044 /* App Store */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/LiveActivity-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Glider;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GLIDER_BUNDLE_ID).LiveActivity";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = "App Store";
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -364,6 +511,7 @@
 			buildConfigurations = (
 				47C1DE00000000000000000A /* Debug */,
 				47C1DE00000000000000000B /* Release */,
+				47C1DE000000000000000042 /* App Store */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -382,9 +530,18 @@
 			buildConfigurations = (
 				47C1DE00000000000000002C /* Debug */,
 				47C1DE00000000000000002D /* Release */,
+				47C1DE000000000000000044 /* App Store */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
+		};
+		47C1DE000000000000000041 /* Build configuration list for PBXNativeTarget "Glider App Store" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				47C1DE000000000000000043 /* App Store */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "App Store";
 		};
 /* End XCConfigurationList section */
 
@@ -407,6 +564,14 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		47C1DE00000000000000003E /* GliderPhotos */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GliderPhotos;
+		};
+		47C1DE00000000000000003F /* GliderState */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GliderState;
+		};
 		47C1DE000000000000000010 /* GliderState */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = GliderState;

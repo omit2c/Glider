@@ -52,7 +52,7 @@ extension DestinationStore {
             if root.isNetwork { root.uncache(file, at: path) }
             let (sha256, count) = try copyContents(source, to: file, for: place, checkpoint, progress)
             // A share has no call that flushes all files at once, see `flush`. Next to creating a file, this is cheap.
-            if root.isNetwork { try root.flush(file, at: path, for: place) }
+            if root.flushesEachFile { try root.flush(file, at: path, for: place) }
             isOpen = false
             try root.close(file, at: path, for: place)
             var losses = try copyExtendedAttributes(source, to: path, for: place)

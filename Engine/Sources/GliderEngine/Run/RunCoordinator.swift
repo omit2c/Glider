@@ -653,7 +653,7 @@ public final class RunCoordinator: Sendable {
 
     /// What it takes to trust a copy before the local one goes.
     private func proof(_ store: DestinationStore) async throws -> CopyRelease.Proof {
-        if isServer(store) { return .readBack }
+        if isServer(store) || Sandbox.isActive { return .readBack }
         return try await onControl { try store.canFlushMoves() ? .flushed : .none }
     }
 
