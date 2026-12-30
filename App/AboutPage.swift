@@ -6,6 +6,7 @@ struct AboutPage: View {
     static var names: [String] {
         var names = [
             String(localized: "About"), String(localized: "Source Code"), String(localized: "Report a Problem"), String(localized: "License"),
+            String(localized: "Contact"), String(localized: "Privacy Policy"),
         ]
         #if !APP_STORE
         names += [String(localized: "Updates"), String(localized: "Check for updates automatically")]
@@ -14,6 +15,7 @@ struct AboutPage: View {
     }
 
     private static let repository = URL(string: "https://github.com/omit2c/Glider")!
+    private static let contact = URL(string: "https://timoco.de/imprint/")!
 
     @Environment(Updates.self) private var updates
 
@@ -23,6 +25,11 @@ struct AboutPage: View {
             #if !APP_STORE
             Section("Updates") { updateRows }
             #endif
+            // The App Store requires both in the app.
+            Section {
+                LinkRow("Contact", symbol: "envelope", detail: "timoco.de", url: Self.contact)
+                LinkRow("Privacy Policy", symbol: "hand.raised", detail: "GitHub", url: Self.repository.appending(path: "blob/main/docs/privacy.md"))
+            }
             Section {
                 LinkRow("Source Code", symbol: "chevron.left.forwardslash.chevron.right", detail: "github.com/omit2c/Glider", url: Self.repository)
                 LinkRow("Report a Problem", symbol: "ladybug", detail: "GitHub Issues", url: Self.repository.appending(path: "issues"))

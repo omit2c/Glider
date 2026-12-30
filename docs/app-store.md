@@ -6,13 +6,13 @@ The texts for App Store Connect. Lengths are the limits of Apple.
 | --- | --- | --- |
 | Name (30) | Glider Backup | Glider Backup |
 | Subtitle (30) | iCloud Drive, folders, photos | iCloud Drive, Ordner, Fotos |
-| Keywords (100) | backup,nas,smb,synology,external drive,versions,restore,sync,mirror,archive,photos library | sicherung,datensicherung,nas,smb,synology,festplatte,versionen,wiederherstellen,spiegeln,archiv |
+| Keywords (100) | backup,nas,smb,external drive,versions,restore,sync,mirror,archive,photos library,server,usb | sicherung,datensicherung,nas,smb,festplatte,versionen,wiederherstellen,spiegeln,archiv,server,usb |
 
 - **Bundle ID:** `io.github.omit2c.Glider.AppStore`
 - **Category:** Utilities
 - **Price:** €14.99, with Germany as the base country
 - **Privacy policy:** `https://github.com/omit2c/Glider/blob/main/docs/privacy.md`
-- **Support:** `https://github.com/omit2c/Glider/issues`
+- **Support:** `https://timoco.de/imprint/`
 - **App Privacy:** Data Not Collected
 - **Screenshots:** 1 to 10, each 2880 × 1800 or 2560 × 1600. Take them with the App Store copy, because its menus are different.
 

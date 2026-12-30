@@ -12,4 +12,4 @@ This applies to Glider from the App Store and from GitHub. December 30, 2026.
 
 Apple handles purchases in the App Store. The [privacy policy of Apple](https://www.apple.com/legal/privacy/) applies to them.
 
-Questions: [open an issue](https://github.com/omit2c/Glider/issues). Issues are public.
+Questions: [write to the developer](https://timoco.de/imprint/), or [open an issue](https://github.com/omit2c/Glider/issues). Issues are public.
