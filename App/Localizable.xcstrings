@@ -4233,6 +4233,16 @@
         }
       }
     },
+    "Glider cannot update itself from here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider kann sich von hier aus nicht aktualisieren"
+          }
+        }
+      }
+    },
     "Glider copies your folders, iCloud Drive and photos to a drive or server of yours." : {
       "localizations" : {
         "de" : {
@@ -5249,6 +5259,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac"
+          }
+        }
+      }
+    },
+    "macOS is running a read-only copy of Glider. Quit Glider and drag it to your Applications folder in Finder. If it is already there, drag it to the desktop and back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS führt eine schreibgeschützte Kopie von Glider aus. Beende Glider und zieh es im Finder in deinen Ordner „Programme“. Wenn es dort schon liegt, zieh es auf den Schreibtisch und wieder zurück."
           }
         }
       }

@@ -111,6 +111,21 @@ import SwiftUI
         }
         updates.start()
         if #available(macOS 27.3, *) { Task { await LiveActivities.follow(app) } }
+        // Last, because backups go on while this waits for an answer.
+        if NSApp.activationPolicy() == .regular { warnAboutReadOnlyCopy() }
+    }
+
+    /// Until somebody moves a downloaded app in Finder, macOS may run a hidden, read-only copy of it. An update cannot
+    /// replace that one, and neither one that was opened on the disk image.
+    private func warnAboutReadOnlyCopy() {
+        guard (try? Bundle.main.bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Glider cannot update itself from here")
+        alert.informativeText = String(localized: "macOS is running a read-only copy of Glider. Quit Glider and drag it to your Applications folder in Finder. If it is already there, drag it to the desktop and back.")
+        alert.addButton(withTitle: String(localized: "Quit Glider"))
+        alert.addButton(withTitle: String(localized: "Continue"))
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { NSApp.terminate(nil) }
     }
 
     /// Somebody has opened Glider again while it was only in the menu bar.

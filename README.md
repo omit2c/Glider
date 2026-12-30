@@ -30,6 +30,8 @@ macOS blocks Glider because this release is signed with a Developer ID, but not 
 
 Glider asks before it looks for updates, and installs none without your click.
 
+If Glider says that it cannot be updated from where it is, macOS is running a hidden, read-only copy of it. Quit Glider, drag it from the Applications folder to the desktop in Finder, and drag it back.
+
 ## Before you rely on it
 
 **Glider is new. Keep another backup, and restore a few files now and then to see that it works.**

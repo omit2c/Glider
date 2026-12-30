@@ -7,6 +7,7 @@ December 30, 2026.
 - A welcome window introduces Glider, lets you review optional permissions and takes you to your first backup
 - Glider comes as a disk image. You open it and drag Glider onto the Applications folder
 - The app icon on the About page moves under the pointer
+- Glider tells you when macOS runs a read-only copy of it, which cannot be updated, and what to do about it
 
 ## 0.2
 
