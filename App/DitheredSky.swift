@@ -10,6 +10,8 @@ struct DitheredSky {
 
     static func sharpness(at time: Double) -> Double { ease(3.88, settled, time) }
 
+    private static let stageWidth = 1000.0, stageHeight = 620.0
+    private static let stageIconY = stageHeight * iconHeight
     private static let space = CGColorSpace(name: CGColorSpace.sRGB)!
     private static let rgba = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
     private static let thresholds: [UInt8] = [
@@ -34,10 +36,25 @@ struct DitheredSky {
     private let ember = gradient([(0xFF6A3D, 0.87), (0xFF6A3D, 0)])
     private let reveal = gradient([(0xFFFFFF, 1), (0xFFFFFF, 0)])
     private let trailInk = [color(0x2F9BBD), color(0xBFE6F0), color(0xFF6A3D)]
+    private static let drift: [(phase: Double, speed: Double)] = [
+        (0.2132434065611152, 0.11179256002627927), (2.3385162966087547, 0.12252080793464397),
+        (4.841133899655056, 0.10300405415713312), (7.252214832044585, 0.10620109064130055),
+        (9.807158131737348, 0.1105580624667011), (11.994089978246992, 0.09903323287674365),
+        (14.334207619151314, 0.12197468065307049), (16.783069106381316, 0.10100103227729376),
+        (19.02191185446283, 0.11040647636648014), (21.52416552481396, 0.12048779941672219)
+    ]
 
     init() {
         var seed = Seed()
-        flock = (0..<108).map { Flight($0, seed: &seed) }.sorted { $0.depth < $1.depth }
+        // Share each radial slot across three arms to match their silhouette area.
+        flock = (0..<36).flatMap { group in
+            let flight = Flight(group, seed: &seed)
+            return (0..<3).map { arm in
+                var member = flight
+                member.arm = arm
+                return member
+            }
+        }.sorted { $0.depth < $1.depth }
         let inks = [0x2F9BBD, 0xBFE6F0, 0xFF6A3D]
         sprites = inks.map { ink in (0..<4).map { Self.sprite($0, ink: ink) } }
         farSprites = [inks[0], inks[2]].map { ink in (0..<3).map { Self.sprite($0, ink: ink, distant: true) } }
@@ -81,36 +98,44 @@ struct DitheredSky {
     }
 
     private func drawFlock(_ ctx: CGContext, _ t: Double, _ size: CGSize, _ center: CGPoint) {
-        for flight in flock where flight.wake && t > flight.join + 0.05 && t < flight.end + 0.22 {
-            let time = min(t, flight.end)
-            let reach = 0.32 - 0.10 * ease(flight.join, flight.end, time)
-            let head = flight.point(time, size, center)
-            let gain = ease(flight.join + 0.05, flight.join + 0.28, t)
-                * (1 - ease(flight.end - 0.04, flight.end + 0.22, t))
-            ctx.setStrokeColor(trailInk[flight.ink])
-            ctx.setLineCap(.round)
-            var first = head
-            for band in 0..<2 {
-                let taper = 1 - Double(band) * 0.43
-                ctx.setAlpha(gain * taper * flight.light * 0.72)
-                ctx.setLineWidth((1.1 + 0.026 * flight.span) * taper)
-                ctx.move(to: first)
-                for sample in 1...5 {
-                    let lag = reach * Double(band * 5 + sample) / 10
-                    first = flight.point(time - lag - max(0, t - time), size, center)
-                    ctx.addLine(to: first)
-                }
-                ctx.strokePath()
+        ctx.saved {
+            ctx.translateBy(x: center.x, y: center.y)
+            ctx.scaleBy(x: size.width / Self.stageWidth, y: size.height / Self.stageHeight)
+            for flight in flock where flight.wake && t > flight.join + 0.05 && t < flight.end + 0.16 {
+                drawWake(ctx, t, flight)
+            }
+            ctx.setAlpha(1)
+            for flight in flock where t >= flight.start && t < flight.end {
+                let pose = flight.pose(t)
+                let s = pose.span
+                guard s >= 1, abs(pose.point.x) < Self.stageWidth / 2 + s,
+                      pose.point.y > -Self.stageIconY - s, pose.point.y < Self.stageHeight - Self.stageIconY + s else { continue }
+                let image = flight.depth == 0 ? farSprites[flight.ink == 2 ? 1 : 0][flight.kind] : sprites[flight.ink][flight.kind]
+                draw(ctx, image, pose.point, span: s, bank: pose.bank, turn: pose.turn, light: pose.light)
             }
         }
-        ctx.setAlpha(1)
-        for flight in flock where t >= flight.start && t < flight.end {
-            let pose = flight.pose(t, size, center)
-            let span = flight.span * pose.scale
-            guard pose.point.x > -span, pose.point.x < size.width + span,
-                  pose.point.y > -span, pose.point.y < size.height + span else { continue }
-            let image = flight.depth == 0 ? farSprites[flight.ink == 2 ? 1 : 0][flight.kind] : sprites[flight.ink][flight.kind]
-            draw(ctx, image, pose.point, span: span, bank: pose.bank, turn: pose.turn, light: pose.light)
+    }
+
+    private func drawWake(_ ctx: CGContext, _ t: Double, _ flight: Flight) {
+        let reach = 0.38 - 0.13 * ease(flight.join, flight.end, t)
+        let head = min(t, flight.end - 0.075) - max(0, t - flight.end)
+        let gain = ease(flight.join + 0.05, flight.join + 0.28, t)
+            * (1 - ease(flight.end - 0.10, flight.end + 0.16, t))
+        let points = (-1...10).map { flight.point(head - reach * Double($0) / 9) }
+        ctx.setStrokeColor(trailInk[flight.ink])
+        ctx.setLineCap(.round)
+        for band in 0..<3 {
+            let taper = 1 - Double(band) * 0.25
+            ctx.setAlpha(gain * taper * flight.light * (flight.lead ? 0.74 : 0.50))
+            ctx.setLineWidth((flight.lead ? 4.1 : 2.7) * taper)
+            ctx.move(to: points[band * 3 + 1])
+            for i in (band * 3 + 1)...(band * 3 + 3) {
+                let p = points[i], q = points[i + 1]
+                let before = points[i - 1], after = points[i + 2]
+                ctx.addCurve(to: q, control1: CGPoint(x: p.x + (q.x - before.x) / 6, y: p.y + (q.y - before.y) / 6),
+                             control2: CGPoint(x: q.x - (after.x - p.x) / 6, y: q.y - (after.y - p.y) / 6))
+            }
+            ctx.strokePath()
         }
     }
 
@@ -156,12 +181,11 @@ struct DitheredSky {
     }
 
     private func drawDrift(_ ctx: CGContext, _ t: Double, _ size: CGSize) {
-        for i in 0..<10 {
-            let flight = flock[i]
-            let angle = t * (0.08 + flight.turn * 0.025) + flight.angle
+        for (i, flight) in Self.drift.enumerated() {
+            let angle = t * flight.speed + flight.phase
             let side: Double = i < 5 ? -1 : 1
             let x = size.width * (0.5 + side * (0.159 + Double(i % 5) * 0.070) + 0.017 * cos(angle))
-            let y = size.height * (0.12 + 0.35 * abs(sin(flight.angle)) + 0.041 * sin(angle))
+            let y = size.height * (0.12 + 0.35 * abs(sin(flight.phase)) + 0.041 * sin(angle))
             draw(ctx, sprites[0][i % 2], CGPoint(x: x, y: y), span: 32 + Double(i % 4) * 4.5,
                  bank: 0.18 * cos(angle), turn: 0.92 + 0.08 * cos(angle * 0.8), light: 0.83)
         }
@@ -181,74 +205,101 @@ struct DitheredSky {
     }
 
     private struct Flight {
-        let kind, ink, depth: Int
-        let wake: Bool
-        let start, join, end, angle, turn, bend, entry, radius, span, light, tilt, inward, laneOffset, entrySlope: Double
+        private static let spin = 2.24, pitch = 1.9, core = 54.0, lock = 2.55, hole = 61.0
 
-        init(_ index: Int, seed: inout Seed) {
-            let hero = index >= 80 && index % 8 == 0
-            depth = index < 38 ? 0 : (index < 87 && !hero ? 1 : 2)
-            let shape = (index + Int(seed.next() * 3)) % 3
-            kind = shape == 0 && depth > 0 && index.isMultiple(of: 2) ? 3 : shape
-            ink = index % 8 == 3 ? 2 : (depth == 0 ? 0 : 1)
-            let early = index.isMultiple(of: 5)
-            entrySlope = early ? 1.9 : 0.79
-            start = 0.24 + seed.next() * (early ? 0.33 : (depth == 2 ? 0.89 : 0.68))
-            join = 2.19 + seed.next() * 0.47
-            end = 3.34 + seed.next() * 0.31
-            angle = Double(index) * 2.39996323 + (seed.next() - 0.5) * 0.45
-            turn = 0.70 + seed.next() * 1.35
-            bend = (seed.next() - 0.5) * 0.83
-            let x = cos(angle), y = sin(angle)
-            entry = 1.115 * min(0.5 / (0.63 * abs(x)), (y < 0 ? 0.38 : 0.62) / (0.91 * abs(y)))
-            radius = entry * ((early ? 0.11 : 0.20) + seed.next() * (early ? 0.44 : 0.52))
+        var arm = 0
+        let group, depth, kind: Int
+        let lead, wake: Bool
+        let start, join, end, baseSpan, light, tilt: Double
+        let lockedRadius, side, turn, bend: Double
+
+        init(_ group: Int, seed: inout Seed) {
+            self.group = group
+            let row = group / 3, lane = group % 3
+            lead = lane == 1 && row.isMultiple(of: 2)
+            depth = lead ? (row < 4 ? 1 : 2) : (row.isMultiple(of: 3) || lane == 2 ? 0 : 1)
+            let family = (row + lane + Int(seed.next() * 3)) % 3
+            kind = family == 0 && depth > 0 && row.isMultiple(of: 2) ? 3 : family
+            let early = group.isMultiple(of: 5)
+            start = 0.22 + seed.next() * (early ? 0.32 : 0.80)
+            join = 2.12 + seed.next() * 0.13
+            let order = Double(group) / 35
+            lockedRadius = 112 + 228 * order + (seed.next() - 0.5) * 4
+            // Stagger the time each slot reaches the visible edge of the core.
+            let arrival = 2.97 + 0.65 * order
+            let fraction = Self.hole / lockedRadius
+            end = arrival + log((1 - fraction * exp(Self.lock - arrival)) / (1 - fraction))
+            let laneAngle = lane == 1 && !lead ? (row % 4 == 1 ? 0.12 : -0.12) : [0.34, 0, -0.34][lane]
+            side = laneAngle + (seed.next() - 0.5) * 0.12
             let scale = seed.next()
-            span = hero ? 239 + 37 * scale : [25, 68, 136][depth] + scale * [14, 33, 62][depth]
+            baseSpan = [25, 68, 139][depth] + scale * [14, 33, 54][depth]
             light = [0.68, 0.97, 1][depth] * (0.96 + seed.next() * 0.04)
             tilt = seed.next() * 2 * .pi
-            wake = (depth > 0 && index.isMultiple(of: 2)) || index.isMultiple(of: 13)
-            inward = 0.29 + 0.13 * (0.5 + 0.5 * cos(tilt))
-            let offset = angle + turn - Self.spiral(join, radius)
-            laneOffset = offset - offset.remainder(dividingBy: 2 * .pi) + 0.66 * sin(tilt)
+            bend = (seed.next() - 0.5) * 0.56
+            turn = 0.87 + seed.next() * 0.48
+            wake = lead || lane == 2
         }
 
-        private static func spiral(_ t: Double, _ r: Double) -> Double { 4.5 * (t - 2.3) - 2.6 * log(0.073 + r) }
+        var ink: Int { (group * 3 + arm) % 8 == 3 ? 2 : (depth == 0 ? 0 : 1) }
+        var span: Double { lead && group / 3 == 6 + 2 * arm ? 254 + 15 * sin(tilt) : baseSpan }
 
-        func point(_ t: Double, _ size: CGSize, _ center: CGPoint) -> CGPoint {
-            let duration = join - start
-            let r, a, bow: Double
-            if t <= join {
+        private func spiralRadius(_ t: Double) -> Double {
+            lockedRadius * -expm1(min(0, t - end)) / -expm1(Self.lock - end)
+        }
+
+        private func spiralAngle(_ t: Double, _ r: Double) -> Double {
+            0.54 + Self.spin * (t - Self.lock) - Self.pitch * log((r + Self.core) / 215) + side + Double(arm) * 2 * .pi / 3
+        }
+
+        private func position(_ t: Double) -> (CGPoint, radius: Double) {
+            let r, a: Double
+            let lift = (stageHeight / 2 - stageIconY) * (1 - ease(1.63, 2.50, t))
+            let altitude = 1 - 0.28 * ease(0.90, 1.67, t) * (1 - ease(2.42, 3.43, t))
+            if t < join {
+                let duration = join - start
                 let u = (t - start) / duration
+                let rJoin = spiralRadius(join)
+                let radialSpeed = -lockedRadius * exp(join - end) / -expm1(Self.lock - end)
+                let aJoin = spiralAngle(join, rJoin)
+                // Match both slopes where the glide meets the spiral.
+                let angularSpeed = Self.spin - Self.pitch * radialSpeed / (rJoin + Self.core)
+                let aStart = aJoin - turn - 0.56 * angularSpeed + 0.84 * sin(1.6 * tilt + 0.85 * Double(arm))
+                let edge = min(stageWidth / 2 / max(0.001, abs(cos(aStart))), stageHeight / 2 / max(0.001, abs(sin(aStart))))
+                let entry = max(edge + 0.35 * span + 12, rJoin + 23)
+                let entrySpeed = -min(252, (entry - rJoin) / duration * 1.24)
                 let arc = sin(.pi * u)
-                let slope = inward * radius * duration / ((entry - radius) * (end - join))
-                r = entry + (radius - entry) * u * (entrySlope + u * (3 - 2 * entrySlope - slope + u * (slope + entrySlope - 2)))
-                a = angle + turn * u * (0.47 + 0.53 * u) + bend * arc * arc
-                bow = arc * arc
+                let scatter = arc * arc
+                let swing = 100 * sin(2 * tilt + 2.39996323 * Double(arm))
+                r = Self.glide(entry, rJoin, entrySpeed * duration, radialSpeed * duration, u) + swing * scatter
+                a = Self.glide(aStart, aJoin, 0.37 * duration, angularSpeed * duration, u)
+                    + (bend + 0.50 * sin(1.42 * tilt + 0.89 * Double(arm))) * scatter
             } else {
-                // Both derivatives at the join come from the incoming curve.
-                let durationInSpiral = end - join
-                let u = min(1, (t - join) / durationInSpiral)
-                r = max(0, radius * (1 - u * (inward + (1 - inward) * u * u)))
-                let loose = angle + turn + 1.53 * turn / duration * (t - join) + (3.4 + tilt * 0.23) * u * u
-                let lane = Self.spiral(t, r) + laneOffset
-                a = loose + (lane - loose) * 0.74 * ease(0, 0.78, u)
-                bow = 0
+                r = spiralRadius(t)
+                a = spiralAngle(t, r)
             }
-            return CGPoint(x: center.x + size.width * (0.63 * r * cos(a) + 0.092 * bow * cos(tilt)),
-                           y: center.y + size.height * (0.91 * r * sin(a) + 0.132 * bow * sin(tilt * 1.5)))
+            return (CGPoint(x: r * cos(a), y: altitude * r * sin(a) + lift), r)
         }
 
-        func pose(_ t: Double, _ size: CGSize, _ center: CGPoint) -> (point: CGPoint, bank: Double, turn: Double, scale: Double, light: Double) {
-            let p = point(t, size, center)
-            let before = point(t - 0.018, size, center), after = point(t + 0.018, size, center)
+        private static func glide(_ start: Double, _ end: Double, _ slopeIn: Double, _ slopeOut: Double, _ u: Double) -> Double {
+            let delta = end - start
+            return start + u * (slopeIn + u * (3 * delta - 2 * slopeIn - slopeOut + u * (slopeOut + slopeIn - 2 * delta)))
+        }
+
+        func point(_ t: Double) -> CGPoint { position(t).0 }
+
+        func pose(_ t: Double) -> (point: CGPoint, bank: Double, turn: Double, span: Double, light: Double) {
+            let (p, r) = position(t)
+            let before = point(t - 0.018), after = point(t + 0.018)
             let dx = after.x - before.x, dy = after.y - before.y
-            let bend = dx * (after.y + before.y - 2 * p.y) - dy * (after.x + before.x - 2 * p.x)
-            let bank = (span > 230 ? 0.38 : 0.20) * dy / max(0.01, hypot(dx, dy)) + 0.13 * tanh(bend * 0.20)
-            let collapse = ease(join + 0.57 * (end - join), end, t)
-            let scale = (0.91 + 0.12 * ease(start, join, t)) * (1 - 0.976 * collapse)
-            let turn = 0.89 + 0.11 * cos(tilt + 2.2 * (t - start) + 1.2 * collapse)
-            let visibility = ease(start, start + 0.18, t) * (1 - ease(end - 0.105, end, t))
-            return (p, bank, turn, scale, light * visibility)
+            let curve = dx * (after.y + before.y - 2 * p.y) - dy * (after.x + before.x - 2 * p.x)
+            let bank = (span > 230 ? 0.34 : 0.20) * dy / max(0.01, hypot(dx, dy)) + 0.11 * tanh(curve * 0.18)
+            let distance = hypot(p.x, p.y)
+            let full = span * (0.91 + 0.12 * ease(start, join, t))
+            let spaced = min(full, lead ? 20 + 0.137 * distance : (depth == 1 ? 14 + 0.054 * r : 9 + 0.045 * r))
+            let scale = full + (spaced - full) * ease(1.72, lead ? 2.49 : 2.38, t)
+            let turn = 0.89 + 0.11 * cos(tilt + 2.2 * (t - start))
+            let visibility = ease(start, start + 0.18, t) * ease(55, 96, distance)
+            return (p, bank, turn, min(scale, max(0, (distance - Self.hole) * 1.19)), light * visibility)
         }
     }
 
