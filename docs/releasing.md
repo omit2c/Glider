@@ -39,25 +39,25 @@ Publishing needs the maintainer's go-ahead. 0.1 was released this way on Decembe
 4. Notarize the app with `notarytool submit --keychain-profile glider --wait` and attach the result with `stapler staple`. Without this step, the app still works, but macOS blocks its first start. The README, the guide and the release notes then have to say how to allow it.
 5. Pack the app twice. The disk image is for people, the zip file for Glider's own updates.
 
-   `Config/make-dmg.sh build/release/Glider.app build/release/Glider-0.2.dmg` makes and signs the disk image. Finder arranges its window, so the window opens for a moment. Open the image once and look at it. With a notarization, send the finished image to `notarytool` as well and staple it.
+   `Config/make-dmg.sh build/release/Glider.app build/release/Glider-0.3.dmg` makes and signs the disk image. Finder arranges its window, so the window opens for a moment. Open the image once and look at it. CI packs an image too, but without a certificate. It only shows that the script works and is not for a release. With a notarization, send the finished image to `notarytool` as well and staple it.
 
-   The zip file goes into a folder of its own, for example `build/release/updates`, together with the release notes under the same name: `ditto -c -k --keepParent Glider.app updates/Glider-0.2.zip` and `updates/Glider-0.2.md`. Keep the disk image out of this folder, or `generate_appcast` finds the version twice.
+   The zip file goes into a folder of its own, for example `build/release/updates`, together with the release notes under the same name: `ditto -c -k --keepParent Glider.app updates/Glider-0.3.zip` and `updates/Glider-0.3.md`. Keep the disk image out of this folder, or `generate_appcast` finds the version twice.
 6. Write the signed update list:
 
    ```sh
    generate_appcast --account io.github.omit2c.Glider --embed-release-notes --maximum-deltas 0 \
-     --download-url-prefix https://github.com/omit2c/Glider/releases/download/v0.2/ updates
+     --download-url-prefix https://github.com/omit2c/Glider/releases/download/v0.3/ updates
    ```
 
-7. Create the release `v0.2` on GitHub as a draft, which only the maintainer sees. It gets the disk image, its checksum from `shasum -a 256`, the zip file and `appcast.xml`. Every release needs `appcast.xml`, because Glider reads the one of the latest release.
+7. Create the release `v0.3` on GitHub as a draft, which only the maintainer sees. It gets the disk image, its checksum from `shasum -a 256`, the zip file and `appcast.xml`. Every release needs `appcast.xml`, because Glider reads the one of the latest release.
 
    ```sh
-   gh release create v0.2 --draft --target <commit> --title "Glider 0.2" --notes-file docs/releases/0.2.md \
-     Glider-0.2.dmg Glider-0.2.dmg.sha256 "updates/Glider-0.2.zip#Glider-0.2.zip (only for updates inside Glider)" \
+   gh release create v0.3 --draft --target <commit> --title "Glider 0.3" --notes-file docs/releases/0.3.md \
+     Glider-0.3.dmg Glider-0.3.dmg.sha256 "updates/Glider-0.3.zip#Glider-0.3.zip (only for updates inside Glider)" \
      updates/appcast.xml
    ```
 
-8. Publish it once CI has passed for this commit: `gh release edit v0.2 --draft=false --latest`. GitHub does not always have a Mac free and gives up after 15 minutes. `gh run rerun` tries again. Do not mark the release as a pre-release, or Glider will not see it.
+8. Publish it once CI has passed for this commit: `gh release edit v0.3 --draft=false --latest`. GitHub does not always have a Mac free and gives up after 15 minutes. `gh run rerun` tries again. Do not mark the release as a pre-release, or Glider will not see it.
 9. Download the disk image and the zip file from GitHub and check the app in each with `codesign --verify --deep --strict` and `spctl -a -t exec -vv`. Without the notarization, `spctl` answers "Unnotarized Developer ID". Open the address from step 2 and see that it shows the new version.
 10. Update a copy of the previous version before telling anybody.
 

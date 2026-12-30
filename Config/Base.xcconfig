@@ -3,8 +3,8 @@
 //   CODE_SIGN_IDENTITY = Apple Development
 MACOSX_DEPLOYMENT_TARGET = 15.0
 SWIFT_VERSION = 6.0
-MARKETING_VERSION = 0.2
-CURRENT_PROJECT_VERSION = 2
+MARKETING_VERSION = 0.3
+CURRENT_PROJECT_VERSION = 3
 // macOS ties folder permissions to it, so do not change it.
 GLIDER_BUNDLE_ID = io.github.omit2c.Glider
 // Where Glider looks for updates. Empty, it does not look at all. Only a release sets it, see docs/releasing.md.

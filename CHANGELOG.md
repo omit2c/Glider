@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3
 
-- A welcome window introduces Glider, lets you review optional permissions and takes you to your first backup.
-- Glider comes as a disk image. You open it and drag Glider onto the Applications folder.
+December 30, 2026.
+
+- A welcome window introduces Glider, lets you review optional permissions and takes you to your first backup
+- Glider comes as a disk image. You open it and drag Glider onto the Applications folder
+- The app icon on the About page moves under the pointer
 
 ## 0.2
 
