@@ -22,7 +22,7 @@ touch "$work/mounted"
 
 # The picture is 660 x 400 points. The 28 points on top are the title bar.
 osascript <<'SCRIPT'
-with timeout of 30 seconds
+with timeout of 120 seconds
     tell application "Finder"
         repeat until exists disk "Glider"
             delay 0.5

@@ -20,3 +20,12 @@ jobs:
       - run: swift build
       - run: swift test
       - run: xcodebuild -project ../Glider.xcodeproj -scheme Glider -configuration Release -derivedDataPath ../build CODE_SIGNING_ALLOWED=NO build
+      # Only shows that the packing works. Releases are signed and packed on the maintainer's Mac, see docs/releasing.md.
+      - run: ../Config/make-dmg.sh ../build/Build/Products/Release/Glider.app ../build/Glider-unsigned.dmg
+        env:
+          SIGN_IDENTITY: "-"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Glider-unsigned
+          path: build/Glider-unsigned.dmg
+          retention-days: 7
