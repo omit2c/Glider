@@ -10,6 +10,37 @@ struct DitheredSky {
 
     static func sharpness(at time: Double) -> Double { ease(3.88, settled, time) }
 
+    static let stillHorizon: CGImage? = {
+        let width = Int(stageWidth / cell), height = Int(ceil(stageHeight / 4 / cell))
+        let storage = Storage()
+        guard let ctx = storage.surface(width, height) else { return nil }
+        let light = gradient([(0x2F9BBD, 0), (0x2F9BBD, 0.07), (0x2F9BBD, 0.19), (0x2F9BBD, 0.32)],
+                             at: [0, 0.37, 0.78, 1])
+        ctx.drawLinearGradient(light, start: .zero, end: CGPoint(x: 0, y: CGFloat(height) * cell), options: [])
+        storage.quantize(width, height, ink: 48)
+        return storage.image(width, height)
+    }()
+
+    enum BackupSprite: Int, Hashable {
+        case folder = 0, picture = 2, drive = 4
+    }
+
+    static func backupSprite(_ kind: BackupSprite) -> CGImage? { backupSprites[kind] }
+
+    private static let backupSprites: [BackupSprite: CGImage] = {
+        var images: [BackupSprite: CGImage] = [:]
+        for kind in [BackupSprite.folder, .picture, .drive] {
+            let storage = Storage(), side = Int(64 / cell)
+            guard let ctx = storage.surface(side, side) else { continue }
+            ctx.interpolationQuality = .high
+            ctx.image(sprite(kind.rawValue, ink: kind == .folder ? 0xFF6A3D : 0xBFE6F0),
+                      in: CGRect(x: 0, y: 0, width: 64, height: 64))
+            storage.quantize(side, side)
+            images[kind] = storage.image(side, side)
+        }
+        return images
+    }()
+
     private static let stageWidth = 1000.0, stageHeight = 620.0
     private static let stageIconY = stageHeight * iconHeight
     private static let space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -498,6 +529,15 @@ struct DitheredSky {
                 let y = 21 + Double(row) * 5.9
                 line(CGPoint(x: 15, y: y), CGPoint(x: 15 + length, y: y), color: edge, width: 3.1)
             }
+
+        case 4:
+            face(round(3, 10, 42, 29, 4), 0.94, 0.27)
+            line(CGPoint(x: 6, y: 19), CGPoint(x: 6, y: 14), CGPoint(x: 8, y: 13), CGPoint(x: 41, y: 13),
+                 color: accent, width: 1.65)
+            fill(round(5, 28, 38, 9, 2), color(ink, shade: 0.16))
+            fill(round(9, 31, 16, 2.5, 1.25), color(ink, shade: 0.67))
+            ctx.setFillColor(accent)
+            ctx.fillEllipse(in: CGRect(x: 35, y: 30, width: 4, height: 4))
 
         default:
             face(round(3, 8, 42, 33, 2.7), 1, distant ? 0.78 : 0.66)

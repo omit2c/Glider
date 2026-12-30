@@ -28,7 +28,7 @@ struct WelcomeSky: View {
             let origin = geometry.frame(in: .global).origin
             let offset = CGPoint(x: pixel(origin.x) - origin.x, y: pixel(origin.y) - origin.y)
             ZStack {
-                NightSky()
+                NightSky(showsHorizon: false)
                 TimelineView(.animation(minimumInterval: slow ? 1 / 15 : nil, paused: !running)) { tick in
                     let time = timeNow
                     Group {
@@ -142,10 +142,17 @@ struct WelcomeSky: View {
 }
 
 struct NightSky: View {
+    let showsHorizon: Bool
+
     var body: some View {
         EllipticalGradient(colors: [Color(red: 12 / 255, green: 32 / 255, blue: 44 / 255),
                                     Color(red: 5 / 255, green: 12 / 255, blue: 18 / 255)],
                            center: UnitPoint(x: 0.5, y: DitheredSky.iconHeight), endRadiusFraction: 0.56)
+            .overlay(alignment: .bottom) {
+                if showsHorizon, let horizon = DitheredSky.stillHorizon {
+                    Image(decorative: horizon, scale: 1 / DitheredSky.cell).interpolation(.none)
+                }
+            }
     }
 }
 

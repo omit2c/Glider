@@ -3015,6 +3015,16 @@
         }
       }
     },
+    "Continue or restore a backup from before." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setze ein früheres Backup fort oder stelle Dateien daraus wieder her."
+          }
+        }
+      }
+    },
     "Continue without these files?" : {
       "localizations" : {
         "de" : {
@@ -6289,6 +6299,16 @@
         }
       }
     },
+    "Originals and edited versions, also those in iCloud." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originale und bearbeitete Versionen, auch aus iCloud."
+          }
+        }
+      }
+    },
     "Originals and edited versions, sorted by year and month" : {
       "localizations" : {
         "de" : {
@@ -7466,7 +7486,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Überspringt, was du neu bauen kannst"
+            "value" : "Lässt Unnötiges weg"
           }
         }
       }
@@ -9883,6 +9903,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud Drive kann nicht gelesen werden. %@"
+          }
+        }
+      }
+    },
+    "iCloud Drive, your documents or any other folder." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Drive, deine Dokumente oder ein anderer Ordner."
           }
         }
       }

@@ -226,7 +226,8 @@ private struct FeatureTile: View {
                 arriving(excluded("DerivedData"), at: 3)
             }
         }
-        .frame(width: 183, height: 164)
+        .frame(width: 183)
+        .padding(.bottom, 10)
     }
 
     private func dropping(_ name: String) -> some View {

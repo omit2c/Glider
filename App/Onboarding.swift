@@ -60,7 +60,7 @@ private struct Onboarding: View {
         .frame(width: OnboardingWindow.width, height: OnboardingWindow.contentHeight)
         .background {
             ZStack {
-                NightSky()
+                NightSky(showsHorizon: page != .welcome)
                 if page == .welcome {
                     WelcomeSky(isSkipped: isSkipped) {
                         guard !hasLanded else { return }
@@ -221,34 +221,68 @@ private struct Onboarding: View {
 
     private var firstBackup: some View {
         VStack(spacing: 12) {
-            choice("Files and Folders", symbol: "folder", sheet: .newPreset())
-            if #available(macOS 27, *) {
-                choice("Photos Library", symbol: "photo.on.rectangle.angled", sheet: .newPreset(startsWithPhotos: true))
+            BackupChoice("Files and Folders", detail: "iCloud Drive, your documents or any other folder.", sprite: .folder) {
+                finish(.newPreset())
             }
-            choice("Connect Existing Backup", symbol: "externaldrive.connected.to.line.below", sheet: .connect)
+            if #available(macOS 27, *) {
+                BackupChoice("Photos Library", detail: "Originals and edited versions, also those in iCloud.", sprite: .picture) {
+                    finish(.newPreset(startsWithPhotos: true))
+                }
+            }
+            BackupChoice("Connect Existing Backup", detail: "Continue or restore a backup from before.", sprite: .drive) {
+                finish(.connect)
+            }
         }
     }
+}
 
-    private func choice(_ title: LocalizedStringKey, symbol: String, sheet: Navigation.Sheet) -> some View {
-        Button { finish(sheet) } label: {
-            HStack(spacing: 16) {
-                OnboardingSymbol(symbol: symbol)
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                Spacer()
+private struct BackupChoice: View {
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
+    let sprite: DitheredSky.BackupSprite
+    let action: () -> Void
+    @State private var hovering = false
+    @FocusState private var focused: Bool
+
+    init(_ title: LocalizedStringKey, detail: LocalizedStringKey, sprite: DitheredSky.BackupSprite, action: @escaping () -> Void) {
+        (self.title, self.detail, self.sprite, self.action) = (title, detail, sprite, action)
+    }
+
+    var body: some View {
+        let highlighted = hovering || focused
+        let shape = RoundedRectangle(cornerRadius: 14)
+        Button(action: action) {
+            HStack(spacing: 18) {
+                if let image = DitheredSky.backupSprite(sprite) {
+                    Image(decorative: image, scale: 1 / DitheredSky.cell)
+                        .interpolation(.none)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                    Text(detail).font(.system(size: 13)).foregroundStyle(OnboardingInk.secondary)
+                }
+                Spacer(minLength: 10)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(OnboardingInk.secondary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 70)
-            .contentShape(.rect)
+            .padding(.horizontal, 20)
+            .frame(height: 104)
+            .background {
+                shape.fill(OnboardingInk.surface)
+                    .overlay { shape.fill(OnboardingInk.blue.opacity(highlighted ? 0.07 : 0)) }
+            }
+            .overlay {
+                shape.strokeBorder(OnboardingInk.blue.opacity(focused ? 0.60 : hovering ? 0.32 : 0.15)).allowsHitTesting(false)
+            }
+            .contentShape(shape)
         }
-        .controlSize(.large)
-        .prominent(false)
-        .buttonBorderShape(.roundedRectangle(radius: 14))
-        .background(OnboardingInk.surface, in: .rect(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(OnboardingInk.blue.opacity(0.15)).allowsHitTesting(false) }
+        .buttonStyle(.plain)
+        .focused($focused)
+        .focusEffectDisabled()
+        .onHover { hovering = $0 }
     }
 }
 
