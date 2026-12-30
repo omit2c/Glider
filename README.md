@@ -1,4 +1,4 @@
-<img src="docs/icon.png" width="128" alt="Glider app icon">
+<img src="docs/images/banner.png" alt="The Glider app icon in the middle of a spiral of files, folders and pictures">
 
 # Glider
 
