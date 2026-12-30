@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A welcome window introduces Glider, lets you review optional permissions and takes you to your first backup.
+- Glider comes as a disk image. You open it and drag Glider onto the Applications folder.
 
 ## 0.2
 
