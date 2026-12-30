@@ -254,8 +254,7 @@ private struct BackupChoice: View {
         Button(action: action) {
             HStack(spacing: 18) {
                 if let image = DitheredSky.backupSprite(sprite) {
-                    Image(decorative: image, scale: 1 / DitheredSky.cell)
-                        .interpolation(.none)
+                    StillDots(image: image, cell: 1)
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 5) {

@@ -141,6 +141,20 @@ struct WelcomeSky: View {
     }
 }
 
+/// An `Image` would blur the edges of the dots, even without interpolation.
+struct StillDots: View {
+    let image: CGImage
+    let cell: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            context.draw(Image(decorative: image, scale: 1).interpolation(.none), in: CGRect(origin: .zero, size: size))
+        }
+        .frame(width: CGFloat(image.width) * cell, height: CGFloat(image.height) * cell)
+        .accessibilityHidden(true)
+    }
+}
+
 struct NightSky: View {
     let showsHorizon: Bool
 
@@ -150,7 +164,7 @@ struct NightSky: View {
                            center: UnitPoint(x: 0.5, y: DitheredSky.iconHeight), endRadiusFraction: 0.56)
             .overlay(alignment: .bottom) {
                 if showsHorizon, let horizon = DitheredSky.stillHorizon {
-                    Image(decorative: horizon, scale: 1 / DitheredSky.cell).interpolation(.none)
+                    StillDots(image: horizon, cell: DitheredSky.cell)
                 }
             }
     }

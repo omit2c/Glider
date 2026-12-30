@@ -1,6 +1,6 @@
 # Onboarding
 
-Status: approved by Timo on December 30, 2026 (steps, audience, always dark)
+Status: approved by Timo on December 30, 2026 (steps, audience, always dark), and built
 
 ## Why
 
@@ -19,17 +19,19 @@ A new user opens Glider and sees an empty window that says "No Presets". Nothing
 
 Bottom bar on every page: a round back button (not on the first page), the progress as short dashes with the current one longer and orange, and on the right the button to go on with a ⏎ hint. Return goes on, ⌘[ goes back. Left and right pages: text on the left (about 40 %), content on the right.
 
+The later pages have a still, faint field of the same dots at the lower edge.
+
 No label above a headline, no gradient text, no glow around things for decoration.
 
 ## 1. Welcome
 
-An authored moment of about five seconds. Everything in it is drawn on a coarse grid (one cell is 3 points) and reduced with an ordered 8 × 8 Bayer threshold, so shading turns into dots. The picture is a function of time and has no state.
+An authored moment of about five seconds. Everything in it is drawn on a coarse grid (one cell is 2 points) and reduced with an ordered 8 × 8 Bayer threshold, so shading turns into dots. The picture is a function of time and has no state.
 
 | Seconds | What happens |
 | --- | --- |
 | 0 – 0.6 | Dark. Dots of deep blue light rise from the lower edge like a horizon. |
-| 0.3 – 2.7 | The flock. 70 or more folders, documents and pictures fly in from all edges on banked curves, in three depths. They tilt and turn as if carried by air. The closest are about 110 points large and pass quickly, the farthest are small and dim. Most are pale blue, about one in eight is orange. |
-| 2.4 – 3.5 | The thermal. All of them bend into one spiral around the place of the icon, get faster and smaller, and leave short trails of dots. |
+| 0.3 – 2.7 | The flock. 108 folders, documents and pictures fly in from all edges on banked curves, in three depths. They tilt and turn as if carried by air. The closest are up to 240 points large and pass quickly, the farthest are small and dim. Most are pale blue, about one in eight is orange. |
+| 2.4 – 3.5 | The thermal. All of them bend into three even spiral arms around the place of the icon, get faster and smaller, and leave trails of dots. Light gathers in the center. |
 | 3.4 – 4.4 | The landing. A ring of dots runs outward. Glider's icon forms from the same dots in its own colors, then resolves into the real, sharp icon. |
 | 4.2 – 5 | Headline, sentence and bottom bar appear. |
 
@@ -69,4 +71,4 @@ Below: "macOS asks about folders when you add them."
 
 Headline: "What should Glider back up first?". Text: "You choose the folders and the destination next. Nothing is copied until you have seen a preview."
 
-Three large choices, no button to go on: "Files and Folders", "Photos Library" (macOS 27), "Connect Existing Backup". Each one finishes the onboarding and opens the main window with the matching sheet. "Set Up Later" at the bottom right only finishes.
+Three large choices, no button to go on: "Files and Folders", "Photos Library" (macOS 27), "Connect Existing Backup". Each has a dithered picture and one sentence, finishes the onboarding and opens the main window with the matching sheet. "Set Up Later" at the bottom right only finishes.

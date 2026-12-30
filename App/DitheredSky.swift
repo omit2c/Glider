@@ -30,11 +30,12 @@ struct DitheredSky {
     private static let backupSprites: [BackupSprite: CGImage] = {
         var images: [BackupSprite: CGImage] = [:]
         for kind in [BackupSprite.folder, .picture, .drive] {
-            let storage = Storage(), side = Int(64 / cell)
+            // One cell is one point here, because at this size the coarse grid would swallow the shapes.
+            let storage = Storage(), side = 72
             guard let ctx = storage.surface(side, side) else { continue }
             ctx.interpolationQuality = .high
             ctx.image(sprite(kind.rawValue, ink: kind == .folder ? 0xFF6A3D : 0xBFE6F0),
-                      in: CGRect(x: 0, y: 0, width: 64, height: 64))
+                      in: CGRect(x: 0, y: 0, width: CGFloat(side) * cell, height: CGFloat(side) * cell))
             storage.quantize(side, side)
             images[kind] = storage.image(side, side)
         }
