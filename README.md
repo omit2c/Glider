@@ -1,4 +1,7 @@
-<img src="docs/images/banner.png" alt="The Glider app icon in the middle of a spiral of files, folders and pictures">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/banner.png">
+  <img src="docs/images/banner.gif" alt="Files, folders and pictures made of dots fly into a spiral, and the Glider app icon forms out of it">
+</picture>
 
 # Glider
 
