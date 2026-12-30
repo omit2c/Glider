@@ -24,12 +24,11 @@ The [user guide](docs/guide.md) explains all of it.
 
 You need macOS 15 or later. Glider was only used on a Mac with Apple silicon and macOS 27.3 so far. The download also contains a version for Intel Macs, which nobody has tried yet.
 
-1. Download the disk image, `Glider-0.3.dmg`, from the [latest release](https://github.com/omit2c/Glider/releases/latest) and open it.
-2. Drag Glider onto the Applications folder next to it. Then open Glider from your Applications folder. macOS blocks this the first time. Click **Done**, not **Move to Trash**.
-3. Open **System Settings**, then **Privacy & Security**. Scroll down to the message about Glider, click **Open Anyway** and confirm. You only do this once.
-4. Follow [The first backup](docs/guide.md#the-first-backup).
+1. Download the disk image, `Glider-0.4.dmg`, from the [latest release](https://github.com/omit2c/Glider/releases/latest) and open it.
+2. Drag Glider onto the Applications folder next to it. Then open Glider from your Applications folder and confirm that you want to open it.
+3. Follow [The first backup](docs/guide.md#the-first-backup).
 
-macOS blocks Glider because this release is signed with a Developer ID, but not notarized. That means Apple has not checked it for malware. If you do not want to allow it, [build Glider yourself](#build). Only allow a copy that comes from the releases of this repository. Its checksum is on the release page, and `shasum -a 256 Glider-0.3.dmg` shows the one of your download.
+Glider is signed with a Developer ID and notarized, which means that Apple has checked it for malware. Versions before 0.4 were not. The checksum is on the release page, and `shasum -a 256 Glider-0.4.dmg` shows the one of your download.
 
 Glider asks before it looks for updates, and installs none without your click.
 
@@ -95,6 +94,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 - [Contributing](CONTRIBUTING.md) and [reporting a security problem](SECURITY.md)
 - [Design](docs/superpowers/specs/2026-12-28-glider-design.md) and [implementation plan](docs/superpowers/plans/2026-12-28-glider.md)
 - [Results of experiments](docs/decisions)
+- [Privacy](docs/privacy.md)
 - [How to release a version](docs/releasing.md)
 
 ## License
