@@ -269,6 +269,36 @@
         }
       }
     },
+    "By year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Jahr"
+          }
+        }
+      }
+    },
+    "By year and month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Jahr und Monat"
+          }
+        }
+      }
+    },
+    "By year, month and day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Jahr, Monat und Tag"
+          }
+        }
+      }
+    },
     "Glider does not see your hidden photos any more. Their copies stay, but new ones are not backed up. In Photos, open Settings, General and turn off Touch ID or password for this album." : {
       "localizations" : {
         "de" : {
@@ -315,6 +345,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ist das Album „Ausgeblendet“ gesperrt, sieht Glider die Fotos darin nicht. macOS sperrt es, solange du das nicht änderst. Um sie zu sichern, öffne in Fotos „Einstellungen“, „Allgemein“ und schalte Touch ID oder Passwort für dieses Album aus. Die Sperre muss auch für spätere Backups aus bleiben."
+          }
+        }
+      }
+    },
+    "If you change this, it only applies to new photos. Those in the backup stay in their folders." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Änderung gilt nur für neue Fotos. Die im Backup bleiben in ihren Ordnern."
           }
         }
       }
@@ -375,6 +415,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fotos öffnen"
+          }
+        }
+      }
+    },
+    "Originals and edited versions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originale und bearbeitete Versionen"
           }
         }
       }
@@ -6669,16 +6719,6 @@
         }
       }
     },
-    "Originals and edited versions, sorted by year and month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Originale und bearbeitete Versionen, nach Jahr und Monat sortiert"
-          }
-        }
-      }
-    },
     "Other Macs cannot see this backup yet. The next one tries again. %@" : {
       "localizations" : {
         "de" : {
@@ -9357,22 +9397,22 @@
         }
       }
     },
+    "They are in the same folders as all other photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie liegen in denselben Ordnern wie alle anderen Fotos."
+          }
+        }
+      }
+    },
     "They are not backed up. Copies from earlier backups stay until you remove them under Exclusions." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sie werden nicht gesichert. Kopien aus früheren Backups bleiben, bis du sie unter „Ausschlüsse“ entfernst."
-          }
-        }
-      }
-    },
-    "They are sorted by year and month like all other photos." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sie sind wie alle anderen Fotos nach Jahr und Monat sortiert."
           }
         }
       }

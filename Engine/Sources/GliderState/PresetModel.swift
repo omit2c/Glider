@@ -70,7 +70,7 @@ import Observation
 
     /// Without what the user has ignored or excluded since.
     public var suggestions: [FolderSuggestion] {
-        // Photos are in folders by month, and nobody wants to leave out one of them.
+        // Photos are in folders by date, and nobody wants to leave out one of them.
         guard preset.photos == nil else { return [] }
         let excluded = preset.rules.compactMap { rule -> RelativePath? in
             if rule.isEnabled, case .path(let path) = rule.kind { path } else { nil }

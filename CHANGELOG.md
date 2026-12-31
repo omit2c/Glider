@@ -5,6 +5,7 @@
 Not released yet. After the update, 0.4 can no longer open your presets.
 
 - Exclusions for photos: videos, videos with a very high data rate such as ProRes, movies of Live Photos, RAW files, screenshots, hidden photos, burst photos that are not selected, and everything above a certain size
+- Folders for photos by year, by year and month, or by year, month and day
 - Hidden photos can have a folder of their own in the backup, `Photos/Hidden`, or be left out. Copies move there without another download
 - Glider says when the Hidden album is probably locked, and how to unlock it for backups
 - A setting for whether Glider keeps the Mac awake during a backup: always, only with mains power, or not at all

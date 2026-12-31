@@ -378,7 +378,7 @@ private struct Look: Sendable {
         strangers = known.filter { $0.value.version.kind == .file && !registered.contains($0.key) }
         var names = PhotoNames(old, known: PhotoArea.allCases.flatMap { area in
             ((backup[area]?.open ?? []) + (backup[area]?.retained ?? [])).filter { $0.version.kind == .file }.map { (area, $0.path) }
-        })
+        }, folders: settings.folders)
         for item in items {
             try job.checkpoint()
             try add(item, cloudIDs[item.id], library, settings, &names)

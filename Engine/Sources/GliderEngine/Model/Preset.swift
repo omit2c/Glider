@@ -160,8 +160,20 @@ public struct PhotoSettings: Codable, Hashable, Sendable {
         case excluded
     }
 
+    /// How deep photos are sorted by their date.
+    public enum Folders: String, Codable, Hashable, Sendable, CaseIterable {
+        case year, month, day
+    }
+
     public var albums: Albums
     public var includesShared: Bool
+    /// Empty in presets from before 0.5, and for months.
+    private var savedFolders: Folders?
+    /// Only counts for photos that have no place in the backup yet.
+    public var folders: Folders {
+        get { savedFolders ?? .month }
+        set { savedFolders = newValue == .month ? nil : newValue }
+    }
     /// Empty in presets from before 0.5, and if it is not so.
     private var savedSeparatesHidden: Bool?
     /// Empty in presets from before 0.5, and if there are none.
@@ -186,6 +198,7 @@ public struct PhotoSettings: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case albums, includesShared
+        case savedFolders = "folders"
         case savedExclusions = "exclusions"
         case savedSeparatesHidden = "separatesHidden"
     }

@@ -137,6 +137,24 @@ enum Texts {
         }
     }
 
+    static func folders(_ folders: PhotoSettings.Folders) -> String {
+        switch folders {
+        case .year: String(localized: "By year")
+        case .month: String(localized: "By year and month")
+        case .day: String(localized: "By year, month and day")
+        }
+    }
+
+    /// A path in the backup, which is the same in every language.
+    static func example(_ folders: PhotoSettings.Folders) -> String {
+        let folder = switch folders {
+        case .year: "2024"
+        case .month: "2024/2024-07"
+        case .day: "2024/2024-07/2024-07-15"
+        }
+        return "\(Preset.Source.photosFolder)/\(folder)/IMG_0010.HEIC"
+    }
+
     static func hidden(_ hidden: PhotoSettings.Hidden) -> String {
         switch hidden {
         case .included: String(localized: "With the others")
@@ -147,7 +165,7 @@ enum Texts {
 
     static func explanation(_ hidden: PhotoSettings.Hidden) -> String {
         switch hidden {
-        case .included: String(localized: "They are sorted by year and month like all other photos.")
+        case .included: String(localized: "They are in the same folders as all other photos.")
         case .separate: String(localized: "They are in the folder “Hidden” inside “Photos”, and not in the folders for albums. If you hide a photo later, its copy moves there. A photo viewer on your server only leaves them out if you exclude this folder there.")
         case .excluded: String(localized: "They are not backed up. Copies from earlier backups stay until you remove them under Exclusions.")
         }

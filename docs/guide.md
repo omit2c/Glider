@@ -54,7 +54,7 @@ Glider can back up your Photos library, with the originals that are only in iClo
 2. Choose a destination and click **Create**. macOS then asks whether Glider may read your photos. Allow access to all of them. There is no permission for reading only, but Glider never changes, adds or deletes anything in Photos.
 3. Click **Back Up…** to see the preview. Photos does not say in advance which photos are only in iCloud, so the preview cannot tell either.
 
-A photo is stored as normal files, sorted by year and month:
+A photo is stored as normal files, sorted by year and month unless you choose something else:
 
 ```text
 Glider Backups/My Photos/Current/
@@ -75,12 +75,18 @@ A file keeps its place, even if you correct the date in Photos later. Only [hidd
 - **Included:** all photos and videos of your own library and of a Shared Library, also hidden ones, unless you [leave them out](#leaving-photos-out).
 - **Not included:** shared albums unless you turn them on, photos in a Hidden album that is locked, Recently Deleted, smart albums and the names of people.
 
+### Folders by date
+
+The preset sorts photos **By year**, **By year and month** or **By year, month and day**. The last one makes folders like `Photos/2024/2024-07/2024-07-15`. Hidden photos in a folder of their own are sorted the same way. Folders for albums and shared albums stay as they are.
+
+You can change this at any time, but it only applies to photos that are new in the backup. All others stay in their folders. To have everything in the new folders, start a new backup, for example with a new preset and another destination. It copies all photos again.
+
 ### Hidden photos
 
 The preset has three choices for photos that are hidden in Photos:
 
-- **With the others** is the default. They are sorted by year and month like all other photos.
-- **In a folder of their own** puts them into `Photos/Hidden`, again sorted by year and month. They are then not in the folders for albums. `items.json` and `albums.json` still list them.
+- **With the others** is the default. They are in the same folders as all other photos.
+- **In a folder of their own** puts them into `Photos/Hidden`, sorted by date like the others. They are then not in the folders for albums. `items.json` and `albums.json` still list them.
 - **Leave out** is the same as the switch under Exclusions.
 
 A separate folder does not protect them. Everyone who can open the backup can open this folder, too. If Synology Photos, Immich or another viewer on your server shows the backup, exclude the folder `Hidden` there.

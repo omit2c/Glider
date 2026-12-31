@@ -106,7 +106,8 @@ Glider Backups/Photos/
   .glider/
 ```
 
-- Year and month come from the date Photos shows at the first backup, in the time zone of the photo if known, otherwise in that of the Mac.
+- Since 0.5, the preset can also sort by year alone, or by year, month and day (`2024/2024-07/2024-07-15`). A change only counts for photos without a path, so both can be in one backup.
+- Year, month and day come from the date Photos shows at the first backup, in the time zone of the photo if known, otherwise in that of the Mac.
 - **A path is chosen once and stays.** Correcting a date or renaming does not move a file. The lists in `Library` hold the current date.
 - **Hidden photos are the only exception**, since 0.5 and only if the preset asks for it. The catalog still has the usual path, and `Hidden/` comes in front of it as long as the photo is hidden. So nothing has to be remembered about a move, and a crash leaves nothing to sort out. Files below `Library/Other` do the same.
 - Such a move is one step in the journal. Mirror and incremental rename the copy. Versioned needs the old one for earlier states, so it goes to `Deleted` and the new one is copied from the backup. A copy that is damaged or was changed is made again from Photos. Moves do not count toward the limits for many changes, because nothing is lost.

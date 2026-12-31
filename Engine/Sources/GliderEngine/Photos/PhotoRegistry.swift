@@ -84,7 +84,7 @@ struct PhotoRegistry: Sendable {
         var cloudID: String?
         /// Where its files are, except for those of unknown types.
         var area = PhotoArea.photos
-        /// Below the area: year and month, or the shared album.
+        /// Below the area: by date as the preset said then, or the shared album.
         let folder: String
         let stem: String
         var state = State.present

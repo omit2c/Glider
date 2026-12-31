@@ -124,7 +124,16 @@ struct PresetEditor: View {
                 ItemIcon(symbol: "photo.on.rectangle")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Photos library")
-                    Text("Originals and edited versions, sorted by year and month").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Originals and edited versions").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            Picker(selection: $draft.photos.folders) {
+                ForEach(PhotoSettings.Folders.allCases, id: \.self) { Text(Texts.folders($0)).tag($0) }
+            } label: {
+                Text("Folders")
+                Text(verbatim: Texts.example(draft.photos.folders))
+                if draft.preset.backupSetID != nil, draft.consequences.isEmpty {
+                    Text("If you change this, it only applies to new photos. Those in the backup stay in their folders.")
                 }
             }
             Picker(selection: $draft.photos.albums) {
