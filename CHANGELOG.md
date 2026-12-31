@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5
+
+Not released yet.
+
+- A setting for whether Glider keeps the Mac awake during a backup: always, only with mains power, or not at all
+
 ## 0.4
 
 December 30, 2026.

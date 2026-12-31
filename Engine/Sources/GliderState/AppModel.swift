@@ -11,6 +11,8 @@ import Observation
     private var isLoaded = false
     /// Something with Glider's own files went wrong.
     public var problem: (any Error)?
+    /// Whether the Mac may fall asleep while something runs.
+    public let sleep = SleepPolicy()
 
     @ObservationIgnored let files: AppFiles
     @ObservationIgnored let presetFiles: PresetFiles
@@ -294,7 +296,7 @@ import Observation
             backupEnded?(request.model, request.isAutomatic)
         }
         // Set right away, so that nothing else can start for this preset.
-        request.model.job = request.model.job ?? Job(.backup)
+        request.model.job = request.model.job ?? Job(.backup, sleep: sleep)
     }
 
     func sharesDestination(_ one: PresetModel, _ other: PresetModel) -> Bool {
@@ -311,7 +313,7 @@ import Observation
             }
             let coordinator = try coordinator(for: preset, model, approvals: request.approvals, acceptingUnclear: request.acceptingUnclear)
             let wasStopped = model.job?.isStopping == true
-            let job = Job(.backup) { if $0 { await coordinator.pause() } else { coordinator.resume() } }
+            let job = Job(.backup, sleep: sleep) { if $0 { await coordinator.pause() } else { coordinator.resume() } }
             if wasStopped { job.stop() }
             job.phaseChanged = { [weak self] in self?.startNext() }
             model.job = job
@@ -533,7 +535,7 @@ import Observation
     public func startCheck(of model: PresetModel) {
         start(.check, for: model) { [self] in
             let check = try await IntegrityCheck(location(of: model), throttle: model.throttle)
-            let job = Job(.check) { if $0 { check.pause() } else { check.resume() } }
+            let job = Job(.check, sleep: sleep) { if $0 { check.pause() } else { check.resume() } }
             if model.job?.isStopping == true { job.stop() }
             model.job = job
             model.integrityReport = await job.run(check.progress, check.takeActivity) { await check.run() }
@@ -551,7 +553,7 @@ import Observation
 
     private func start(_ kind: Job.Kind, for model: PresetModel, _ work: @escaping @MainActor () async throws -> Void) {
         guard !model.isBusy else { return }
-        model.job = Job(kind)
+        model.job = Job(kind, sleep: sleep)
         model.failure = nil
         Task {
             do { try await work() } catch { model.failure = error }

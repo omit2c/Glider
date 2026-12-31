@@ -80,7 +80,7 @@ import Observation
     /// Runs next to a backup, which keeps what it replaces.
     public func restore() {
         guard case .confirming(let plan) = step, let service else { return }
-        let job = Job(.restore) { if $0 { service.pause() } else { service.resume() } }
+        let job = Job(.restore, sleep: app.sleep) { if $0 { service.pause() } else { service.resume() } }
         step = .restoring(job)
         planning = Task { [choices] in
             let report = await job.run(service.progress, service.takeActivity) { await service.restore(plan, choices: choices) }

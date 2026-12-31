@@ -72,6 +72,7 @@ import SwiftUI
         if let path = ProcessInfo.processInfo.environment["GLIDER_FOLDER"] { folder = URL(filePath: path) }
         #endif
         app = AppModel(folder: folder, photos: PhotosAccess.library, describe: Texts.error)
+        app.sleep.restoreMode()
         let monitor = SystemMonitor(), notifications = Notifications()
         let autopilot = Autopilot(app, state: { await monitor.state() }, notify: { notifications.show($1, about: $0) })
         services = AutomationServices(autopilot, monitor, notifications)
@@ -105,7 +106,11 @@ import SwiftUI
         Task {
             await app.load()
             navigation.selection = navigation.selection ?? app.presets.first?.id
-            services.monitor.start { [services] in services.autopilot.handle($0) }
+            app.sleep.hasMainsPower = SystemMonitor.hasMainsPower
+            services.monitor.start { [app, services] in
+                if $0 == .powerChanged { app.sleep.hasMainsPower = SystemMonitor.hasMainsPower }
+                services.autopilot.handle($0)
+            }
             services.autopilot.start()
             Shortcuts.follow(app)
         }

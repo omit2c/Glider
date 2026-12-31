@@ -1983,6 +1983,16 @@
         }
       }
     },
+    "Always" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immer"
+          }
+        }
+      }
+    },
     "Always Back Up" : {
       "localizations" : {
         "de" : {
@@ -5013,6 +5023,16 @@
         }
       }
     },
+    "Keep Mac awake while backing up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac während eines Backups wach halten"
+          }
+        }
+      }
+    },
     "Keep them for" : {
       "localizations" : {
         "de" : {
@@ -6093,6 +6113,16 @@
         }
       }
     },
+    "Off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus"
+          }
+        }
+      }
+    },
     "Old copies could not be removed. %@" : {
       "localizations" : {
         "de" : {
@@ -6625,6 +6655,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preset"
+          }
+        }
+      }
+    },
+    "Prevents automatic sleep, also during a check or a restore. The display can still turn off, and a MacBook still sleeps when you close its lid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verhindert den automatischen Ruhezustand, auch beim Prüfen und Wiederherstellen. Der Bildschirm kann sich trotzdem ausschalten, und ein MacBook schläft weiterhin, wenn du es zuklappst."
           }
         }
       }
@@ -7587,6 +7627,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Übersprungen"
+          }
+        }
+      }
+    },
+    "Sleep" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhezustand"
           }
         }
       }

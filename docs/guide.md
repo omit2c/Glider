@@ -124,6 +124,7 @@ The **Automation** tab starts a preset at intervals or at fixed times, after Gli
 
 - The first backup of a preset is always yours to start.
 - Glider only backs up while it is open. Turn on **Open Glider at login** in Settings. It then waits in the menu bar.
+- An idle Mac does not fall asleep during a backup. Under **Keep Mac awake while backing up** in Settings, you can limit this to mains power or turn it off. A MacBook still sleeps when you close its lid.
 - Glider makes up for a missed backup once the Mac is awake and Glider is open.
 - Glider connects to the server by itself if macOS has saved the login in the keychain.
 - If the connection breaks during a backup, Glider waits and goes on when the destination is back.

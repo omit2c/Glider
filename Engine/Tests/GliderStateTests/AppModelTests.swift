@@ -141,7 +141,7 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         let fixture = try AppFixture(), app = fixture.app
         try fixture.write("one", to: "a.txt")
         let photos = try fixture.addPreset(), other = try app.duplicate(photos, name: "Other")
-        let job = Job(.backup)
+        let job = Job(.backup, sleep: SleepPolicy())
         photos.job = job
         app.running = [photos]
         job.phaseChanged = { app.startNext() }
@@ -164,7 +164,7 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
             model.preset.destination.lastKnownPath = "/Volumes/server"
             model.preset.destinationVolume = .network(share: "server")
         }
-        let job = Job(.backup)
+        let job = Job(.backup, sleep: SleepPolicy())
         away.job = job
         app.running = [away]
         job.phaseChanged = { app.startNext() }
@@ -362,7 +362,7 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
     }
 
     @Test func aPauseReachesThePartOfTheJobThatRuns() async throws {
-        let calls = Mutex<Set<String>>([]), job = Job(.backup) { paused in calls.withLock { _ = $0.insert("backup \(paused)") } }
+        let calls = Mutex<Set<String>>([]), job = Job(.backup, sleep: SleepPolicy()) { paused in calls.withLock { _ = $0.insert("backup \(paused)") } }
         job.pause()
         job.setPause { paused in calls.withLock { _ = $0.insert("check \(paused)") } }
         #expect(job.isPaused)
