@@ -259,6 +259,136 @@
         }
       }
     },
+    "A Shared Library is included. Under Exclusions, you can leave out videos, screenshots and more before you start the first backup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine geteilte Mediathek gehört dazu. Unter „Ausschlüsse“ kannst du vor dem ersten Backup Videos, Bildschirmfotos und mehr auslassen."
+          }
+        }
+      }
+    },
+    "Glider does not see your hidden photos any more. Their copies stay, but new ones are not backed up. In Photos, open Settings, General and turn off Touch ID or password for this album." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sieht deine ausgeblendeten Fotos nicht mehr. Ihre Kopien bleiben, aber neue werden nicht gesichert. Öffne in Fotos „Einstellungen“, „Allgemein“ und schalte Touch ID oder Passwort für dieses Album aus."
+          }
+        }
+      }
+    },
+    "Got It" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verstanden"
+          }
+        }
+      }
+    },
+    "Hidden photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendete Fotos"
+          }
+        }
+      }
+    },
+    "Hidden photos are among them. If you have not deleted those, unlock the Hidden album first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendete Fotos sind darunter. Wenn du sie nicht gelöscht hast, entsperre zuerst das Album „Ausgeblendet“."
+          }
+        }
+      }
+    },
+    "If the Hidden album is locked, Glider cannot see the photos in it. macOS locks it unless you change that. To back them up, open Settings, General in Photos and turn off Touch ID or password for this album. The lock has to stay off for later backups, too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ist das Album „Ausgeblendet“ gesperrt, sieht Glider die Fotos darin nicht. macOS sperrt es, solange du das nicht änderst. Um sie zu sichern, öffne in Fotos „Einstellungen“, „Allgemein“ und schalte Touch ID oder Passwort für dieses Album aus. Die Sperre muss auch für spätere Backups aus bleiben."
+          }
+        }
+      }
+    },
+    "If you have some, the Hidden album is locked, and Glider cannot see them. In Photos, open Settings, General and turn off Touch ID or password for this album. The next backup includes them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du welche hast, ist das Album „Ausgeblendet“ gesperrt, und Glider sieht sie nicht. Öffne in Fotos „Einstellungen“, „Allgemein“ und schalte Touch ID oder Passwort für dieses Album aus. Das nächste Backup nimmt sie mit."
+          }
+        }
+      }
+    },
+    "In a folder of their own" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In einem eigenen Ordner"
+          }
+        }
+      }
+    },
+    "Leave out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auslassen"
+          }
+        }
+      }
+    },
+    "Moved" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschoben"
+          }
+        }
+      }
+    },
+    "Moved within the backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innerhalb des Backups verschoben"
+          }
+        }
+      }
+    },
+    "Open Photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos öffnen"
+          }
+        }
+      }
+    },
+    "Photos has not said why they are gone. They may also be in the locked Hidden album. Their copies stay until you decide." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos hat nicht gemeldet, warum sie fehlen. Sie können auch im gesperrten Album „Ausgeblendet“ sein. Ihre Kopien bleiben, bis du entscheidest."
+          }
+        }
+      }
+    },
     "%@/s" : {
       "localizations" : {
         "de" : {
@@ -1569,16 +1699,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Preset legt fest, was wohin und wie gesichert wird."
-          }
-        }
-      }
-    },
-    "A Shared Library is included. Photos in a locked Hidden album are not. Under Exclusions, you can leave out videos, screenshots and more before you start the first backup." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine geteilte Mediathek gehört dazu, Fotos in einem gesperrten Album „Ausgeblendet“ nicht. Unter „Ausschlüsse“ kannst du vor dem ersten Backup Videos, Bildschirmfotos und mehr auslassen."
           }
         }
       }
@@ -6689,16 +6809,6 @@
         }
       }
     },
-    "Photos has not said why they are gone. Their copies stay until you decide." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotos hat nicht gemeldet, warum sie fehlen. Ihre Kopien bleiben, bis du entscheidest."
-          }
-        }
-      }
-    },
     "Photos in iCloud" : {
       "localizations" : {
         "de" : {
@@ -8221,6 +8331,26 @@
         }
       }
     },
+    "The Hidden album is probably locked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Album „Ausgeblendet“ ist wahrscheinlich gesperrt"
+          }
+        }
+      }
+    },
+    "The last backup has no hidden photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im letzten Backup sind keine ausgeblendeten Fotos"
+          }
+        }
+      }
+    },
     "The next backup copies nothing from this folder any more." : {
       "localizations" : {
         "de" : {
@@ -9197,12 +9327,52 @@
         }
       }
     },
+    "These photos were hidden or shown again, or you have chosen another place for hidden photos. Their copies move within the backup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Fotos wurden aus- oder wieder eingeblendet, oder du hast einen anderen Ort für ausgeblendete Fotos gewählt. Ihre Kopien ziehen innerhalb des Backups um."
+          }
+        }
+      }
+    },
     "They are gone from the folders you back up. Glider still has them, %@ in all." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "In den gesicherten Ordnern gibt es sie nicht mehr. Glider hat sie noch, zusammen %@."
+          }
+        }
+      }
+    },
+    "They are in the folder “Hidden” inside “Photos”, and not in the folders for albums. If you hide a photo later, its copy moves there. A photo viewer on your server only leaves them out if you exclude this folder there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie liegen im Ordner „Hidden“ in „Photos“ und nicht in den Ordnern für Alben. Blendest du ein Foto später aus, zieht seine Kopie dorthin um. Eine Foto-App auf deinem Server lässt sie nur weg, wenn du diesen Ordner dort ausschließt."
+          }
+        }
+      }
+    },
+    "They are not backed up. Copies from earlier backups stay until you remove them under Exclusions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie werden nicht gesichert. Kopien aus früheren Backups bleiben, bis du sie unter „Ausschlüsse“ entfernst."
+          }
+        }
+      }
+    },
+    "They are sorted by year and month like all other photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie sind wie alle anderen Fotos nach Jahr und Monat sortiert."
           }
         }
       }
@@ -10001,6 +10171,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit allen Dateien dieses Fotos, zum Beispiel der bearbeiteten Version oder dem Video eines Live Photos. Glider ändert deine Mediathek nicht. Um die Dateien zurückzuholen, importiere sie in Fotos."
+          }
+        }
+      }
+    },
+    "With the others" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei den anderen"
           }
         }
       }

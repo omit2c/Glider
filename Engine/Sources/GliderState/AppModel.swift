@@ -167,7 +167,7 @@ import Observation
 
     private func forgetResults(of model: PresetModel) {
         (model.report, model.failure, model.cleanupReport, model.integrityReport) = (nil, nil, nil, nil)
-        (model.runs, model.lastComplete, model.omissions, model.found, model.photos, model.missingPhotos) = ([], nil, [], [], nil, [])
+        (model.runs, model.lastComplete, model.omissions, model.found, model.photos, model.missingPhotos, model.foundHiddenPhotos) = ([], nil, [], [], nil, [], nil)
         model.health = BackupHealth()
         (model.space, model.spaceHistory, model.storage) = (nil, SpaceHistory(), nil)
         (model.statistics, model.hasOldStatistics) = (nil, true)
@@ -248,6 +248,8 @@ import Observation
             model.lastComplete = try await catalog.lastCompleteRun()
             model.photos = try await catalog.photoProgress()
             model.missingPhotos = model.photos == nil ? [] : try await catalog.missingPhotos(includesShared: model.preset.photos?.includesShared == true)
+            // Without a preset for photos, nobody could do anything about the album.
+            model.foundHiddenPhotos = model.photos == nil || model.preset.photos == nil ? nil : try await catalog.hiddenPhotos()
             if let id = model.preset.backupSetID {
                 model.health = try await BackupHealth(of: id, catalogFolder: files.catalogs, catalog)
                 if model.space == nil, let history = SpaceHistory.read(SpaceHistory.file(for: id, in: files.catalogs)) {

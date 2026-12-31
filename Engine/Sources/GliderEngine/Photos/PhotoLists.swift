@@ -70,7 +70,7 @@ struct PhotoLists {
         return PhotoTraits(
             isHidden: item?.isHidden == true, isScreenshot: item?.isScreenshot == true, isUnselectedBurstPhoto: item?.isUnselectedBurstPhoto == true,
             isEdited: item?.edited != nil || PhotoTraits.isEdited(photo.files.keys), duration: item?.duration,
-            files: photo.files.compactMap { key, place in sizes[place.fullPath].map { (key, $0) } })
+            files: photo.files.compactMap { key, place in place.both.lazy.compactMap { sizes[$0.fullPath] }.first.map { (key, $0) } })
     }
 
     private static var decoder: JSONDecoder {
@@ -93,7 +93,8 @@ struct PhotoLists {
         var unlisted: Set<String> = []
         let list = registry.photos.compactMap { photo -> Item? in
             let files = photo.files.compactMap { key, place -> Item.File? in
-                guard let version = versions[place.fullPath], let sha256 = version.sha256 else { return nil }
+                guard let place = place.both.first(where: { versions[$0.fullPath] != nil }), let version = versions[place.fullPath],
+                      let sha256 = version.sha256 else { return nil }
                 return Item.File(path: place.fullPath.description, type: key.role.name, size: version.size, sha256: sha256.hex)
             }.sorted { $0.path < $1.path }
             if photo.state != .present, files.isEmpty { return nil }

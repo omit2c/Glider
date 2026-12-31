@@ -137,6 +137,22 @@ enum Texts {
         }
     }
 
+    static func hidden(_ hidden: PhotoSettings.Hidden) -> String {
+        switch hidden {
+        case .included: String(localized: "With the others")
+        case .separate: String(localized: "In a folder of their own")
+        case .excluded: String(localized: "Leave out")
+        }
+    }
+
+    static func explanation(_ hidden: PhotoSettings.Hidden) -> String {
+        switch hidden {
+        case .included: String(localized: "They are sorted by year and month like all other photos.")
+        case .separate: String(localized: "They are in the folder “Hidden” inside “Photos”, and not in the folders for albums. If you hide a photo later, its copy moves there. A photo viewer on your server only leaves them out if you exclude this folder there.")
+        case .excluded: String(localized: "They are not backed up. Copies from earlier backups stay until you remove them under Exclusions.")
+        }
+    }
+
     /// Says nothing if all is well.
     static func albumProblem(_ report: AlbumReport) -> String? {
         if report.missingSpace > 0 {

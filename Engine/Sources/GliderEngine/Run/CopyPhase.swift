@@ -259,6 +259,10 @@ struct CopyPhase: Sendable {
         let portion = isCounted ? ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter) : ProgressPortion(files: 0, bytes: 0, of: meter)
         defer { portion.giveUp() }
         do {
+            if let old = work.item.movedFrom, try await move(old, for: work) {
+                portion.finish()
+                return try await ledger.commitIfDue()
+            }
             let space = try await spaceForCopy(of: work)
             defer { space?.giveBack() }
             if failedFolders.contain(work.path) {
@@ -290,6 +294,16 @@ struct CopyPhase: Sendable {
         }
         portion.finish()
         try await ledger.commitIfDue()
+    }
+
+    /// Returns false if the copy cannot simply go to its new path: if it has to stay for earlier states, or if it is not what
+    /// the catalog knows.
+    private func move(_ old: Catalog.Entry, for work: Work) async throws -> Bool {
+        guard strategy != .versioned, let copy = old.version.destination, !failedFolders.contain(work.path) else { return false }
+        let place = DestinationPlace.current(work.source.name.appending(old.path))
+        guard try await smallFiles.run(stallLimit: stallLimit, { _ in try store.look(at: place) })?.matches(copy) == true else { return false }
+        await ledger.add([[Step(moving: old, for: work.item, of: work.source.name, strategy)]])
+        return true
     }
 
     private func add(_ copy: StagedCopy, _ work: Work) async {
@@ -385,6 +399,11 @@ struct CopyPhase: Sendable {
                 copy = try store.stageLink(work.path, in: folder, run: run, worker: worker, step: step)
             } else {
                 copy = try counting(work, portion, job, watch) { checkpoint, read in
+                    if let old = work.item.movedFrom, let copy = try store.stageAgain(
+                        work.source.name.appending(old.path), old.version, run: run, worker: worker, step: step, checkpoint: checkpoint, progress: { _ in }) {
+                        read(Int(clamping: size))
+                        return copy
+                    }
                     let file: SourceFile
                     if let room, isDownload {
                         file = try download(work, room, watch, checkpoint)

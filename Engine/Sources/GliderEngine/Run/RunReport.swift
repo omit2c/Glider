@@ -14,6 +14,8 @@ public struct RunReport: Sendable {
     public internal(set) var copied = ChangePlan.Total()
     /// Items that took the place of an earlier copy.
     public internal(set) var replaced = ChangePlan.Total()
+    /// Copies that only got another place in the backup.
+    public internal(set) var moved = ChangePlan.Total()
     /// Gone at the source and treated as the strategy says.
     public internal(set) var deleted = ChangePlan.Total()
     /// Items whose contents are the same, while their time, permissions or identity are not. Only the

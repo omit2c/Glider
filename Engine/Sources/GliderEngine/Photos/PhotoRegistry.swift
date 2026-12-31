@@ -18,7 +18,7 @@ enum PhotoArea: Int, Sendable, CaseIterable {
 
 /// Which item of the library has which files in the backup.
 ///
-/// A path is chosen once and stays, whatever happens to the item. So this knows more than the catalog has entries:
+/// A path is chosen once and stays, whatever happens to the item. Only the folder for hidden photos can come in front of it. So this knows more than the catalog has entries:
 /// also items that are not backed up yet, and those that are gone.
 struct PhotoRegistry: Sendable {
     /// Finds the same file again at the next look.
@@ -36,6 +36,38 @@ struct PhotoRegistry: Sendable {
         let path: RelativePath
 
         var fullPath: RelativePath { area.name.appending(path) }
+
+        // MARK: Hidden photos
+
+        private static let hidden = Array("Hidden/".utf8), other = Array("Other/".utf8), otherShared = Array("Other/\(PhotoArea.shared.name)/".utf8)
+
+        /// What comes before the folder for hidden photos. Nothing for shared albums, where nobody can hide a photo.
+        private var start: [UInt8]? {
+            switch area {
+            case .photos: []
+            case .library: path.bytes.starts(with: Self.other) && !path.bytes.starts(with: Self.otherShared) ? Self.other : nil
+            case .shared: nil
+            }
+        }
+
+        /// The place of the same file in the folder for hidden photos.
+        ///
+        /// The registry only knows the usual place. So a photo can go back and forth, and an interrupted backup leaves
+        /// nothing behind that has to be sorted out.
+        var whenHidden: Place? {
+            guard let start, let path = try? RelativePath(validating: start + Self.hidden + path.bytes.dropFirst(start.count)) else { return nil }
+            return Place(area: area, path: path)
+        }
+
+        /// The usual place of the same file.
+        var whenShown: Place {
+            guard let start, path.bytes.dropFirst(start.count).starts(with: Self.hidden),
+                  let path = try? RelativePath(validating: start + path.bytes.dropFirst(start.count + Self.hidden.count)) else { return self }
+            return Place(area: area, path: path)
+        }
+
+        /// Where the file can be, if this is its usual place.
+        var both: [Place] { [self] + (whenHidden.map { [$0] } ?? []) }
     }
 
     enum State: Int, Sendable {
@@ -108,6 +140,15 @@ public struct PhotoProgress: Hashable, Sendable {
     }
 }
 
+/// What the last backup says about the Hidden album.
+public enum HiddenPhotos: Hashable, Sendable {
+    /// There are none, or the album is locked.
+    case none
+    case found
+    /// There were some, and all of them are gone without a word from Photos. So the album is most likely locked now.
+    case disappeared
+}
+
 /// What a preview says about the library. Counts photos and videos and not files.
 public struct PhotoCount: Hashable, Sendable {
     public var items: Int
@@ -146,23 +187,33 @@ extension Catalog {
             let name = try RelativePath(source.folderName)
             for entry in try openEntries(of: source.id) { copies.insert(name.appending(entry.path)) }
         }
-        return paths.filter { includesShared || $0.area != .shared }.map { $0.area.name.appending($0.path) }.filter(copies.contains).sorted()
+        return paths.filter { includesShared || $0.area != .shared }
+            .flatMap { PhotoRegistry.Place(area: $0.area, path: $0.path).both.map(\.fullPath) }.filter(copies.contains).sorted()
     }
 
     func save(_ progress: PhotoProgress) throws {
         try database.run("UPDATE photo_library SET items = ?, backed_up = ?", [Int64(progress.items), Int64(progress.backedUp)])
     }
 
+    /// Whether the last backup has seen photos from the Hidden album. macOS does not tell apps that the album is locked.
+    public func hiddenPhotos() throws -> HiddenPhotos {
+        // As `PhotoLists` writes it. In a text, the quotation marks would look different.
+        let states = try Set(database.query(#"SELECT DISTINCT state FROM photo WHERE instr(details, CAST('"isHidden":true' AS BLOB)) > 0"#) { Int($0.int(0)) })
+        if states.contains(PhotoRegistry.State.present.rawValue) { return .found }
+        return states.contains(PhotoRegistry.State.missing.rawValue) ? .disappeared : .none
+    }
+
     /// Full paths of all files that the photo with this file ever had, with this one. Empty for anything else.
     func photoFiles(with path: RelativePath) throws -> [RelativePath] {
         guard let area = PhotoArea.allCases.first(where: { path.isInside($0.name) }), let below = path.belowSource else { return [] }
+        let place = PhotoRegistry.Place(area: area, path: below).whenShown
         return try database.query(
             "SELECT area, path FROM photo_file WHERE photo_id IN (SELECT photo_id FROM photo_file WHERE area = ? AND path = ?) ORDER BY area, path",
-            [Int64(area.rawValue), below.bytes]
+            [Int64(area.rawValue), place.path.bytes]
         ) { row in
             guard let area = PhotoArea(rawValue: Int(row.int(0))) else { throw CatalogError.damaged("photo file") }
-            return try area.name.appending(RelativePath(validating: row.blob(1)))
-        }
+            return try PhotoRegistry.Place(area: area, path: RelativePath(validating: row.blob(1)))
+        }.flatMap { $0.both.map(\.fullPath) }
     }
 
     /// Full paths of what iCloud did not deliver to the last run that got to its end.

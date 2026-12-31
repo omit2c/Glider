@@ -17,7 +17,7 @@ struct PhotoNames {
             reserve(photo.area, photo.folder, photo.stem)
             for place in photo.files.values { take(place.area, place.path) }
         }
-        for (area, path) in known { take(area, path) }
+        for (area, path) in known { take(area, PhotoRegistry.Place(area: area, path: path).whenShown.path) }
     }
 
     // MARK: Items

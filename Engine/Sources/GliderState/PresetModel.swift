@@ -41,6 +41,9 @@ import Observation
     public internal(set) var photos: PhotoProgress?
     /// Files of photos that are not in the library any more, although Photos has not said that they were deleted.
     public internal(set) var missingPhotos: [RelativePath] = []
+    /// What the last backup says about the Hidden album. Empty for folders, and if the preset leaves hidden photos out.
+    public var hiddenPhotos: HiddenPhotos? { preset.photos?.hidden == .excluded ? nil : foundHiddenPhotos }
+    var foundHiddenPhotos: HiddenPhotos?
     /// Of the copies, as far as they were read again.
     public internal(set) var health = BackupHealth()
 

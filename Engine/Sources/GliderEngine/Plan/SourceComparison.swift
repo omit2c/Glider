@@ -16,6 +16,7 @@ struct SourceComparison: Sendable {
     private let isSameFolder: Bool
     private let mayBeEmpty: Bool
     private let damaged: [Catalog.Entry.ID: RestoreProblem]
+    private let moves: [RelativePath: Catalog.Entry]
     /// Everything in `Current`, at most one entry per path.
     private let entries: [Catalog.Entry]
     private let positions: [RelativePath: Int]
@@ -33,6 +34,7 @@ struct SourceComparison: Sendable {
         isSameFolder = source.isSameFolder
         mayBeEmpty = source.mayBeEmpty
         damaged = source.damaged
+        moves = source.moves
         entries = source.retained.isEmpty ? source.open : source.open + source.retained
         positions = Dictionary(entries.enumerated().map { ($1.path, $0) }) { first, _ in first }
         wasFound = Array(repeating: false, count: entries.count)
@@ -123,6 +125,7 @@ struct SourceComparison: Sendable {
         let missing = entries.indices.filter { !wasFound[$0] }.sorted { entries[$0].path < entries[$1].path }
         var fates = decideFates(of: missing, matcher: matcher)
         resolveItems(missing: missing, fates: &fates)
+        keepUnmoved(missing: missing, fates: &fates)
         for index in missing.indices.reversed() where fates[index] == .removable {
             let entry = entries[missing[index]]
             if entry.endRun == nil { plan.deletions.append(entry) }
@@ -187,6 +190,11 @@ struct SourceComparison: Sendable {
             } else if let previous = item.previous, (previous.version.kind == .folder) != (item.facts.kind == .folder) {
                 reason = clear(previous.path, for: index, missing: missing, fates: &fates)
                 if reason == nil { plan.items[index].clearFirst.append(previous) }
+            } else if item.change == .new, let old = moves[item.path] {
+                reason = clear(old.path, for: index, missing: missing, fates: &fates)
+                if plan.items[index].clearFirst.contains(where: { $0.id == old.id }), damaged[old.id] == nil, item.facts.hasSizeAndTime(of: old.version) {
+                    plan.items[index].movedFrom = old
+                }
             } else {
                 reason = nil
             }
@@ -203,6 +211,20 @@ struct SourceComparison: Sendable {
             reasons[index].map { .init(item: plan.items[index], reason: $0) }
         }
         plan.items = plan.items.indices.filter { reasons[$0] == nil }.map { plan.items[$0] }
+    }
+
+    /// If nothing takes the new place, the copy in the old one is still needed, with the folders around it.
+    private mutating func keepUnmoved(missing: [Int], fates: inout [Fate]) {
+        for old in moves.values.sorted(by: { $0.path < $1.path }) {
+            for path in old.path.andParents {
+                let position = missing.firstIndexInSorted { !(entries[$0].path < path) }
+                guard position < missing.count, entries[missing[position]].path == path, fates[position] == .removable else { continue }
+                // The folders only matter if the copy itself stays.
+                if path != old.path, !plan.outOfScope.contains(where: { $0.entry.id == old.id }) { continue }
+                fates[position] = .kept
+                plan.outOfScope.append(.init(entry: entries[missing[position]], reason: path == old.path ? .skipped(.notConfirmed) : .holdsOthers))
+            }
+        }
     }
 
     /// Looks only for names the scan found for the first time. Everything else has its place in
@@ -255,13 +277,15 @@ struct SourceComparison: Sendable {
         for item in plan.items {
             let kind = item.facts.kind, size = item.facts.size
             switch item.change {
+            case .new where item.movedFrom != nil: plan.summary.moved.add(kind, size: size)
             case .new: plan.summary.new.add(kind, size: size)
             case .changed, .kindChanged: plan.summary.changed.add(kind, size: size)
             case .verifyAtSource: plan.summary.toVerify.add(kind, size: size)
             case .repair: plan.summary.toRepair.add(kind, size: size)
             }
             if item.needsDownload { plan.summary.onlineOnly.add(kind, size: size) }
-            for entry in item.clearFirst where entry.path != item.path {
+            // Nothing is lost if a copy gets another place, so that needs no protection.
+            for entry in item.clearFirst where entry.path != item.path && entry.id != item.movedFrom?.id {
                 countRemoval(entry)
                 plan.extent.clearances.add(entry)
             }

@@ -40,6 +40,8 @@ final class PhotoSession: Sendable {
         var excludedItems: Set<String> = []
         var excludedFiles: [RelativePath: PhotoRegistry.Place] = [:]
         var excludedTotal = ChangePlan.Total()
+        /// Items in the folder for hidden photos.
+        var apart: Set<String> = []
         var failedBefore: Set<RelativePath> = []
     }
 
@@ -110,6 +112,7 @@ final class PhotoSession: Sendable {
             if known[index].name == PhotoArea.shared.name, look.isUsable { known[index].mayBeEmpty = true }
             // A source with nothing but excluded files is not empty.
             if !look.excludedFiles.isEmpty { known[index].mayBeEmpty = true }
+            if let area = PhotoArea.allCases.first(where: { $0.name == known[index].name }) { known[index].moves = look.moves[area] ?? [:] }
             // Lists are written anew at the end anyway.
             guard known[index].name == PhotoArea.library.name else { continue }
             for entry in known[index].open where PhotoLists.names.contains(entry.path) {
@@ -125,13 +128,14 @@ final class PhotoSession: Sendable {
             state.excludedItems = look.excludedItems
             state.excludedFiles = look.excludedFiles
             state.excludedTotal = look.excludedTotal
+            state.apart = look.apart
             state.failedBefore = failedBefore
             state.albums = look.albums
             state.files = look.files
             state.events = look.events
             state.isUsable = look.isUsable
             for photo in look.registry.photos {
-                for (key, place) in photo.files { state.owners[place.fullPath] = (photo.id, key) }
+                for (key, place) in photo.files { for place in place.both { state.owners[place.fullPath] = (photo.id, key) } }
             }
         }
     }
@@ -160,15 +164,15 @@ final class PhotoSession: Sendable {
     /// What belongs into the folders for the albums, and nothing in them if the preset makes none any more. Returns nothing if
     /// this look says too little, or if there is nothing to do.
     func albumFolders(_ catalog: Catalog) async throws -> [AlbumFolders.Album]? {
-        let (registry, albums, excluded, isUsable) = state.withLock { ($0.registry, $0.albums, $0.excludedFiles, $0.isUsable) }
+        let (registry, albums, excluded, apart, isUsable) = state.withLock { ($0.registry, $0.albums, $0.excludedFiles, $0.apart, $0.isUsable) }
         guard isUsable else { return nil }
         guard settings.albums == .folders else { return try await catalog.albumCopies().isEmpty ? nil : [] }
         let copies = Dictionary((try await copies(in: catalog)[.photos] ?? []).filter { $0.endRun == nil }.map { ($0.path, $0.version) }) { first, _ in first }
         func photo(_ id: String) -> AlbumFolders.Photo? {
-            guard let photo = registry[id], photo.area == .photos else { return nil }
+            guard let photo = registry[id], photo.area == .photos, !apart.contains(id) else { return nil }
             func file(_ roles: PhotoRole...) -> AlbumFolders.File? {
                 for role in roles {
-                    let places = photo.files.filter { $0.key.role == role }.map(\.value).sorted { $0.path < $1.path }
+                    let places = photo.files.filter { $0.key.role == role }.flatMap(\.value.both).sorted { $0.path < $1.path }
                     for place in places {
                         guard let version = copies[place.path], version.kind == .file, version.destination != nil,
                               let end = place.path.description.split(separator: ".").last else { continue }
@@ -178,7 +182,7 @@ final class PhotoSession: Sendable {
                 return nil
             }
             // The JPEG next to a RAW file, if the preset leaves out the RAW file.
-            let isReduced = photo.files.contains { $0.key.role == .photo && excluded[$0.value.fullPath] != nil }
+            let isReduced = photo.files.contains { $0.key.role == .photo && $0.value.both.contains { excluded[$0.fullPath] != nil } }
             guard let main = file(.editedPhoto, .editedVideo, .photo, .video, .audio) ?? (isReduced ? file(.alternatePhoto) : nil) else { return nil }
             let movie = file(.editedPairedVideo, .pairedVideo)
             return .init(id: id, stem: photo.stem, files: [main] + (movie.map { $0.ending.lowercased() == main.ending.lowercased() ? [] : [$0] } ?? []))
@@ -201,7 +205,7 @@ final class PhotoSession: Sendable {
 
     /// How many items the library has, and how many of them have files that this plan copies.
     func count(in plan: ChangePlan) -> PhotoCount {
-        let copies = Set(plan.sources.flatMap { source in source.items.map { source.name.appending($0.path) } })
+        let copies = Set(plan.sources.flatMap { source in source.items.lazy.filter { $0.movedFrom == nil }.map { source.name.appending($0.path) } })
         return state.withLock { state in
             PhotoCount(
                 items: state.items.count, toCopy: state.items.values.count { $0.contains(where: copies.contains) }, excluded: state.excludedTotal)
@@ -261,6 +265,10 @@ private struct Look: Sendable {
     /// By item, and empty for one that lacks its original. Without those that the preset leaves out.
     var paths: [String: [RelativePath]] = [:]
     var events: [PhotoArea: [ScanEvent]] = [:]
+    /// Items in the folder for hidden photos.
+    var apart: Set<String> = []
+    /// Copies that are in that folder and should not be, or the other way round, by the path below the area where they belong.
+    var moves: [PhotoArea: [RelativePath: Catalog.Entry]] = [:]
     /// Most of what was there before is gone, and nobody knows why.
     var isOtherLibrary = false
     /// False if nothing may follow from this look.
@@ -275,6 +283,9 @@ private struct Look: Sendable {
     /// The part of it that the registry had never heard of.
     private var strangers: [RelativePath: Catalog.Entry] = [:]
     private var folders: Set<RelativePath> = []
+    /// Full paths that copies leave for another one.
+    private var left: Set<RelativePath> = []
+    private var damaged: Set<Catalog.Entry.ID> = []
 
     init(
         _ library: any PhotoLibrary, _ settings: PhotoSettings, _ old: PhotoRegistry, _ backup: [PhotoArea: KnownSource],
@@ -361,15 +372,16 @@ private struct Look: Sendable {
 
         for area in PhotoArea.allCases {
             for entry in backup[area]?.open ?? [] { known[area.name.appending(entry.path)] = entry }
+            damaged.formUnion(backup[area]?.damaged.keys.map(\.self) ?? [])
         }
-        let registered = Set(old.photos.flatMap { $0.files.values.map(\.fullPath) })
+        let registered = Set(old.photos.flatMap { $0.files.values.flatMap { $0.both.map(\.fullPath) } })
         strangers = known.filter { $0.value.version.kind == .file && !registered.contains($0.key) }
         var names = PhotoNames(old, known: PhotoArea.allCases.flatMap { area in
             ((backup[area]?.open ?? []) + (backup[area]?.retained ?? [])).filter { $0.version.kind == .file }.map { (area, $0.path) }
         })
         for item in items {
             try job.checkpoint()
-            try add(item, cloudIDs[item.id], library, settings.exclusions, &names)
+            try add(item, cloudIDs[item.id], library, settings, &names)
         }
         addTheRest(settings)
     }
@@ -385,17 +397,24 @@ private struct Look: Sendable {
         }
     }
 
+    /// Where a file of this item belongs now.
+    private func current(_ place: PhotoRegistry.Place, of item: String) -> PhotoRegistry.Place {
+        apart.contains(item) ? place.whenHidden ?? place : place
+    }
+
     /// Finds or chooses the paths of an item and says what they hold now.
     ///
     /// Also for what the preset leaves out. So nobody takes it for deleted, and it has its place should that change.
     private mutating func add(
-        _ item: PhotoItem, _ cloudID: String?, _ library: any PhotoLibrary, _ exclusions: PhotoExclusions, _ names: inout PhotoNames
+        _ item: PhotoItem, _ cloudID: String?, _ library: any PhotoLibrary, _ settings: PhotoSettings, _ names: inout PhotoNames
     ) throws {
-        let choice = exclusions.choice(for: PhotoTraits(item))
+        let choice = settings.exclusions.choice(for: PhotoTraits(item))
+        if settings.separatesHidden, item.isHidden { apart.insert(item.id) }
         if registry[item.id] == nil {
             let album = sharedFolders[item.id], area = album == nil ? PhotoArea.photos : .shared
             let place = names.place(for: item, inShared: album) { path in
-                guard let copy = strangers[area.name.appending(path)]?.version else { return false }
+                let places = PhotoRegistry.Place(area: area, path: path).both
+                guard let copy = places.compactMap({ strangers[$0.fullPath]?.version }).first else { return false }
                 return item.files.contains {
                     let facts = item.facts(of: $0)
                     return $0.role.isOriginal && ($0.size == nil ? facts.hasTime(of: copy) : facts.hasSizeAndTime(of: copy))
@@ -411,17 +430,25 @@ private struct Look: Sendable {
         if choice == .everything { excludedItems.insert(item.id) } else { paths[item.id] = [] }
         let keys = PhotoNames.keys(of: item)
         for (key, file) in keys {
-            let place: PhotoRegistry.Place
-            if let known = registry.photos[position].files[key] { place = known } else {
-                place = names.place(for: file, of: registry.photos[position])
-                registry.change(at: position) { $0.files[key] = place }
+            let usual: PhotoRegistry.Place
+            if let known = registry.photos[position].files[key] { usual = known } else {
+                usual = names.place(for: file, of: registry.photos[position])
+                registry.change(at: position) { $0.files[key] = usual }
             }
+            let place = current(usual, of: item.id)
             if choice.leavesOut(key) {
                 excludedFiles[place.fullPath] = place
                 excludedTotal.add(.file, size: file.size ?? 0)
                 continue
             }
-            let copy = known[place.fullPath]?.version
+            var entry = known[place.fullPath]
+            if entry == nil, let old = usual.both.compactMap({ known[$0.fullPath] }).first, old.version.kind == .file {
+                moves[place.area, default: [:]][place.path] = old
+                left.insert(place.area.name.appending(old.path))
+                // Nothing to go on with elsewhere.
+                if !damaged.contains(old.id) { entry = old }
+            }
+            let copy = entry?.version
             var facts = item.facts(of: file)
             // An original never changes. Whatever else Photos says about it now is no reason to copy it again.
             if let copy, copy.kind == .file, file.role.isOriginal || file.size == nil && facts.hasTime(of: copy) || facts.hasSizeAndTime(of: copy) {
@@ -437,15 +464,17 @@ private struct Look: Sendable {
 
         // What the backup has from before goes with it, for example an edit that is a file of another type by now.
         let excludedRoles = Set(keys.lazy.map(\.key).filter(choice.leavesOut).map(\.role))
-        for (key, place) in registry.photos[position].files where files[place.fullPath] == nil && known[place.fullPath] != nil {
-            if choice == .everything || excludedRoles.contains(key.role) && !key.role.isOriginal { excludedFiles[place.fullPath] = place }
+        for (key, usual) in registry.photos[position].files {
+            guard choice.leavesOut(key) || excludedRoles.contains(key.role) && !key.role.isOriginal else { continue }
+            for place in usual.both where files[place.fullPath] == nil && known[place.fullPath] != nil { excludedFiles[place.fullPath] = place }
         }
         if choice == .everything { return }
 
         // An item without its original is not backed up, whatever else there is.
         let originals = registry.photos[position].files.filter { $0.key.role.isOriginal }.values
         let missing = incomplete.count
-        for place in originals where files[place.fullPath] == nil && known[place.fullPath] == nil && excludedFiles[place.fullPath] == nil {
+        for usual in originals where usual.both.allSatisfy({ files[$0.fullPath] == nil && known[$0.fullPath] == nil && excludedFiles[$0.fullPath] == nil }) {
+            let place = current(usual, of: item.id)
             incomplete.append(.init(item: .init(source: place.area.name, path: place.path), reason: .noOriginal))
         }
         if originals.isEmpty, let path = try? RelativePath(registry.photos[position].folder + "/" + registry.photos[position].stem) {
@@ -459,18 +488,23 @@ private struct Look: Sendable {
         let now = Dictionary(items.map { ($0.id, $0) }) { first, _ in first }
         var gone: Set<RelativePath> = []
         for photo in registry.photos {
-            for (key, place) in photo.files where files[place.fullPath] == nil && excludedFiles[place.fullPath] == nil {
-                let isGone = switch photo.state {
-                case .deleted: true
-                case .missing: false
-                case .present: !key.role.isOriginal && isEditGone(photo, now[photo.id], key.role)
+            for (key, usual) in photo.files {
+                let current = current(usual, of: photo.id).fullPath
+                for path in usual.both.map(\.fullPath) where files[path] == nil && excludedFiles[path] == nil {
+                    let isGone = switch photo.state {
+                    case .deleted: true
+                    case .missing: false
+                    // A second copy, once the one in the right place is there.
+                    case .present where files[current] != nil: known[current] != nil
+                    case .present: !key.role.isOriginal && isEditGone(photo, now[photo.id], key.role)
+                    }
+                    if isGone { gone.insert(path) }
                 }
-                if isGone { gone.insert(place.fullPath) }
             }
         }
         for area in PhotoArea.allCases {
             for (path, entry) in known.sorted(by: { $0.key < $1.key }) where path.isInside(area.name) && entry.version.kind == .file {
-                guard files[path] == nil, excludedFiles[path] == nil, !gone.contains(path) else { continue }
+                guard files[path] == nil, excludedFiles[path] == nil, !gone.contains(path), !left.contains(path) else { continue }
                 let place = PhotoRegistry.Place(area: area, path: entry.path)
                 if area == .library, PhotoLists.names.contains(entry.path) {
                     if entry.path != PhotoLists.albums || settings.albums != .none {
@@ -491,9 +525,9 @@ private struct Look: Sendable {
     /// another type. That one has to be in the backup first.
     private func isEditGone(_ photo: PhotoRegistry.Photo, _ item: PhotoItem?, _ role: PhotoRole) -> Bool {
         guard let item, item.files.contains(where: \.role.isOriginal) else { return false }
-        let successors = photo.files.filter { $0.key.role == role && files[$0.value.fullPath] != nil }
+        let successors = photo.files.filter { $0.key.role == role }.map { current($0.value, of: photo.id).fullPath }.filter { files[$0] != nil }
         if successors.isEmpty { return item.adjusted == nil }
-        return successors.contains { known[$0.value.fullPath] != nil }
+        return successors.contains { known[$0] != nil }
     }
 
     private mutating func send(_ place: PhotoRegistry.Place, _ event: ScanEvent) {

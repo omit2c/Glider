@@ -151,8 +151,19 @@ public struct PhotoSettings: Codable, Hashable, Sendable {
         case folders
     }
 
+    /// What becomes of photos that are hidden in Photos.
+    public enum Hidden: String, Hashable, Sendable, CaseIterable {
+        /// They are among the others.
+        case included
+        /// In a folder of their own, and in none of the folders for albums.
+        case separate
+        case excluded
+    }
+
     public var albums: Albums
     public var includesShared: Bool
+    /// Empty in presets from before 0.5, and if it is not so.
+    private var savedSeparatesHidden: Bool?
     /// Empty in presets from before 0.5, and if there are none.
     private var savedExclusions: PhotoExclusions?
     public var exclusions: PhotoExclusions {
@@ -160,9 +171,23 @@ public struct PhotoSettings: Codable, Hashable, Sendable {
         set { savedExclusions = newValue.isEmpty ? nil : newValue }
     }
 
+    /// Says nothing about hidden photos that are left out.
+    var separatesHidden: Bool { savedSeparatesHidden == true }
+    /// To leave them out is an exclusion like all others.
+    public var hidden: Hidden {
+        get { exclusions.kinds.contains(.hidden) ? .excluded : separatesHidden ? .separate : .included }
+        set {
+            if newValue == .excluded { exclusions.kinds.insert(.hidden) } else {
+                exclusions.kinds.remove(.hidden)
+                savedSeparatesHidden = newValue == .separate ? true : nil
+            }
+        }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case albums, includesShared
         case savedExclusions = "exclusions"
+        case savedSeparatesHidden = "separatesHidden"
     }
 
     public init(albums: Albums = .list, includesShared: Bool = false, exclusions: PhotoExclusions = PhotoExclusions()) {

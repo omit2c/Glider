@@ -190,6 +190,26 @@ extension DestinationStore {
 
     // MARK: Second copies
 
+    /// Makes another copy of one in `Current`. Returns nothing if that one is not what the catalog knows.
+    func stageAgain(
+        _ path: RelativePath, _ version: Catalog.Version, run: String, worker: String, step: String, checkpoint: () throws -> Void,
+        progress: (Int) -> Void
+    ) throws -> StagedCopy? {
+        let place = DestinationPlace.current(path)
+        guard let known = version.destination, try look(at: place)?.matches(known) == true else { return nil }
+        let descriptor = try root.openFile(self.path(place), for: place)
+        do {
+            let file = try SourceFile(path, takingOver: descriptor, facts: FileFacts(version), watch: SourceWatch())
+            let copy = try stage(file, run: run, worker: worker, step: step, checkpoint: checkpoint, progress: progress)
+            if copy.sha256 == version.sha256 { return copy }
+            try discard(copy)
+            return nil
+        } catch SourceError.failed(_, let code) {
+            // Here, the source is the destination.
+            throw root.error(code, place)
+        }
+    }
+
     /// Whether a second copy of a file takes neither time nor space.
     var canClone: Bool {
         var info = statfs()

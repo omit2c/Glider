@@ -299,6 +299,7 @@ extension PreviewModel.Category {
         case .removed where isPhotos: "Deleted in Photos"
         case .new: "New"
         case .changed: "Changed"
+        case .moved: "Moved"
         case .toVerify: "To compare"
         case .toRepair: "To repair"
         case .removed: "Deleted on this Mac"
@@ -315,6 +316,7 @@ extension PreviewModel.Category {
         switch self {
         case .new: "plus.circle"
         case .changed: "pencil.circle"
+        case .moved: "arrow.right.circle"
         case .toVerify: "equal.circle"
         case .toRepair: "bandage"
         case .removed: "minus.circle"
@@ -336,6 +338,7 @@ extension PreviewModel.Category {
         case .excluded where isPhotos: "The preset leaves these files out. If one of them is in the backup already, its copy stays until you remove it under Exclusions."
         case .new: "These items are not in the backup yet."
         case .changed: "The backup has an earlier version of these files."
+        case .moved: "These photos were hidden or shown again, or you have chosen another place for hidden photos. Their copies move within the backup."
         case .toVerify: "These files look unchanged but may have been replaced. Glider compares their contents and copies only what differs."
         case .toRepair: "The last check found their copies damaged or missing. Glider copies these files again."
         case .removed: "These items are gone on this Mac. The strategy of the preset decides what happens to their copies."
@@ -352,6 +355,7 @@ extension PreviewModel.Category {
         let total: ChangePlan.Total? = switch self {
         case .new: summary.new
         case .changed: summary.changed
+        case .moved: summary.moved
         case .toVerify: summary.toVerify
         case .toRepair: summary.toRepair
         case .removed: summary.removed

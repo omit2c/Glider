@@ -78,6 +78,8 @@ public struct KnownSource: Sendable {
     var retained: [Catalog.Entry]
     /// What was wrong with a copy when it was last read, if a run should make it again.
     var damaged: [Catalog.Entry.ID: RestoreProblem] = [:]
+    /// Copies that belong to another path now, by that path. They only leave theirs once the new one is taken.
+    var moves: [RelativePath: Catalog.Entry] = [:]
 
     /// A source that was never backed up.
     public init(name: RelativePath) {

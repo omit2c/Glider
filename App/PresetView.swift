@@ -99,6 +99,7 @@ struct OverviewTab: View {
             OmissionsSection(items: model.problems, model: model)
             if !model.isBusy {
                 WaitingPhotos(model: model)
+                HiddenAlbumSection(model: model)
                 MissingPhotos(model: model)
             }
             SpaceWarning(model: model)
@@ -464,6 +465,7 @@ private struct ReportSection: View {
             }
             LabeledContent("Copied", value: Texts.total(report.copied))
             if report.replaced.count > 0 { LabeledContent("Of these, changed files", value: Texts.total(report.replaced)) }
+            if report.moved.count > 0 { LabeledContent("Moved within the backup", value: Texts.total(report.moved)) }
             if report.deleted.count > 0 { LabeledContent("Deleted on this Mac", value: Texts.total(report.deleted)) }
             LabeledContent("Unchanged", value: Texts.total(report.planned.unchanged))
             if report.downloaded.files > 0 { LabeledContent("Downloaded from iCloud", value: Texts.total(report.downloaded)) }
@@ -520,12 +522,13 @@ private struct MissingPhotos: View {
                 .confirmationDialog("Did you delete these photos?", isPresented: $isAsking) {
                     Button("Treat as Deleted", role: .destructive) { app.treatMissingAsDeleted(in: model) }
                 } message: {
+                    if model.hiddenPhotos == .disappeared { Text("Hidden photos are among them. If you have not deleted those, unlock the Hidden album first.") }
                     Text(model.preset.strategy == .incremental
                         ? "Glider starts a backup and stops listing them. Their copies stay in the backup."
                         : "Glider starts a backup and moves their copies out of the current state, like those of other deleted photos.")
                 }
         } label: {
-            Text("Photos has not said why they are gone. Their copies stay until you decide.")
+            Text("Photos has not said why they are gone. They may also be in the locked Hidden album. Their copies stay until you decide.")
         }
     }
 }

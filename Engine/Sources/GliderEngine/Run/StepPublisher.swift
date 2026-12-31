@@ -45,6 +45,10 @@ struct StepPublisher: Sendable {
     }
 
     private func log(_ step: Step, _ outcome: StepOutcome) {
+        if case .copy(let copy) = step.content, copy.movedFrom != nil {
+            if outcome.problems.isEmpty { meter.log(.placed(previous: nil), step.source.appending(step.path)) }
+            return
+        }
         let isNewFolder = if case .folder = step.content { true } else { false }
         for change in outcome.changes {
             switch change {

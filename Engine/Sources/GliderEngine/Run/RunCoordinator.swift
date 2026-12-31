@@ -644,6 +644,7 @@ public final class RunCoordinator: Sendable {
                 if case .repair(let isMissing) = item.change { return isMissing ? total + item.contentSize : total }
                 guard item.change != .verifyAtSource, !item.needsDownload || item.contentSize <= downloadBudget else { return total }
                 if item.isPlainlyNew { return total + item.contentSize }
+                if item.movedFrom != nil, strategy != .versioned { return total }
                 if held[source.name] != nil { return total }
                 let old = strategy == .versioned ? 0 : item.previous?.version.size ?? 0
                 return total + max(0, item.contentSize - old)

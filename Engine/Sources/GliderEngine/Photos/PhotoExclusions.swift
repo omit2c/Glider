@@ -129,7 +129,7 @@ extension Catalog {
         for photo in try photoRegistry().photos where photo.state == .present {
             // Only what is really there can take the place of a RAW file.
             let choice = exclusions.choice(for: PhotoLists.traits(of: photo, sizes))
-            for (key, place) in photo.files where choice.leavesOut(key) { found.insert(place.fullPath) }
+            for (key, place) in photo.files where choice.leavesOut(key) { found.formUnion(place.both.map(\.fullPath)) }
         }
         return found
     }

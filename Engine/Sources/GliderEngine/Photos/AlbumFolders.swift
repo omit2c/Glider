@@ -345,17 +345,8 @@ final class AlbumFolders: Sendable {
         _ source: DestinationPlace, _ version: Catalog.Version, at place: DestinationPlace, _ portion: ProgressPortion, _ job: IOJob
     ) throws -> Catalog.Version.Destination? {
         guard case .staging(let run, let worker, let step) = place, case .current(let path) = source else { return nil }
-        let descriptor = try store.root.openFile(store.path(source), for: source)
-        do {
-            let file = try SourceFile(path, takingOver: descriptor, facts: FileFacts(version), watch: SourceWatch())
-            let copy = try store.stage(file, run: run, worker: worker, step: step, checkpoint: { try gate.checkpoint(job) }, progress: portion.read)
-            if copy.sha256 == version.sha256 { return copy.destination }
-            try store.discard(copy)
-            return nil
-        } catch SourceError.failed(_, let code) {
-            // Here, the source is the destination.
-            throw store.root.error(code, source)
-        }
+        return try store.stageAgain(
+            path, version, run: run, worker: worker, step: step, checkpoint: { try gate.checkpoint(job) }, progress: portion.read)?.destination
     }
 
     // MARK: Parts

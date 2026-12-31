@@ -137,11 +137,18 @@ struct PresetEditor: View {
                 Text("Include shared albums")
                 Text("Your own ones and those of others, in a folder of their own. If you turn this off later, their copies stay.")
             }
+            Picker(selection: $draft.photos.hidden) {
+                ForEach(PhotoSettings.Hidden.allCases, id: \.self) { Text(Texts.hidden($0)).tag($0) }
+            } label: {
+                Text("Hidden photos")
+                Text(Texts.explanation(draft.photos.hidden))
+            }
+            if draft.photos.hidden != .excluded { HiddenAlbumHint() }
             PhotosAccessNotice(beforeAsking: false)
         } header: {
             Text("Back Up")
         } footer: {
-            Text("A Shared Library is included. Photos in a locked Hidden album are not. Under Exclusions, you can leave out videos, screenshots and more before you start the first backup.")
+            Text("A Shared Library is included. Under Exclusions, you can leave out videos, screenshots and more before you start the first backup.")
         }
     }
 

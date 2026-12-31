@@ -81,7 +81,7 @@ Glider asks for access to Photos when the user creates the preset, never during 
 
 The preview shows how many items and bytes are new, and what happens if a large library does not fit. It does not show how many have to come from iCloud. Photos only tells by handing out the contents, and for an original that is on the Mac, that took 5 seconds in the probe. During the backup, the first pass finds out: what is refused is downloaded afterwards. The overview shows "3,120 of 8,700 photos backed up" until everything is there once.
 
-The editor says that photos in a locked Hidden album are missing, and that a Shared Library is included.
+The editor says how to unlock the Hidden album for backups, and that a Shared Library is included. After a backup without any hidden photo, the overview says so once. If hidden photos were there before and all of them are gone, it says that the album is probably locked.
 
 ## Layout
 
@@ -99,6 +99,7 @@ Glider Backups/Photos/
         IMG_0001.HEIC
         IMG_0001_K7Q2MX.HEIC       another photo with the same name
       Without Date/
+      Hidden/2024/2024-07/         hidden photos, only if chosen
     Shared Albums/<album>/         only if turned on
     Albums/<folder>/<album>/       only if chosen, copies
     Library/                       lists of items and albums
@@ -107,6 +108,8 @@ Glider Backups/Photos/
 
 - Year and month come from the date Photos shows at the first backup, in the time zone of the photo if known, otherwise in that of the Mac.
 - **A path is chosen once and stays.** Correcting a date or renaming does not move a file. The lists in `Library` hold the current date.
+- **Hidden photos are the only exception**, since 0.5 and only if the preset asks for it. The catalog still has the usual path, and `Hidden/` comes in front of it as long as the photo is hidden. So nothing has to be remembered about a move, and a crash leaves nothing to sort out. Files below `Library/Other` do the same.
+- Such a move is one step in the journal. Mirror and incremental rename the copy. Versioned needs the old one for earlier states, so it goes to `Deleted` and the new one is copied from the backup. A copy that is damaged or was changed is made again from Photos. Moves do not count toward the limits for many changes, because nothing is lost.
 - All files of an item share one stem. If any of their names is taken, all of them get the same short suffix from the identifier of the item. Upper and lower case and Unicode forms count as equal.
 - The bytes are those Photos hands out. Glider never writes into a photo.
 - Files of unknown types are saved, too, below `Library/Other` so that no viewer trips over them.

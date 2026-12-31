@@ -64,15 +64,32 @@ Glider Backups/My Photos/Current/
     IMG_0020_edited.HEIC       the edited version, next to its original IMG_0020.HEIC
     IMG_0020.AAE               what was edited, for Photos
     IMG_0001_K7Q2MX.HEIC       another photo with the same name
+  Photos/Hidden/2024/2024-07/  only if you choose it, hidden photos
   Shared Albums/Family/        only if you turn it on
   Albums/Holidays/Sea/         only if you turn it on, copies
   Library/                     lists of all items and albums, and files of unknown types
 ```
 
-A file keeps its place, even if you correct the date in Photos later. `items.json` has the date, place, caption, keywords and favorites as they are now, and `albums.json` says which photos are in which album.
+A file keeps its place, even if you correct the date in Photos later. Only [hidden photos](#hidden-photos) can move. `items.json` has the date, place, caption, keywords and favorites as they are now, and `albums.json` says which photos are in which album.
 
 - **Included:** all photos and videos of your own library and of a Shared Library, also hidden ones, unless you [leave them out](#leaving-photos-out).
 - **Not included:** shared albums unless you turn them on, photos in a Hidden album that is locked, Recently Deleted, smart albums and the names of people.
+
+### Hidden photos
+
+The preset has three choices for photos that are hidden in Photos:
+
+- **With the others** is the default. They are sorted by year and month like all other photos.
+- **In a folder of their own** puts them into `Photos/Hidden`, again sorted by year and month. They are then not in the folders for albums. `items.json` and `albums.json` still list them.
+- **Leave out** is the same as the switch under Exclusions.
+
+A separate folder does not protect them. Everyone who can open the backup can open this folder, too. If Synology Photos, Immich or another viewer on your server shows the backup, exclude the folder `Hidden` there.
+
+If you hide a photo later, show it again or change this setting, the next backup moves the copy at the destination. Nothing is downloaded again. With the versioned strategy, earlier states still need the file at its old place. It then also stays in the folder `Deleted` until you delete old versions.
+
+**The Hidden album has to be unlocked.** macOS locks it unless you change that. Glider cannot see the photos in a locked album, cannot unlock it, and is not even told that it is locked. To back up hidden photos, open **Settings > General** in Photos and turn off Touch ID or password for the album. The lock has to stay off for later backups, too. Everyone who uses your Mac account can then open the album.
+
+If you lock the album again, the copies in the backup stay. Glider lists these photos as gone from Photos and says that the album is probably locked. Don't choose **Treat as Deleted…** for them. The same goes for a photo that you hide while the album is locked. Its copy stays where it was, because Glider cannot know that it is hidden.
 
 ### Leaving photos out
 

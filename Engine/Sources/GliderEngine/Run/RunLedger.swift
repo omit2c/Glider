@@ -218,6 +218,10 @@ actor RunLedger {
         omit(outcome.problems.map { .init(item: item($0.path), reason: $0.reason) })
         report.missingCopies += outcome.missing.map(item)
         if case .catalogOnly = step.content { report.catalogUpdates += outcome.changes.count }
+        if case .copy(let copy) = step.content, copy.movedFrom != nil {
+            if !outcome.changes.isEmpty { report.moved.add(copy.version.kind, size: copy.version.size) }
+            return
+        }
         for change in outcome.changes {
             switch change {
             case .added(let version): report.copied.add(version.kind, size: version.size)
