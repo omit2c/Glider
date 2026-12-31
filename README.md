@@ -40,7 +40,7 @@ If Glider says that it cannot be updated from where it is, macOS is running a hi
 
 What was tested, and how, is in the [acceptance report](docs/acceptance.md). Two points in it are still open. A restore was only checked on the same Mac with a new identity, not on a second Mac or in another user account. And how automatic backups behave when the Mac sleeps, when the server goes away and after login is only covered by tests with a simulated system.
 
-Photo backups came with 0.2. They were tried with one library and up to 500 photos and videos at a time, not with a whole library. Videos in shared albums and more than one shared album were not tried with a real library.
+Photo backups came with 0.2. They were tried with one library and up to 500 photos and videos at a time, not with a whole library. A library of 100,000 items and an iCloud that limits the downloads were only simulated. Videos in shared albums and more than one shared album were not tried with a real library.
 
 Known limits:
 

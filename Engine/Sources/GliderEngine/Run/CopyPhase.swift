@@ -154,16 +154,23 @@ struct CopyPhase: Sendable {
         meter.change { $0.phase = .copying }
         let work = (small, large, packages, online)
         try await withThrowingTaskGroup(of: Void.self) { group in
-            // Apart, so that large files waiting for their worker do not keep small ones out.
-            group.addTask { _ = try await concurrently(work.0) { try await backUp($0) } }
-            group.addTask { _ = try await concurrently(work.1) { try await backUp($0) } }
-            group.addTask { _ = try await concurrently(work.2) { try await backUp($0) } }
+            group.addTask {
+                try await withThrowingTaskGroup(of: Void.self) { group in
+                    // Apart, so that large files waiting for their worker do not keep small ones out.
+                    group.addTask { _ = try await concurrently(work.0) { try await backUp($0) } }
+                    group.addTask { _ = try await concurrently(work.1) { try await backUp($0) } }
+                    group.addTask { _ = try await concurrently(work.2) { try await backUp($0) } }
+                    while try await group.next() != nil {}
+                }
+                cloud.isAlone.set()
+            }
             group.addTask { try await backUpOnline(work.3) }
             while try await group.next() != nil {}
         }
         let late = cloud.late.take()
         try await backUpOnline(late.filter { !$0.isPhoto })
         try await backUpPhotos(photos + late.filter(\.isPhoto))
+        try await retryFailedDownloads()
         for (source, entries) in deletions { try await remove(entries, of: source) }
         try await ledger.commitAll()
     }
@@ -357,7 +364,7 @@ struct CopyPhase: Sendable {
 
     private static func mayPass(_ error: any Error) -> Bool {
         switch error {
-        case SourceError.changed, CloudError.failed: true
+        case SourceError.changed, CloudError.failed, CloudError.busy: true
         case SourceError.failed(_, let code), DestinationError.failed(.some, let code): passingCodes.contains(code)
         default: false
         }

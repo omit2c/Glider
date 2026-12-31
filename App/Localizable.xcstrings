@@ -10497,6 +10497,16 @@
         }
       }
     },
+    "iCloud delivers nothing right now. Glider asks again after a pause and goes on by itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud liefert gerade nichts. Glider fragt nach einer Pause wieder nach und macht dann von selbst weiter."
+          }
+        }
+      }
+    },
     "iCloud did not answer" : {
       "localizations" : {
         "de" : {

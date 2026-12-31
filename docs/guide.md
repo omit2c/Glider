@@ -44,6 +44,8 @@ macOS removes files from your Mac when space gets tight and keeps them only in i
 
 At most 10 GB of downloads wait on your Mac at the same time, and downloads always leave 5 GB free. A single file that is larger than the limit is left out and listed. You can change both numbers under **Advanced**.
 
+If many downloads fail in a row, or iCloud says that it is busy, Glider stops downloading for a while and shows **Waiting for iCloud**. It then tries one file at a time and goes on by itself. If iCloud delivers nothing for about 20 minutes, the backup ends and lists what is missing. The next backup tries again.
+
 The Photos library needs a preset of its own, see below.
 
 ## Photos

@@ -8,6 +8,8 @@ Not released yet. After the update, 0.4 can no longer open your presets.
 - Folders for photos by year, by year and month, or by year, month and day
 - Hidden photos can have a folder of their own in the backup, `Photos/Hidden`, or be left out. Copies move there without another download
 - Glider says when the Hidden album is probably locked, and how to unlock it for backups
+- If iCloud stops delivering or is busy, the backup pauses and goes on by itself, instead of giving up on all remaining downloads
+- The first backup of a large photo library starts copying sooner
 - A setting for whether Glider keeps the Mac awake during a backup: always, only with mains power, or not at all
 
 ## 0.4

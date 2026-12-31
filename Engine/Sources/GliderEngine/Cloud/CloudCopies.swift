@@ -21,6 +21,10 @@ struct CloudLane: Sendable {
     let spacePatience: Duration
     /// Work whose contents were on this Mac during the scan and are not any more.
     let late = LateJobs()
+    /// Files that iCloud did not deliver.
+    let failures = FailedDownloads()
+    /// Nothing is copied any more that is on this Mac already.
+    let isAlone = Flag()
 
     /// macOS does not say how far a download has come. So this assumes that a connection worth waiting for
     /// brings 500 KB per second.
@@ -30,9 +34,6 @@ struct CloudLane: Sendable {
     fileprivate func timeLimit(forPackage known: Int64) -> Double {
         known > 0 ? timeLimit(for: known) : 10 * (patience / .seconds(1))
     }
-
-    /// So many files in a row, and iCloud does not answer at all.
-    var maximumFailures: Int { 3 * max(4, downloads.threads) }
 
     /// Starts its threads with the first job, because most runs have nothing to do with iCloud.
     final class LazyPool: Sendable {
@@ -61,6 +62,40 @@ struct CloudLane: Sendable {
         private let jobs = Mutex<[CloudJob]>([])
         func add(_ work: CloudJob.Work, isMissing: Bool = true) { jobs.withLock { $0.append(CloudJob(work: work, isLate: isMissing)) } }
         func take() -> [CloudJob] { jobs.withLock { jobs in defer { jobs = [] }; return jobs } }
+    }
+}
+
+extension CloudLane {
+    final class Flag: Sendable {
+        private let value = Mutex(false)
+        var isSet: Bool { value.withLock(\.self) }
+        func set() { value.withLock { $0 = true } }
+    }
+
+    /// They get a second chance in the end if iCloud was only away for a while.
+    final class FailedDownloads: Sendable {
+        private struct State {
+            var isOpen = true
+            var found: [(work: CopyPhase.Work, reason: RunReport.Reason)] = []
+        }
+
+        private let state = Mutex(State())
+
+        /// False if the file had its second chance.
+        func add(_ work: CopyPhase.Work, _ reason: RunReport.Reason) -> Bool {
+            state.withLock { state in
+                guard state.isOpen else { return false }
+                state.found.append((work, reason))
+                return true
+            }
+        }
+
+        func close() -> [(work: CopyPhase.Work, reason: RunReport.Reason)] {
+            state.withLock { state in
+                defer { state = State(isOpen: false) }
+                return state.found
+            }
+        }
     }
 }
 
@@ -260,6 +295,10 @@ extension CopyPhase {
             copy = try await retrying(work.path, stage)
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
+            switch error {
+            case CloudError.stalled, CloudError.failed, CloudError.busy: if cloud.failures.add(work, reason) { return }
+            default: break
+            }
             portion.finish()
             return await ledger.omit([.init(item: work.reportItem, reason: reason)])
         }
@@ -300,26 +339,76 @@ extension CopyPhase {
     func fetch(
         _ item: RunReport.Item, _ kind: FileKind, size: Int64 = 0, in source: Source, _ share: DownloadShare
     ) async throws {
-        try await gate.wait()
-        do {
-            try await cloud.downloads.run(stallLimit: stallLimit) { try download(item, kind, size, in: source, share, $0) }
-        } catch is IOThreadPoolError where !Task.isCancelled {
-            cloud.session.failed(item)
-            throw CloudError.stalled
-        } catch let error as CloudError {
-            cloud.session.failed(item)
-            throw error
+        while true {
+            let round = try await askICloud()
+            defer { if let round { cloud.session.finished(round: round) } }
+            func failed(_ error: CloudError, isFinal: Bool) -> CloudError {
+                cloud.session.failed(item, error, round: round, isFinal: isFinal)
+                return error
+            }
+            do {
+                return try await cloud.downloads.run(stallLimit: stallLimit) { try download(item, kind, size, in: source, share, round, $0) }
+            } catch is PauseBegan {
+                continue
+            } catch is IOThreadPoolError where !Task.isCancelled {
+                throw failed(.stalled, isFinal: true)
+            } catch let error as CloudError {
+                if case .stalled = error { throw failed(error, isFinal: true) }
+                throw failed(error, isFinal: false)
+            }
         }
     }
 
+    /// While the file was waiting for a thread.
+    private struct PauseBegan: Error {}
+
+    /// Waits as long as iCloud needs a pause. Returns the number of the round, which has to be finished in the end, or nothing
+    /// if iCloud does not answer any more.
+    func askICloud() async throws -> Int? {
+        var wasPaused = false
+        while true {
+            try await gate.wait()
+            switch cloud.session.ask() {
+            case .go(let round):
+                if wasPaused { meter.change { if $0.phase == .waitingForICloud { $0.phase = .copying } } }
+                return round
+            case .unavailable:
+                if wasPaused { meter.change { if $0.phase == .waitingForICloud { $0.phase = .copying } } }
+                return nil
+            case .pause(let left):
+                // Whatever is copied meanwhile is worth more to know.
+                if cloud.isAlone.isSet { meter.change { $0.phase = .waitingForICloud } }
+                wasPaused = true
+                try await Task.sleep(for: min(left, .seconds(1)))
+            case .wait(let time): try await Task.sleep(for: time)
+            }
+        }
+    }
+
+    /// What iCloud did not deliver before a pause is asked for once more.
+    func retryFailedDownloads() async throws {
+        let failures = cloud.failures.close()
+        guard !failures.isEmpty else { return }
+        guard cloud.session.isBack else {
+            for work in failures.map(\.work) { ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter).finish() }
+            return await ledger.omit(failures.map { .init(item: $0.work.reportItem, reason: $0.reason) })
+        }
+        // If they fail again, it is about them and not about iCloud.
+        cloud.session.noteFailures(failures.map(\.work.path))
+        let jobs = failures.map { CloudJob(work: .file($0.work), isLate: true) }
+        try await backUpOnline(jobs.filter { !$0.isPhoto })
+        try await backUpPhotos(jobs.filter(\.isPhoto))
+    }
+
     private func download(
-        _ item: RunReport.Item, _ kind: FileKind, _ known: Int64, in source: Source, _ share: DownloadShare, _ job: IOJob
+        _ item: RunReport.Item, _ kind: FileKind, _ known: Int64, in source: Source, _ share: DownloadShare, _ round: Int?, _ job: IOJob
     ) throws {
         let session = cloud.session, path = item.fullPath
         try gate.checkpoint(job)
         let facts = try source.access.facts(of: path, kind: kind)
         guard facts.isOffloaded else { return share.arrived(facts.size) }
-        guard session.failuresInARow < cloud.maximumFailures else { throw CloudError.unavailable }
+        guard let round else { throw CloudError.unavailable }
+        guard session.isCurrent(round: round) else { throw PauseBegan() }
         guard let url = source.access.folder?.url(of: path) else { throw CloudError.failed("name") }
         meter.log(.downloading(kind == .folder ? known : facts.size), path)
         let start = ContinuousClock.now
@@ -331,7 +420,7 @@ extension CopyPhase {
             // If someone else wants the file on this Mac, it is not up to Glider to release it.
             if !isWanted { session.requested(item, facts) }
         } catch {
-            throw CloudError.failed(CloudError.describe(error))
+            throw CloudError(answer: error)
         }
 
         // Counts only its own naps. So neither a pause nor a sleeping Mac uses up the time.

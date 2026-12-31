@@ -57,7 +57,7 @@ final class BackupFixture: Sendable {
     func coordinator(
         approval: Approval? = nil, acceptingUnclear: Bool = false, batchSize: Int = 256, checksCompleted: Bool? = nil,
         stallLimit: Duration = RunCoordinator.stallLimit, reconnects: [Duration] = [],
-        downloadTime: Duration = .seconds(180), settling: Duration = .zero, stopLimit: Duration = .seconds(20), throttle: Throttle? = nil,
+        pauses: [Duration] = [], downloadTime: Duration = .seconds(180), settling: Duration = .zero, stopLimit: Duration = .seconds(20), throttle: Throttle? = nil,
         connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: (@Sendable (Preset) throws -> Void)? = nil,
         hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
@@ -66,6 +66,7 @@ final class BackupFixture: Sendable {
         patience.releases = .milliseconds(100)
         patience.settling = settling
         patience.stopping = stopLimit
+        patience.iCloud = pauses
         return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: Writer(macID: "mac", macName: "Mac"),
             approvals: approval.map { [path("S"): $0] } ?? [:], acceptingUnclear: acceptingUnclear,
@@ -77,10 +78,12 @@ final class BackupFixture: Sendable {
 
     /// For a preset with photos. An approval is for all of its sources.
     func photoCoordinator(
-        _ library: any PhotoLibrary, _ approval: Approval? = nil, reconnects: [Duration] = [], space: Duration = .milliseconds(50), hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
+        _ library: any PhotoLibrary, _ approval: Approval? = nil, reconnects: [Duration] = [], pauses: [Duration] = [],
+        space: Duration = .milliseconds(50), hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
         var patience = RunCoordinator.Patience(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: reconnects)
         patience.photos = .seconds(20)
+        patience.iCloud = pauses
         (patience.spaceChecks, patience.space) = (.milliseconds(5), space)
         return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: writer,

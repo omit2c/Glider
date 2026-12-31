@@ -19,6 +19,11 @@ public final class RunCoordinator: Sendable {
         public var downloads = Duration.seconds(180)
         /// How long Photos may be silent before Glider gives up on a file.
         public var photos = Duration.seconds(300)
+        /// Pauses for iCloud once it does not deliver any more, about 20 minutes altogether. They start over once enough
+        /// files have arrived again.
+        public var iCloud: [Duration] = [30, 60, 180, 300, 300, 300].map { .seconds($0) }
+        /// How long the end of a run may wait for the identifiers of photos in iCloud. The next run asks for the rest.
+        public var identifiers = Duration.seconds(120)
         /// How often to look whether Photos has given space back, and for how long since the last photo that fitted.
         /// Measured were between 14 and 61 minutes.
         public var spaceChecks = Duration.seconds(30)
@@ -123,7 +128,9 @@ public final class RunCoordinator: Sendable {
         self.checksCompleted = checksCompleted
         self.stallLimit = stallLimit
         // Nobody can release what Photos has downloaded.
-        self.cloud = CloudSession(access: cloud, mode: preset.photos != nil && preset.cloudMode == .saveSpace ? .keepLocal : preset.cloudMode)
+        self.cloud = CloudSession(
+            access: cloud, mode: preset.photos != nil && preset.cloudMode == .saveSpace ? .keepLocal : preset.cloudMode,
+            pauses: patience.iCloud, maximumFailures: 3 * max(4, Self.downloadThreads(preset)))
         openSource = Mutex(RunPlaces.opener(photos, patience: patience.photos))
         self.connect = connect
         self.save = save
@@ -538,6 +545,7 @@ public final class RunCoordinator: Sendable {
         if let photos = places.photos { await ledger.omit(photos.omissions) }
         if !cloud.hasPlan { try await resumeDownloads(plan, sources) }
         cloud.note(plan)
+        try await cloud.noteFailures(catalog.failedDownloads())
 
         // The budget is about files that Glider releases again. For photos, only the free space counts.
         let budget = places.photos == nil ? preset.downloadBudget ?? Preset.defaultDownloadBudget : .max
@@ -557,7 +565,7 @@ public final class RunCoordinator: Sendable {
         guard needed <= free || !isKnown else { throw RunFailure.notEnoughSpace(needed: needed, free: free) }
 
         let lane = CloudLane(
-            session: cloud, downloads: .init("Glider downloads", threads: preset.concurrency.downloads ?? ConcurrencyLimits.cloud.start),
+            session: cloud, downloads: .init("Glider downloads", threads: Self.downloadThreads(preset)),
             releases: .init("Glider releases", threads: 4), proof: try await proof(store), budget: budget,
             reserve: preset.freeSpaceReserve ?? Preset.defaultFreeSpaceReserve, patience: patience.downloads,
             releaseTime: patience.releases, settling: patience.settling,
@@ -569,8 +577,11 @@ public final class RunCoordinator: Sendable {
         tuner.report(to: meter)
         let tuning = Task { [tuner, gate, throttle, meter] in await tuner.run(pools, gate, throttle, meter) }
         defer { tuning.cancel() }
+        let identifying = Task { [stallLimit] in try? await places.photos?.identify(catalog, stallLimit: stallLimit) }
+        defer { identifying.cancel() }
         do {
             try await phase.run(plan, of: sources)
+            await Self.wait(for: identifying, atMost: patience.identifiers)
             if let photos = places.photos, let library = sources.first(where: { $0.name == PhotoArea.library.name }) {
                 try await phase.backUpLists(photos.lists(catalog), of: library)
             }
@@ -722,6 +733,18 @@ public final class RunCoordinator: Sendable {
             }
         }
     }
+
+    /// Cancels the task if it takes longer.
+    private static func wait(for task: Task<Void?, Never>, atMost limit: Duration) async {
+        let timer = Task {
+            try await Task.sleep(for: limit)
+            task.cancel()
+        }
+        await withTaskCancellationHandler { _ = await task.value } onCancel: { task.cancel() }
+        timer.cancel()
+    }
+
+    private static func downloadThreads(_ preset: Preset) -> Int { min(preset.concurrency.downloads ?? ConcurrencyLimits.cloud.start, 32) }
 
     /// Finds a backup set that an earlier first run has created but could not enter into the preset.
     private func unfinishedSet(_ places: RunPlaces) async throws -> DestinationStore? {

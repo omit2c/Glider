@@ -93,7 +93,7 @@ struct CopyRelease: Sendable {
             if case .failed(_, let code) = error { return .kept(.refused("error \(code)")) }
             return .kept(.sourceChanged)
         } catch where !(error is CancellationError) {
-            return .kept(.refused(CloudError.describe(error)))
+            return .kept(.refused(CloudBusy.describe(error)))
         }
     }
 

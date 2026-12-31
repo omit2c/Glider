@@ -61,20 +61,15 @@ enum CloudError: Error {
     /// It did not arrive in time.
     case stalled
     case failed(String)
+    /// iCloud wants to be left alone for a while.
+    case busy(CloudBusy)
     /// So many others failed right before that this one was not even requested.
     case unavailable
     /// It does not fit on this Mac right now.
     case noSpace
 
-    /// Domains and codes only, because the messages contain paths.
-    static func describe(_ error: any Error) -> String {
-        var parts: [String] = [], next: NSError? = error as NSError
-        while let current = next, parts.count < 4 {
-            parts.append("\(current.domain) \(current.code)")
-            next = current.userInfo[NSUnderlyingErrorKey] as? NSError
-        }
-        return parts.joined(separator: ", ")
-    }
+    /// What macOS answers to a request.
+    init(answer error: any Error) { self = CloudBusy(error).map(Self.busy) ?? .failed(CloudBusy.describe(error)) }
 }
 
 extension ConcurrencyLimits {

@@ -80,6 +80,8 @@ struct PhotoAccess: SourceAccess {
             case .noAccess: SourceError.failed(path, errno: EPERM)
             case .failed(let answer): isDownload ? CloudError.failed(answer) : SourceError.failed(path, errno: EIO)
             }
+        } catch let busy as CloudBusy {
+            throw isDownload ? CloudError.busy(busy) : SourceError.failed(path, errno: EIO)
         }
     }
 
@@ -98,6 +100,8 @@ struct PhotoAccess: SourceAccess {
             return true
         } catch is Found { return true } catch PhotoError.onlyInICloud { return false } catch let error as PhotoError {
             throw SourceError.failed(path, errno: error == .noAccess ? EPERM : EIO)
+        } catch is CloudBusy {
+            throw SourceError.failed(path, errno: EIO)
         }
     }
 

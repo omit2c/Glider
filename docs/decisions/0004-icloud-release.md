@@ -83,7 +83,18 @@ A run that loses its destination and finds it again keeps its memory and still r
 
 ### Time limit for a download
 
-macOS does not say how far a download has come. A download may take 180 seconds plus the time its size needs at 500 KB per second. A pause does not count. After 12 failures in a row, or three per download worker if that is more, Glider stops asking iCloud in this run.
+macOS does not say how far a download has come. A download may take 180 seconds plus the time its size needs at 500 KB per second. A pause does not count.
+
+### When iCloud does not deliver
+
+*Changed on December 31, 2026. Before, Glider stopped asking iCloud in this run after 12 failures in a row. Backups of very large libraries ended long before they were done.*
+
+After 12 failures in a row, or three per download worker if that is more, no download begins for 30 seconds. The next pauses take 60, 180 and three times 300 seconds. One download at a time then finds out whether iCloud is back. After 12 arrivals, all workers go on, and the pauses start over. If nothing has arrived after the last pause, about 20 minutes altogether, Glider stops asking in this run. As long as something arrives after each pause, it goes on.
+
+- If iCloud says that it is busy, the pause begins at once. It takes as long as iCloud wants if that is longer, but at most 30 minutes. Glider recognizes this by the codes 6, 7 and 23 of CloudKit and by its waiting time, also behind another error.
+- Files that failed before a pause get a second chance at the end of the run. Packages do not.
+- Files that failed in the last backup as well say little about iCloud, so they never cause a pause. Otherwise a few broken files would hold up every backup for 20 minutes.
+- While other files are still being copied, the backup shows that. It says "Waiting for iCloud" only if nothing else is left to do.
 
 ## What stays unproven
 
@@ -92,5 +103,6 @@ macOS does not say how far a download has come. A download may take 180 seconds 
 
 - Whether the final rename on a server survives a power failure of the server. The contents were flushed while they were staged, and the original is still in iCloud.
 - Whether the copy on a server stays right after the check. That is the task of the integrity check.
+- How macOS reports that iCloud limits the requests. Apple documents this for CloudKit only, not for iCloud Drive or Photos. The tests play such an iCloud.
 - Whether 500 KB per second is a good assumption for large or old files and for slow connections.
 - Whether every change to a package moves the time of its folder. If another device changes a file deep inside an offloaded package and the folder keeps its time, Glider notices only once the package is on this Mac again. The same applies to a change made on this Mac if macOS offloads the package before the next backup.

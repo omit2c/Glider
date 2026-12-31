@@ -22,7 +22,7 @@ extension CopyPhase {
         for case (let work, false) in zip(work, jobs.map { $0.downloads > 0 }) { cloud.session.photoIsHere(work.path) }
         // The smallest first, so that most photos are safe early. But what failed the last time comes after everything
         // else. Otherwise a few photos that iCloud never delivers could keep all others waiting in every backup.
-        let failed = work.lazy.compactMap { ($0.source.access as? PhotoAccess)?.session }.first?.failedBefore ?? []
+        let failed = cloud.session.failedBefore
         let sorted = work.sorted {
             (failed.contains($0.path) ? 1 : 0, $0.item.contentSize, $0.path) < (failed.contains($1.path) ? 1 : 0, $1.item.contentSize, $1.path)
         }
@@ -95,20 +95,22 @@ extension CopyPhase {
         let room = CopyRoom(bytes: limit, isDownload: cloudMode != .localOnly)
         var attempts = 0
         try await backUp(work, share, portion) {
-            guard cloud.session.failuresInARow < cloud.maximumFailures else { throw CloudError.unavailable }
+            guard let round = try await askICloud() else { throw CloudError.unavailable }
+            defer { cloud.session.finished(round: round) }
             attempts += 1
             do {
                 let copy = try await stage(work, portion, room)
                 // From now on, the free space knows of the copy that Photos keeps.
                 share.arrived(needed)
                 return copy
-            } catch CloudError.failed(let answer) {
+            } catch let error as CloudError {
+                switch error {
                 // Only the last attempt counts, or three bad files would look like an iCloud that is gone.
-                if attempts > retryDelays.count { cloud.session.failed(work.reportItem) }
-                throw CloudError.failed(answer)
-            } catch CloudError.stalled {
-                cloud.session.failed(work.reportItem)
-                throw CloudError.stalled
+                case .failed where attempts <= retryDelays.count: break
+                case .failed, .stalled, .busy: cloud.session.failed(work.reportItem, error, round: round, isFinal: true)
+                case .noSpace, .unavailable: break
+                }
+                throw error
             }
         }
     }

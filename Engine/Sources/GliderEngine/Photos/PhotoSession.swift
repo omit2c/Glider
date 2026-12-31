@@ -42,7 +42,8 @@ final class PhotoSession: Sendable {
         var excludedTotal = ChangePlan.Total()
         /// Items in the folder for hidden photos.
         var apart: Set<String> = []
-        var failedBefore: Set<RelativePath> = []
+        /// Items that nobody has asked about their identifier in iCloud, or that had none.
+        var unidentified: [String] = []
     }
 
     let library: any PhotoLibrary
@@ -66,8 +67,6 @@ final class PhotoSession: Sendable {
     func events(in area: PhotoArea) -> [ScanEvent] { state.withLock { $0.events[area] ?? [] } }
     var failure: Int32? { state.withLock { $0.failure } }
     var omissions: [RunReport.Omission] { state.withLock { $0.incomplete } }
-    /// What iCloud did not deliver to the last backup.
-    var failedBefore: Set<RelativePath> { state.withLock { $0.failedBefore } }
 
     // MARK: Before the scan
 
@@ -84,7 +83,6 @@ final class PhotoSession: Sendable {
     /// Has to be complete before the first scan. Whatever is wrong with the library is reported by the scan.
     func prepare(_ known: inout [KnownSource], _ catalog: Catalog?, _ request: Request) async throws {
         let registry = try await catalog?.photoRegistry() ?? PhotoRegistry()
-        let failedBefore = try await catalog?.failedDownloads() ?? []
         let backup = PhotoArea.allCases.reduce(into: [PhotoArea: KnownSource]()) { found, area in
             found[area] = known.first { $0.name == area.name }
         }
@@ -129,7 +127,7 @@ final class PhotoSession: Sendable {
             state.excludedFiles = look.excludedFiles
             state.excludedTotal = look.excludedTotal
             state.apart = look.apart
-            state.failedBefore = failedBefore
+            state.unidentified = look.unidentified
             state.albums = look.albums
             state.files = look.files
             state.events = look.events
@@ -137,6 +135,35 @@ final class PhotoSession: Sendable {
             for photo in look.registry.photos {
                 for (key, place) in photo.files { for place in place.both { state.owners[place.fullPath] = (photo.id, key) } }
             }
+        }
+    }
+
+    // MARK: During the copies
+
+    /// So many items without an identifier, and the library most likely has none, because it is not in iCloud.
+    private static let maximumUnidentified = 500
+
+    /// Asks for the identifiers in iCloud, which find an item again after the library was repaired. That takes long, so
+    /// nothing waits for it at the beginning. Every part is saved, and the next run goes on where this one stops.
+    func identify(_ catalog: Catalog, stallLimit: Duration) async throws {
+        let unidentified = state.withLock { state in state.isUsable ? state.unidentified.filter { state.registry[$0]?.cloudID == nil } : [] }
+        guard !unidentified.isEmpty else { return }
+        // Not the thread that the next look needs.
+        let pool = IOThreadPool(name: "Glider photo identifiers", threads: 1)
+        var without = 0
+        // In any order, so that those without one are not always the first.
+        for part in unidentified.shuffled().chunks(of: 100) {
+            let found = try await pool.run(stallLimit: stallLimit) { [library] _ in try library.cloudIdentifiers(of: part) }
+            without = found.isEmpty ? without + part.count : 0
+            if !found.isEmpty {
+                try await catalog.save(cloudIDs: found)
+                state.withLock { state in
+                    for (id, cloudID) in found {
+                        if let position = state.registry.positions[id] { state.registry.change(at: position) { $0.cloudID = cloudID } }
+                    }
+                }
+            }
+            if without >= Self.maximumUnidentified { return }
         }
     }
 
@@ -267,6 +294,8 @@ private struct Look: Sendable {
     var events: [PhotoArea: [ScanEvent]] = [:]
     /// Items in the folder for hidden photos.
     var apart: Set<String> = []
+    /// Items whose identifier in iCloud is not known.
+    var unidentified: [String] = []
     /// Copies that are in that folder and should not be, or the other way round, by the path below the area where they belong.
     var moves: [PhotoArea: [RelativePath: Catalog.Entry]] = [:]
     /// Most of what was there before is gone, and nobody knows why.
@@ -327,23 +356,20 @@ private struct Look: Sendable {
             let photo = registry.photos[position]
             return !ids.contains(photo.id) && (settings.includesShared || photo.area != .shared)
         }
-        // Asking takes long. A preview only needs them to find items again.
-        var cloudIDs: [String: String] = [:]
-        if request.isRun || !missing.isEmpty {
-            let unknown = registry.photos.lazy.filter { $0.cloudID == nil && $0.area != .shared && ids.contains($0.id) }.map(\.id).prefix(500)
-            for part in (new.map(\.id) + unknown).chunks(of: 100) {
-                try job.checkpoint()
-                cloudIDs.merge(try library.cloudIdentifiers(of: part)) { $1 }
-            }
-        }
         // The library was repaired or loaded again. All identifiers are different then, except for those in iCloud.
         var byCloudID: [String: Int] = [:]
         for position in missing { if let id = registry.photos[position].cloudID { byCloudID[id] = position } }
-        var foundAgain: Set<String> = []
-        for item in new {
-            guard let cloudID = cloudIDs[item.id], let position = byCloudID.removeValue(forKey: cloudID) else { continue }
-            if wasPresent.contains(registry.photos[position].id) { foundAgain.insert(item.id) }
-            registry.change(at: position) { $0.id = item.id }
+        var cloudIDs: [String: String] = [:], foundAgain: Set<String> = []
+        // Asking takes long, so this only does it as long as there is something to find. `identify` does the rest.
+        for part in new.map(\.id).chunks(of: 100) {
+            guard !byCloudID.isEmpty else { break }
+            try job.checkpoint()
+            for (id, cloudID) in try library.cloudIdentifiers(of: part) {
+                cloudIDs[id] = cloudID
+                guard let position = byCloudID.removeValue(forKey: cloudID) else { continue }
+                if wasPresent.contains(registry.photos[position].id) { foundAgain.insert(id) }
+                registry.change(at: position) { $0.id = id }
+            }
         }
         missing.removeAll { ids.contains(registry.photos[$0].id) }
         findFolders(of: sharedAlbums, besides: own)
@@ -384,6 +410,9 @@ private struct Look: Sendable {
             try add(item, cloudIDs[item.id], library, settings, &names)
         }
         addTheRest(settings)
+        // Most items of shared albums have none, so only the first run with them asks.
+        let isNew = Set(new.map(\.id))
+        unidentified = items.lazy.map(\.id).filter { id in registry[id].map { $0.cloudID == nil && ($0.area != .shared || isNew.contains(id)) } ?? false }
     }
 
     /// An album keeps the folder that its photos have already, also under a new name.

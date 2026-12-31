@@ -191,6 +191,7 @@ extension RunReport.Reason {
         case SourceError.offloaded: self = .onlineOnly
         case CloudError.stalled: self = .downloadStalled
         case CloudError.failed(let answer): self = .downloadFailed(answer)
+        case CloudError.busy(let busy): self = .downloadFailed(busy.answer)
         case CloudError.unavailable: self = .iCloudNotAvailable
         case CloudError.noSpace: self = .waitsForLocalSpace
         case SourceError.failed(_, let errno): self = .unreadable(errno: errno)

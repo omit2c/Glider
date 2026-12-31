@@ -192,17 +192,19 @@ public final class SystemPhotoLibrary: PhotoLibrary {
             throw PhotoError.missing
         }
         defer { request.end() }
-        do { try request.read(waiting: waiting, body) } catch let error as ResourceRequest.Failure { throw Self.failure(error.reason) }
+        do { try request.read(waiting: waiting, body) } catch let error as ResourceRequest.Failure {
+            throw CloudBusy(error.reason) ?? Self.failure(error.reason)
+        }
     }
 
     private static func failure(_ error: any Error) -> PhotoError {
         let error = error as NSError
-        // The text could contain a name.
-        guard error.domain == PHPhotosErrorDomain else { return .failed("\(error.domain) \(error.code)") }
+        guard error.domain == PHPhotosErrorDomain else { return .failed(CloudBusy.describe(error)) }
         return switch PHPhotosError.Code(rawValue: error.code) {
         case .networkAccessRequired: .onlyInICloud
         case .accessUserDenied, .accessRestricted: .noAccess
-        default: .failed("Photos \(error.code)")
+        // With what is behind it, because the code of Photos alone says little about iCloud.
+        default: .failed(CloudBusy.describe(error).replacing("\(PHPhotosErrorDomain) ", with: "Photos "))
         }
     }
 }

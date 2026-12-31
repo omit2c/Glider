@@ -31,17 +31,22 @@ final class CloudSession: Sendable {
         var kept: [RunReport.Item: RunReport.KeptReason] = [:]
         /// Photos that were here all the time or were fetched already.
         var photos: Set<RelativePath> = []
-        /// How many files in a row could not be fetched.
-        var failures = 0
+        var pauses: CloudPauses
+        /// Full paths of what iCloud did not deliver to the last backup, and of what gets its second chance in this one.
+        var failedBefore: Set<RelativePath> = []
     }
 
     let access: any CloudAccess
     let mode: CloudMode
-    private let state = Mutex(State())
+    /// So many files in a row, and iCloud does not answer at all.
+    let maximumFailures: Int
+    private let state: Mutex<State>
 
-    init(access: any CloudAccess, mode: CloudMode) {
+    init(access: any CloudAccess, mode: CloudMode, pauses: [Duration], maximumFailures: Int) {
         self.access = access
         self.mode = mode
+        self.maximumFailures = maximumFailures
+        state = Mutex(State(pauses: CloudPauses(pauses)))
     }
 
     /// Only the first plan of a run counts.
@@ -90,7 +95,7 @@ final class CloudSession: Sendable {
             $0.downloads[path]?.arrived = .now
             $0.downloads[path]?.size = size
             $0.downloaded.add(.file, size: size)
-            $0.failures = 0
+            $0.pauses.arrived(limit: maximumFailures)
         }
     }
 
@@ -99,22 +104,36 @@ final class CloudSession: Sendable {
     /// False if it was here before, and only the copy at the destination had to be made again.
     func photoArrived(_ path: RelativePath, size: Int64) -> Bool {
         state.withLock {
-            $0.failures = 0
+            $0.pauses.arrived(limit: maximumFailures)
             guard $0.photos.insert(path).inserted else { return false }
             $0.downloaded.add(.file, size: size)
             return true
         }
     }
 
-    func failed(_ item: RunReport.Item) {
+    /// `isFinal` if the file was tried several times or for a long time. Without a round, nobody has asked iCloud for it.
+    func failed(_ item: RunReport.Item, _ error: CloudError, round: Int?, isFinal: Bool) {
         state.withLock {
             $0.downloads[item.fullPath] = nil
             $0.kept[item] = nil
-            $0.failures += 1
+            guard let round else { return }
+            var failure = CloudPauses.Failure(isFinal: isFinal, isKnown: $0.failedBefore.contains(item.fullPath))
+            if case .busy(let busy) = error { failure.busy = busy }
+            $0.pauses.failed(failure, round: round, limit: maximumFailures)
         }
     }
 
-    var failuresInARow: Int { state.withLock { $0.failures } }
+    // MARK: Pauses
+
+    func ask() -> CloudPauses.Answer { state.withLock { $0.pauses.ask() } }
+    func finished(round: Int) { state.withLock { $0.pauses.finished(round: round) } }
+    /// False once a pause has begun since then.
+    func isCurrent(round: Int) -> Bool { state.withLock { $0.pauses.round == round } }
+    /// iCloud was away for a while, and it is worth asking again for what did not arrive.
+    var isBack: Bool { state.withLock { $0.pauses.round > 0 && !$0.pauses.isGivenUp } }
+
+    var failedBefore: Set<RelativePath> { state.withLock { $0.failedBefore } }
+    func noteFailures(_ paths: some Sequence<RelativePath> & Sendable) { state.withLock { $0.failedBefore.formUnion(paths) } }
 
     /// Present only if Glider may release the file: the preset says so, the file was offloaded before the
     /// run, and Glider started the download itself.

@@ -246,6 +246,13 @@ extension Catalog {
         return try PhotoRegistry(photos, token: database.query("SELECT token FROM photo_library") { $0.optionalBlob(0) }.first ?? nil)
     }
 
+    /// By the identifiers on this Mac.
+    func save(cloudIDs: [String: String]) throws {
+        try database.transaction {
+            for (id, cloudID) in cloudIDs { try database.run("UPDATE photo SET cloud_id = ? WHERE local_id = ?", [cloudID, id]) }
+        }
+    }
+
     /// Saves what has changed, all of it or nothing.
     func save(_ registry: PhotoRegistry) throws {
         try database.transaction {

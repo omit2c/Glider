@@ -119,6 +119,7 @@ import Observation
         if isPaused { return .paused }
         if progress.phase == .waitingForDestination { return .destination }
         if progress.phase == .waitingForSpace { return .space }
+        if progress.phase == .waitingForICloud { return .iCloud }
         let isIdle = progress.bytesPerSecond < 1 && estimate.filesPerSecond.map { $0 < 0.1 } ?? true
         return progress.phase == .copying && progress.downloadsRunning > 0 && isIdle ? .iCloud : nil
     }

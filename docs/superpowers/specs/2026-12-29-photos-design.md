@@ -155,7 +155,7 @@ An item is known by its identifier, not by its path.
 - Edits are recognized by the date of the edit.
 - Photos confirms deletions through its list of changes since the last backup. If that list has expired or belongs to another library, nothing counts as deleted.
 - Items that are missing without confirmation are only listed. They do not make a backup incomplete and do not hold up retention. The list offers **Treat as Deleted**.
-- An item with a new identifier on this Mac, for example after the library was repaired, is found again by its iCloud identifier and keeps its paths.
+- An item with a new identifier on this Mac, for example after the library was repaired, is found again by its iCloud identifier and keeps its paths. Asking for these identifiers takes long. So Glider does that during the copies, 100 at a time, and saves each part. The end of a backup waits up to 2 minutes for the rest, and the next backup goes on there. An item whose identifier is not known yet cannot be found again. If 500 items in a row have none, the library is most likely not in iCloud, and Glider stops asking in this run.
 - If most of the known items are missing even so, Glider takes it for another library. Unlike for files, it then copies nothing new either, or a whole second library would end up in the same backup. It asks: **Same Library**, which goes on and copies what is new, or a new preset for the other one.
 - The limits for many changes are the same as for files. The files of one item are published together as far as possible, and an item counts as backed up only when all its files are.
 
@@ -171,7 +171,7 @@ In the catalog this is a backup with omissions like any other, with one reason f
 
 Items of shared albums have no announced size. They come last and one at a time, and only while 1 GB more than the reserve is free.
 
-A download without any progress for 5 minutes is cancelled and tried again later. After several failures in a row, the backup stops asking iCloud, as it does for files.
+A download without any progress for 5 minutes is cancelled and tried again later. After several failures in a row, or if iCloud is busy, the backup pauses the downloads and tries again, as it does for files. See [0004](../../decisions/0004-icloud-release.md).
 
 Photos that failed to download come last in the next backup. Otherwise a few of them could keep all others waiting for good.
 

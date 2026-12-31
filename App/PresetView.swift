@@ -260,6 +260,8 @@ struct JobView: View {
                 Text("Glider keeps looking for the destination and goes on by itself.").foregroundStyle(.secondary)
             } else if progress.phase == .waitingForSpace {
                 Text("macOS frees the space of downloaded photos after a while. Glider goes on by itself then.").foregroundStyle(.secondary)
+            } else if progress.phase == .waitingForICloud {
+                Text("iCloud delivers nothing right now. Glider asks again after a pause and goes on by itself.").foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)

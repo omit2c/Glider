@@ -26,7 +26,7 @@ public protocol PhotoLibrary: Sendable {
     func isLocal(_ file: PhotoFile, of item: String) throws -> Bool
     /// Hands out the contents in pieces. Throws `PhotoError.onlyInICloud` if it would have to download them and may not.
     /// As long as nothing arrives, it calls `waiting` at least every second, with the time since the last sign of life. An
-    /// error from `waiting` or `body` ends the request and is passed on.
+    /// error from `waiting` or `body` ends the request and is passed on. Throws `CloudBusy` if iCloud wants fewer requests.
     func read(
         _ file: PhotoFile, of item: String, downloading: Bool, waiting: (Duration) throws -> Void, _ body: (Data) throws -> Void
     ) throws

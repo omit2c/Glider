@@ -153,6 +153,9 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(job.bottleneck == .space && other.job != nil)
         await fixture.wait(other)
         #expect(other.status == .complete)
+        progress.phase = .waitingForICloud
+        job.update(progress)
+        #expect(job.bottleneck == .iCloud)
     }
 
     @Test func aDestinationThatIsAwayDoesNotHoldUpOthers() async throws {
