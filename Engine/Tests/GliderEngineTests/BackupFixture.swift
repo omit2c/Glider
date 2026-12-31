@@ -10,15 +10,17 @@ final class BackupFixture: Sendable {
     let root: URL
     private let preset: Mutex<Preset>
     let cloud: FakeCloud
-    var source: URL { root.appending(path: "source") }
+    let source: URL
     var catalogs: URL { root.appending(path: "catalogs") }
     var presetFile: URL { root.appending(path: "preset.json") }
 
-    init(_ strategy: Strategy, destination: URL? = nil) throws {
+    /// `folder` is where the source lies in the temporary folder.
+    init(_ strategy: Strategy, destination: URL? = nil, folder: String = "source") throws {
         setenv("GLIDER_NO_FLUSH", "1", 1)
         root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "backup-\(UUID().uuidString)")
         cloud = FakeCloud(storage: root.appending(path: "cloud"))
-        let source = root.appending(path: "source"), target = destination ?? root.appending(path: "destination")
+        source = root.appending(path: folder)
+        let target = destination ?? root.appending(path: "destination")
         for folder in [source, target, root.appending(path: "catalogs")] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }

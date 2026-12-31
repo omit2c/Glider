@@ -62,7 +62,7 @@ struct PreviewSheet: View {
                         Spacer()
                     }
                 } else {
-                    CategoryList(categories(result), counts: result.counts, selection: $selection) { ($0.title(isPhotos: isPhotos), $0.symbol) } rows: { category in
+                    CategoryList(categories(result), counts: result.counts, selection: $selection) { ($0.title(isPhotos: isPhotos, cloud), $0.symbol(cloud)) } rows: { category in
                         rows(result, category)
                     }
                 }
@@ -73,6 +73,7 @@ struct PreviewSheet: View {
     }
 
     private var isPhotos: Bool { preview.model.isPhotos }
+    private var cloud: String { Texts.cloud(preview.model.preset) }
 
     private func categories(_ result: PreviewModel.Result) -> [PreviewModel.Category] {
         PreviewModel.Category.allCases.filter { result.counts[$0, default: 0] > 0 }
@@ -81,7 +82,7 @@ struct PreviewSheet: View {
     @ViewBuilder private func rows(_ result: PreviewModel.Result, _ category: PreviewModel.Category) -> some View {
         if let rows = result.rows[category] {
             CategoryRows(rows, count: result.counts[category] ?? 0, explanation: category.explanation(isPhotos: isPhotos), total: category.total(result.summary)) { row in
-                ItemIcon(symbol: category.hasUnknownKinds && !(isPhotos && category == .excluded) ? category.symbol : row.isFolder ? "folder" : isPhotos ? "photo" : "doc")
+                ItemIcon(symbol: category.hasUnknownKinds && !(isPhotos && category == .excluded) ? category.symbol(cloud) : row.isFolder ? "folder" : isPhotos ? "photo" : "doc")
                 PathText(path: row.path)
             }
         }
@@ -293,7 +294,7 @@ private struct HoldBanner: View {
 }
 
 extension PreviewModel.Category {
-    func title(isPhotos: Bool) -> LocalizedStringKey {
+    func title(isPhotos: Bool, _ cloud: String) -> LocalizedStringKey {
         switch self {
         case .outOfScope where isPhotos: "Not found"
         case .removed where isPhotos: "Deleted in Photos"
@@ -303,7 +304,7 @@ extension PreviewModel.Category {
         case .toVerify: "To compare"
         case .toRepair: "To repair"
         case .removed: "Deleted on this Mac"
-        case .onlineOnly: "Only in iCloud"
+        case .onlineOnly: "Only in \(cloud)"
         case .excluded: "Excluded"
         case .outOfScope: "No longer included"
         case .unconfirmed: "Not found"
@@ -312,7 +313,8 @@ extension PreviewModel.Category {
         }
     }
 
-    var symbol: String {
+    /// Apple wants its own symbol only for iCloud.
+    func symbol(_ cloud: String) -> String {
         switch self {
         case .new: "plus.circle"
         case .changed: "pencil.circle"
@@ -320,7 +322,7 @@ extension PreviewModel.Category {
         case .toVerify: "equal.circle"
         case .toRepair: "bandage"
         case .removed: "minus.circle"
-        case .onlineOnly: "icloud"
+        case .onlineOnly: cloud == CloudService.iCloud.name ? "icloud" : "cloud"
         case .excluded: "nosign"
         case .outOfScope: "tray"
         case .unconfirmed: "questionmark.circle"

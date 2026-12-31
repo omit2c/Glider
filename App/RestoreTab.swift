@@ -103,7 +103,7 @@ private struct BrowserView: View {
             }
             if !browser.missing.isEmpty, browser.results == nil {
                 Button { showsMissing = true } label: { Notice("\(browser.missing.count) files missing", .warning) }
-                    .popover(isPresented: $showsMissing) { MissingFiles(items: browser.missing) }
+                    .popover(isPresented: $showsMissing) { MissingFiles(items: browser.missing, preset: model.preset) }
             }
             if browser.states.count > 1 {
                 Picker("State", selection: Binding { browser.run?.id } set: { id in
@@ -289,6 +289,7 @@ private struct LookProgress: View {
 
 private struct MissingFiles: View {
     let items: [OmittedItem]
+    let preset: Preset
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -297,7 +298,7 @@ private struct MissingFiles: View {
             List(items.prefix(500)) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     PathText(path: item.path)
-                    Text(Texts.omission(item.code)).font(.caption).foregroundStyle(.secondary)
+                    Text(Texts.omission(item.code, preset.cloudService(of: item.path))).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }

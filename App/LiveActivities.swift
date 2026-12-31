@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import GliderEngine
 import GliderState
 import Observation
 
@@ -24,7 +25,7 @@ import Observation
             // The progress changes several times a second. This also skips jobs that are over right away.
             try? await Task.sleep(for: .seconds(1))
             let jobs = withObservationTracking {
-                app.presets.compactMap { model in model.job.map { (JobAttributes(preset: model.id, name: model.preset.name), state($0)) } }
+                app.presets.compactMap { model in model.job.map { (JobAttributes(preset: model.id, name: model.preset.name), state($0, model.preset)) } }
             } onChange: { continuation.yield() }
             await show(jobs)
         }
@@ -51,9 +52,9 @@ import Observation
         }
     }
 
-    private static func state(_ job: Job) -> JobAttributes.ContentState {
+    private static func state(_ job: Job, _ preset: Preset) -> JobAttributes.ContentState {
         JobAttributes.ContentState(
-            phase: job.isStopping ? String(localized: "Stopping…") : Texts.phase(job),
+            phase: job.isStopping ? String(localized: "Stopping…") : Texts.phase(job, of: preset),
             percent: job.share.map { Int($0 * 100) },
             timeLeft: job.bottleneck == nil ? job.estimate.remaining.map(Texts.timeLeft) : nil,
             hold: job.bottleneck.map {
@@ -61,7 +62,7 @@ import Observation
                 case .paused: "pause.fill"
                 case .destination: "externaldrive.fill"
                 case .space: "internaldrive.fill"
-                case .iCloud: "icloud.fill"
+                case .iCloud: preset.cloudServices == [.iCloud] ? "icloud.fill" : "cloud.fill"
                 }
             })
     }

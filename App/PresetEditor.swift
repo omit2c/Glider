@@ -12,6 +12,7 @@ struct PresetEditor: View {
     @State private var failure: String?
     @State private var showsIssues = false
     @State private var isLoadingCloud = false
+    @State private var oneDrives: [CloudFolder] = []
     @State private var retentionPlan: CleanupPlan?
     @State private var asksAboutNewSet = false
 
@@ -49,6 +50,7 @@ struct PresetEditor: View {
             footer
         }
         .frame(width: 580, height: 640)
+        .task { oneDrives = await app.oneDriveFolders() }
         .confirmationDialog("Start a new backup?", isPresented: $asksAboutNewSet) {
             Button("Save and Start New") { save() }
         } message: {
@@ -94,12 +96,14 @@ struct PresetEditor: View {
                         // Glider can only open what is chosen in the panel, so each of these opens it at the right place.
                         Button("iCloud Drive…") { Task { await choose(from: CloudFolder.driveURL) } }
                         Button("App Folders in iCloud Drive…") { Task { await chooseAppFolders() } }
+                        Button("OneDrive…") { Task { await choose(from: CloudFolder.storage) } }
                         Divider()
                         Button("Desktop…") { Task { await choose(from: Sandbox.home.appending(path: "Desktop")) } }
                         Button("Documents…") { Task { await choose(from: Sandbox.home.appending(path: "Documents")) } }
                     } else {
                         Button("iCloud Drive") { Task { await addCloud(withApps: false) } }
                         Button("iCloud Drive With App Folders") { Task { await addCloud(withApps: true) } }
+                        ForEach(oneDrives) { folder in Button { Task { await add(folder) } } label: { Text(verbatim: folder.displayName) } }
                         Divider()
                         Button("Desktop") { add([.desktopDirectory]) }
                         Button("Documents") { add([.documentDirectory]) }
@@ -220,13 +224,14 @@ struct PresetEditor: View {
 
     private var cloud: some View {
         // Glider cannot remove a download from Photos, so there is nothing to choose about that.
-        let title: LocalizedStringKey = draft.isPhotos ? "Photos in iCloud" : "Files in iCloud"
+        let services = Texts.cloud(draft.preset)
+        let title: LocalizedStringKey = draft.isPhotos ? "Photos in iCloud" : "Files in \(services)"
         return Section(title) {
             Picker(title, selection: $draft.preset.cloudMode) {
                 ForEach(draft.isPhotos ? [CloudMode.saveSpace, .localOnly] : CloudMode.allCases, id: \.self) { mode in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Texts.cloudMode(mode, isPhotos: draft.isPhotos))
-                        Text(Texts.explanation(mode, isPhotos: draft.isPhotos)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(Texts.explanation(mode, isPhotos: draft.isPhotos, services)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     .tag(mode)
                 }
@@ -286,10 +291,23 @@ struct PresetEditor: View {
             let folders = try await app.cloudFolders()
             try draft.addSources(for: withApps ? folders : folders.filter(\.isDrive))
             if withApps { draft.preset.includesCloudApps = true }
-            let locked = folders.filter { $0.problem != nil && (withApps || $0.isDrive) }
-            failure = locked.isEmpty ? nil : String(
-                localized: "Glider has no access to \(locked.map(\.displayName).formatted(.list(type: .and))). Allow it in System Settings under Privacy & Security.")
+            explain(locked: folders.filter { $0.problem != nil && (withApps || $0.isDrive) })
         } catch { failure = String(localized: "iCloud Drive cannot be read. \(Texts.error(error))") }
+    }
+
+    private func add(_ account: CloudFolder) async {
+        isLoadingCloud = true
+        defer { isLoadingCloud = false }
+        do {
+            let folder = try await app.check(account)
+            try draft.addSources(for: [folder])
+            explain(locked: folder.problem == nil ? [] : [folder])
+        } catch { failure = Texts.error(error) }
+    }
+
+    private func explain(locked: [CloudFolder]) {
+        failure = locked.isEmpty ? nil : String(
+            localized: "Glider has no access to \(locked.map(\.displayName).formatted(.list(type: .and))). Allow it in System Settings under Privacy & Security.")
     }
 
     private func move(_ source: Preset.Source) async {
@@ -343,7 +361,7 @@ private struct AdvancedSection: View {
             DisclosureGroup("Advanced", isExpanded: $isExpanded) {
                 limit("Small files at once", $preset.concurrency.smallCopies, start: 8)
                 limit("Large files at once", $preset.concurrency.largeCopies, start: 1)
-                limit("Downloads from iCloud at once", $preset.concurrency.downloads, start: 4)
+                limit("Downloads from \(Texts.cloud(preset)) at once", $preset.concurrency.downloads, start: 4)
                 if !isPhotos { gigabytes("Space for downloads", $preset.downloadBudget, Preset.defaultDownloadBudget) }
                 gigabytes("Always keep free on this Mac", $preset.freeSpaceReserve, Preset.defaultFreeSpaceReserve)
                 if !isPhotos {

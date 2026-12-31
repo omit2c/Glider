@@ -171,6 +171,7 @@ struct CopyPhase: Sendable {
         try await backUpOnline(late.filter { !$0.isPhoto })
         try await backUpPhotos(photos + late.filter(\.isPhoto))
         try await retryFailedDownloads()
+        try await retryRefusedReleases()
         for (source, entries) in deletions { try await remove(entries, of: source) }
         try await ledger.commitAll()
     }

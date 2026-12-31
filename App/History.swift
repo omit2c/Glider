@@ -108,7 +108,7 @@ struct RunSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             PathText(path: row.path)
                             if let code = result.reasons[row.path], category == .missing {
-                                Text(Texts.omission(code)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(Texts.omission(code, details.model.preset.cloudService(of: row.path))).font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                         .showsInFinder(row.path, of: details.model.preset)

@@ -517,6 +517,11 @@ import Observation
     /// Folders that Finder shows in iCloud Drive. The first call makes macOS ask for access.
     public func cloudFolders() async throws -> [CloudFolder] { try await Blocking.run { try CloudFolder.visible() } }
 
+    /// The folders of all OneDrive accounts on this Mac. Does not ask for access yet.
+    public func oneDriveFolders() async -> [CloudFolder] { (try? await Blocking.run { CloudFolder.oneDrives() }) ?? [] }
+    /// The first call for a service makes macOS ask for access.
+    public func check(_ folder: CloudFolder) async throws -> CloudFolder { try await Blocking.run { folder.checked() } }
+
     /// Everything that the preset leaves out now.
     public func excludedFiles(of model: PresetModel) -> CleanupAction { model.preset.excludedFiles(profiles: profiles) }
 

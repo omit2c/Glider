@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// What the copy phase needs for files in iCloud, as long as the destination is there.
+/// What the copy phase needs for files in iCloud or another service, as long as the destination is there.
 struct CloudLane: Sendable {
     let session: CloudSession
     /// One thread for each download at once.
@@ -21,8 +21,10 @@ struct CloudLane: Sendable {
     let spacePatience: Duration
     /// Work whose contents were on this Mac during the scan and are not any more.
     let late = LateJobs()
-    /// Files that iCloud did not deliver.
-    let failures = FailedDownloads()
+    /// Files that did not arrive.
+    let failures = SecondChances<(work: CopyPhase.Work, reason: RunReport.Reason)>()
+    /// Files that are backed up, but that macOS did not want to release yet.
+    let refusals = SecondChances<Refusal>()
     /// Nothing is copied any more that is on this Mac already.
     let isAlone = Flag()
 
@@ -72,25 +74,31 @@ extension CloudLane {
         func set() { value.withLock { $0 = true } }
     }
 
-    /// They get a second chance in the end if iCloud was only away for a while.
-    final class FailedDownloads: Sendable {
+    struct Refusal: Sendable {
+        let item: RunReport.Item
+        let version: Catalog.Version
+        let source: ScanSource
+    }
+
+    /// What is tried once more in the end, because the service may only have been away for a while.
+    final class SecondChances<Item: Sendable>: Sendable {
         private struct State {
             var isOpen = true
-            var found: [(work: CopyPhase.Work, reason: RunReport.Reason)] = []
+            var found: [Item] = []
         }
 
         private let state = Mutex(State())
 
-        /// False if the file had its second chance.
-        func add(_ work: CopyPhase.Work, _ reason: RunReport.Reason) -> Bool {
+        /// False if it had its second chance.
+        func add(_ item: Item) -> Bool {
             state.withLock { state in
                 guard state.isOpen else { return false }
-                state.found.append((work, reason))
+                state.found.append(item)
                 return true
             }
         }
 
-        func close() -> [(work: CopyPhase.Work, reason: RunReport.Reason)] {
+        func close() -> [Item] {
             state.withLock { state in
                 defer { state = State(isOpen: false) }
                 return state.found
@@ -99,7 +107,7 @@ extension CloudLane {
     }
 }
 
-/// Something that needs contents from iCloud, or was fetched before the destination was lost.
+/// Something that needs contents from a service, or was fetched before the destination was lost.
 struct CloudJob: Sendable {
     enum Work: Sendable {
         case file(CopyPhase.Work)
@@ -296,7 +304,7 @@ extension CopyPhase {
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
             switch error {
-            case CloudError.stalled, CloudError.failed, CloudError.busy: if cloud.failures.add(work, reason) { return }
+            case CloudError.stalled, CloudError.failed, CloudError.busy: if cloud.failures.add((work, reason)) { return }
             default: break
             }
             portion.finish()
@@ -333,15 +341,16 @@ extension CopyPhase {
         try await fetch(work.reportItem, .file, in: work.source, share)
     }
 
-    /// Returns once the contents are on this Mac. Whatever hangs here is iCloud and not the destination.
+    /// Returns once the contents are on this Mac. Whatever hangs here is the service and not the destination.
     /// A folder has to be a package, which macOS fetches as a whole.
     /// `size` is what the catalog knows of a package, or nothing.
     func fetch(
         _ item: RunReport.Item, _ kind: FileKind, size: Int64 = 0, in source: Source, _ share: DownloadShare
     ) async throws {
+        let service = cloud.session.service(of: item.fullPath)
         while true {
-            let round = try await askICloud()
-            defer { if let round { cloud.session.finished(round: round) } }
+            let round = try await ask(service)
+            defer { if let round { cloud.session.finished(service, round: round) } }
             func failed(_ error: CloudError, isFinal: Bool) -> CloudError {
                 cloud.session.failed(item, error, round: round, isFinal: isFinal)
                 return error
@@ -362,22 +371,27 @@ extension CopyPhase {
     /// While the file was waiting for a thread.
     private struct PauseBegan: Error {}
 
-    /// Waits as long as iCloud needs a pause. Returns the number of the round, which has to be finished in the end, or nothing
-    /// if iCloud does not answer any more.
-    func askICloud() async throws -> Int? {
+    /// Waits as long as the service needs a pause. Returns the number of the round, which has to be finished in the end, or
+    /// nothing if the service does not answer any more.
+    func ask(_ service: CloudService) async throws -> Int? {
         var wasPaused = false
         while true {
             try await gate.wait()
-            switch cloud.session.ask() {
+            // Another service may be the one that is waited for.
+            let hasOthers = cloud.session.hasSeveralServices
+            func goOn() {
+                if wasPaused || hasOthers { meter.change { if $0.phase == .waitingForICloud { $0.phase = .copying } } }
+            }
+            switch cloud.session.ask(service) {
             case .go(let round):
-                if wasPaused { meter.change { if $0.phase == .waitingForICloud { $0.phase = .copying } } }
+                goOn()
                 return round
             case .unavailable:
-                if wasPaused { meter.change { if $0.phase == .waitingForICloud { $0.phase = .copying } } }
+                goOn()
                 return nil
             case .pause(let left):
                 // Whatever is copied meanwhile is worth more to know.
-                if cloud.isAlone.isSet { meter.change { $0.phase = .waitingForICloud } }
+                if cloud.isAlone.isSet { meter.change { if !hasOthers || $0.downloadsRunning == 0 { $0.phase = .waitingForICloud } } }
                 wasPaused = true
                 try await Task.sleep(for: min(left, .seconds(1)))
             case .wait(let time): try await Task.sleep(for: time)
@@ -385,15 +399,16 @@ extension CopyPhase {
         }
     }
 
-    /// What iCloud did not deliver before a pause is asked for once more.
+    /// What did not arrive before a pause is asked for once more.
     func retryFailedDownloads() async throws {
-        let failures = cloud.failures.close()
+        var failures = cloud.failures.close()
+        let isBack = { [session = cloud.session] in session.isBack(session.service(of: $0)) }
+        let lost = failures.filter { !isBack($0.work.path) }
+        for work in lost.map(\.work) { ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter).finish() }
+        await ledger.omit(lost.map { .init(item: $0.work.reportItem, reason: $0.reason) })
+        failures.removeAll { !isBack($0.work.path) }
         guard !failures.isEmpty else { return }
-        guard cloud.session.isBack else {
-            for work in failures.map(\.work) { ProgressPortion(files: 1, bytes: work.item.contentSize, of: meter).finish() }
-            return await ledger.omit(failures.map { .init(item: $0.work.reportItem, reason: $0.reason) })
-        }
-        // If they fail again, it is about them and not about iCloud.
+        // If they fail again, it is about them and not about the service.
         cloud.session.noteFailures(failures.map(\.work.path))
         let jobs = failures.map { CloudJob(work: .file($0.work), isLate: true) }
         try await backUpOnline(jobs.filter { !$0.isPhoto })
@@ -408,7 +423,7 @@ extension CopyPhase {
         let facts = try source.access.facts(of: path, kind: kind)
         guard facts.isOffloaded else { return share.arrived(facts.size) }
         guard let round else { throw CloudError.unavailable }
-        guard session.isCurrent(round: round) else { throw PauseBegan() }
+        guard session.isCurrent(session.service(of: path), round: round) else { throw PauseBegan() }
         guard let url = source.access.folder?.url(of: path) else { throw CloudError.failed("name") }
         meter.log(.downloading(kind == .folder ? known : facts.size), path)
         let start = ContinuousClock.now
@@ -604,13 +619,29 @@ extension CopyPhase {
         }
     }
 
-    private func release(_ item: RunReport.Item, _ version: Catalog.Version, in source: ScanSource) async throws {
+    private func release(
+        _ item: RunReport.Item, _ version: Catalog.Version, in source: ScanSource, delays: [Duration]? = nil
+    ) async throws {
         let path = item.fullPath
         let release = CopyRelease(
             session: cloud.session, store: store, proof: cloud.proof, source: source, path: path, version: version,
             patience: cloud.releaseTime)
         if let doubt = try await doubt(release) { return keep(path, doubt) }
-        if let facts = try await self.release(release) { await ledger.noteRelease(of: item, facts) }
+        if let facts = try await self.release(release, orLater: .init(item: item, version: version, source: source), delays: delays) {
+            await ledger.noteRelease(of: item, facts)
+        }
+    }
+
+    /// The app of a service may have been closed and be back by now. If it still refuses the first file after a while, the
+    /// others get only one attempt.
+    func retryRefusedReleases() async throws {
+        let refusals = cloud.refusals.close()
+        guard let first = refusals.first else { return }
+        // Those of an earlier batch may still wait for their entry in the catalog.
+        try await ledger.commitAll()
+        try await release(first.item, first.version, in: first.source, delays: retryDelays)
+        let delays = cloud.session.isKept(first.item) ? [] : retryDelays
+        _ = try await concurrently(Array(refusals.dropFirst())) { try await release($0.item, $0.version, in: $0.source, delays: delays) }
     }
 
     /// A damaged copy is more than a reason to keep the local file: the backup does not have the contents.
@@ -625,9 +656,10 @@ extension CopyPhase {
     }
 
     /// Once the copy is confirmed. Returns what the source says afterwards, or nothing if the contents stay.
-    /// `isUnchanged` comes before each attempt.
+    /// `isUnchanged` comes before each attempt. `later` is for the end of the run, if macOS may only refuse for now.
     private func release(
-        _ release: CopyRelease, isUnchanged: () async throws -> Bool = { true }
+        _ release: CopyRelease, orLater later: CloudLane.Refusal? = nil, delays: [Duration]? = nil,
+        isUnchanged: () async throws -> Bool = { true }
     ) async throws -> FileFacts? {
         let session = cloud.session, path = release.path
         // Released right after its arrival, macOS fetches a file once more, by the same request.
@@ -635,7 +667,7 @@ extension CopyPhase {
             try await Task.sleep(until: arrived + cloud.settling, clock: .continuous)
         }
         var reason = RunReport.KeptReason.unfinished
-        for delay in [nil] + retryDelays {
+        for delay in [nil] + (delays ?? retryDelays) {
             if let delay { try await Task.sleep(for: delay) }
             try await gate.wait()
             guard try await isUnchanged() else {
@@ -658,6 +690,8 @@ extension CopyPhase {
             }
             guard reason.mayPass else { break }
         }
+        // It still counts as unfinished then.
+        if let later, reason.isRefusal, session.service(of: path).mayRefuseForNow, cloud.refusals.add(later) { return nil }
         keep(path, reason)
         return nil
     }

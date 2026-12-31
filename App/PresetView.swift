@@ -88,8 +88,8 @@ struct OverviewTab: View {
         Form {
             // First how the backup is doing, then what is wrong with it, and only then how it is set up.
             Section {
-                if let job = model.job { JobView(job: job, limit: model.preset.speedLimit) { app.stop(model) } } else { StatusHeader(model: model) }
-                if let log = model.log { ActivitySection(log: log) }
+                if let job = model.job { JobView(job: job, preset: model.preset, limit: model.preset.speedLimit) { app.stop(model) } } else { StatusHeader(model: model) }
+                if let log = model.log { ActivitySection(log: log, preset: model.preset) }
                 if !model.isBusy, model.preset.automation?.hasTrigger == true { NextBackup(model: model) }
             }
             if model.preset.photos != nil { PhotosAccessSection() }
@@ -226,6 +226,7 @@ private struct SetupSection: View {
 /// Progress of anything long, also used by the restore sheet.
 struct JobView: View {
     let job: Job
+    let preset: Preset
     var limit: SpeedLimit?
     let stop: () -> Void
 
@@ -233,7 +234,7 @@ struct JobView: View {
         let progress = job.progress
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(job.isStopping ? String(localized: "Stopping…") : Texts.phase(job)).font(.headline)
+                Text(job.isStopping ? String(localized: "Stopping…") : Texts.phase(job, of: preset)).font(.headline)
                 Spacer()
                 if job.isPaused {
                     Button("Resume") { job.resume() }
@@ -261,7 +262,7 @@ struct JobView: View {
             } else if progress.phase == .waitingForSpace {
                 Text("macOS frees the space of downloaded photos after a while. Glider goes on by itself then.").foregroundStyle(.secondary)
             } else if progress.phase == .waitingForICloud {
-                Text("iCloud delivers nothing right now. Glider asks again after a pause and goes on by itself.").foregroundStyle(.secondary)
+                Text("\(Texts.cloud(preset)) delivers nothing right now. Glider asks again after a pause and goes on by itself.").foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)
@@ -285,7 +286,7 @@ struct JobView: View {
         if [.copying, .makingAlbums, .checking].contains(progress.phase), let rate = limit?.rate(at: .now) {
             parts.append(String(localized: "limited to \(Texts.bytes(rate))/s"))
         }
-        if progress.downloadsRunning > 0 { parts.append(String(localized: "\(progress.downloadsRunning) downloads from iCloud")) }
+        if progress.downloadsRunning > 0 { parts.append(String(localized: "\(progress.downloadsRunning) downloads from \(Texts.cloud(preset))")) }
         if progress.errors > 0 { parts.append(String(localized: "\(progress.errors) problems")) }
         return parts
     }
@@ -409,7 +410,7 @@ struct OmissionsSection: View {
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
                                 PathText(path: item.path)
-                                Text(Texts.omission(item.code)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(Texts.omission(item.code, model.preset.cloudService(of: item.path))).font(.subheadline).foregroundStyle(.secondary)
                                 if item.hasOlderVersion {
                                     Text("The backup has an older version").font(.subheadline).foregroundStyle(.secondary)
                                 }
@@ -470,7 +471,7 @@ private struct ReportSection: View {
             if report.moved.count > 0 { LabeledContent("Moved within the backup", value: Texts.total(report.moved)) }
             if report.deleted.count > 0 { LabeledContent("Deleted on this Mac", value: Texts.total(report.deleted)) }
             LabeledContent("Unchanged", value: Texts.total(report.planned.unchanged))
-            if report.downloaded.files > 0 { LabeledContent("Downloaded from iCloud", value: Texts.total(report.downloaded)) }
+            if report.downloaded.files > 0 { LabeledContent("Downloaded from \(Texts.cloud(preset))", value: Texts.total(report.downloaded)) }
             // Also without a download, if an earlier backup was stopped before it got there.
             if report.photos == nil, report.downloaded.files + report.released.files > 0 { LabeledContent("Space freed again", value: Texts.total(report.released)) }
             if !report.times.isEmpty {
@@ -487,7 +488,7 @@ private struct ReportSection: View {
             if let failure = report.catalogExportFailure {
                 Notice("Other Macs cannot see this backup yet. The next one tries again. \(Texts.error(failure))", .info)
             }
-            PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value)) }, of: preset)
+            PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value, preset.cloudService(of: $0.key.fullPath))) }, of: preset)
             PathGroup("Damaged copies that were made again", report.repairedCopies.map(\.fullPath), of: preset)
             PathGroup("Missing copies that were made again", report.missingCopies.map(\.fullPath), of: preset)
             let missing = Set(model.missingPhotos)

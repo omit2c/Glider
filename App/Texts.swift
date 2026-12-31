@@ -57,7 +57,7 @@ enum Texts {
     // MARK: Presets
 
     @MainActor static func summary(of model: PresetModel) -> String {
-        if let job = model.job { return job.isStopping ? String(localized: "Stopping…") : phase(job) }
+        if let job = model.job { return job.isStopping ? String(localized: "Stopping…") : phase(job, of: model.preset) }
         switch model.status {
         case .working: return ""
         case .queued: return String(localized: "Waiting for another backup")
@@ -108,16 +108,19 @@ enum Texts {
         }
     }
 
-    static func explanation(_ mode: CloudMode, isPhotos: Bool) -> String {
+    /// "iCloud", or "iCloud or OneDrive" for a preset with folders from both.
+    static func cloud(_ preset: Preset) -> String { preset.cloudServices.map(\.name).formatted(.list(type: .or)) }
+
+    static func explanation(_ mode: CloudMode, isPhotos: Bool, _ cloud: String) -> String {
         if isPhotos {
             return mode == .localOnly
                 ? String(localized: "Downloads nothing. Photos that are only in iCloud are left out and listed.")
                 : String(localized: "Downloads photos that are only in iCloud. They stay in Photos until macOS removes them again to free up space. If this Mac gets full, Glider waits for that.")
         }
         return switch mode {
-        case .saveSpace: String(localized: "Downloads files that are only in iCloud, backs them up and removes the download again.")
-        case .keepLocal: String(localized: "Downloads files that are only in iCloud and leaves them on this Mac.")
-        case .localOnly: String(localized: "Downloads nothing. Files that are only in iCloud are left out and listed.")
+        case .saveSpace: String(localized: "Downloads files that are only in \(cloud), backs them up and removes the download again.")
+        case .keepLocal: String(localized: "Downloads files that are only in \(cloud) and leaves them on this Mac.")
+        case .localOnly: String(localized: "Downloads nothing. Files that are only in \(cloud) are left out and listed.")
         }
     }
 
@@ -267,12 +270,12 @@ enum Texts {
 
     // MARK: Jobs
 
-    @MainActor static func phase(_ job: Job) -> String {
+    @MainActor static func phase(_ job: Job, of preset: Preset) -> String {
         switch job.bottleneck {
         case .paused: return String(localized: "Paused")
         case .destination: return String(localized: "Waiting for the destination")
         case .space: return String(localized: "Waiting for space on this Mac")
-        case .iCloud: return String(localized: "Waiting for iCloud")
+        case .iCloud: return String(localized: "Waiting for \(cloud(preset))")
         case nil: break
         }
         switch (job.progress.phase, job.kind) {
@@ -285,7 +288,7 @@ enum Texts {
         case (.copying, _): return String(localized: "Copying")
         case (.waitingForDestination, _): return String(localized: "Waiting for the destination")
         case (.waitingForSpace, _): return String(localized: "Waiting for space on this Mac")
-        case (.waitingForICloud, _): return String(localized: "Waiting for iCloud")
+        case (.waitingForICloud, _): return String(localized: "Waiting for \(cloud(preset))")
         case (.makingAlbums, _): return String(localized: "Filling the folders of your albums")
         case (.finishing, _): return String(localized: "Finishing")
         case (.removing, _): return String(localized: "Removing old copies")
@@ -296,8 +299,9 @@ enum Texts {
     // MARK: Activity
 
     /// A short word for the kind of step, what happens, and a color for the word.
-    static func activity(_ entry: Activity) -> (tag: String, message: String, color: NSColor) {
+    static func activity(_ entry: Activity, of preset: Preset) -> (tag: String, message: String, color: NSColor) {
         let path = entry.path?.description ?? ""
+        var cloud: CloudService { entry.path.map(preset.cloudService) ?? .iCloud }
         func size(_ count: Int64) -> String { count > 0 ? " (\(bytes(count)))" : "" }
         func result(_ count: Int64, _ time: Duration) -> String {
             let seconds = time / .seconds(1)
@@ -306,7 +310,7 @@ enum Texts {
             return count >= 1_000_000 && seconds > 0 ? "\(bytes(count)), \(shown), \(bytes(Int64(Double(count) / seconds)))/s" : shown
         }
         switch entry.step {
-        case .phase(let phase): return (String(localized: "GLIDER"), activityPhase(phase), .systemBlue)
+        case .phase(let phase): return (String(localized: "GLIDER"), activityPhase(phase, of: preset), .systemBlue)
         case .paused: return (String(localized: "GLIDER"), String(localized: "Paused"), .systemBlue)
         case .resumed: return (String(localized: "GLIDER"), String(localized: "Going on"), .systemBlue)
         case .planned(let plan):
@@ -316,7 +320,7 @@ enum Texts {
                 String(localized: "\(plan.unchanged.files) unchanged"),
             ]
             return (String(localized: "SCAN"), parts.joined(separator: ", "), .systemBlue)
-        case .downloading(let count): return (String(localized: "DOWNLOAD"), String(localized: "Fetching \(path) from iCloud") + size(count), .systemCyan)
+        case .downloading(let count): return (String(localized: "DOWNLOAD"), String(localized: "Fetching \(path) from \(cloud.name)") + size(count), .systemCyan)
         case .downloaded(let count, let time): return (String(localized: "DOWNLOAD"), String(localized: "Fetched \(path): \(result(count, time))"), .systemCyan)
         case .comparing(let count): return (String(localized: "COMPARE"), String(localized: "Comparing \(path) with the backup") + size(count), .systemPurple)
         case .unchanged: return (String(localized: "COMPARE"), String(localized: "Unchanged: \(path)"), .systemPurple)
@@ -338,10 +342,10 @@ enum Texts {
             return (String(localized: "DELETE"), text, .systemOrange)
         case .recorded(let number): return (String(localized: "SAVE"), String(localized: "Batch \(number) is in the catalog"), .systemYellow)
         case .readingBack(let count): return (String(localized: "VERIFY"), String(localized: "Reading the copy of \(path) back") + size(count), .systemTeal)
-        case .released: return (String(localized: "RELEASE"), String(localized: "\(path) is only in iCloud again"), .systemTeal)
-        case .kept(let reason): return (String(localized: "RELEASE"), String(localized: "\(path) stays on this Mac: \(kept(reason))"), .systemOrange)
-        case .tryingAgain(let reason): return (String(localized: "RETRY"), String(localized: "Trying \(path) again: \(omission(reason.code))"), .systemOrange)
-        case .omitted(let reason): return (String(localized: "SKIP"), "\(path): \(omission(reason.code))", .systemRed)
+        case .released: return (String(localized: "RELEASE"), String(localized: "\(path) is only in \(cloud.name) again"), .systemTeal)
+        case .kept(let reason): return (String(localized: "RELEASE"), String(localized: "\(path) stays on this Mac: \(kept(reason, cloud))"), .systemOrange)
+        case .tryingAgain(let reason): return (String(localized: "RETRY"), String(localized: "Trying \(path) again: \(omission(reason.code, cloud))"), .systemOrange)
+        case .omitted(let reason): return (String(localized: "SKIP"), "\(path): \(omission(reason.code, cloud))", .systemRed)
         case .restored(let count): return (String(localized: "RESTORE"), String(localized: "Restored \(path)") + size(count), .systemGreen)
         case .notRestored(let problem): return (String(localized: "SKIP"), "\(path): \(restoreProblem(problem))", .systemRed)
         case .checked(let count): return (String(localized: "CHECK"), String(localized: "\(path) is intact") + size(count), .systemGreen)
@@ -350,7 +354,7 @@ enum Texts {
         }
     }
 
-    private static func activityPhase(_ phase: RunProgress.Phase) -> String {
+    private static func activityPhase(_ phase: RunProgress.Phase, of preset: Preset) -> String {
         switch phase {
         case .preparing: String(localized: "Preparing")
         case .recovering: String(localized: "Finishing what was interrupted")
@@ -359,7 +363,7 @@ enum Texts {
         case .copying: String(localized: "Copying")
         case .waitingForDestination: String(localized: "Waiting for the destination")
         case .waitingForSpace: String(localized: "Waiting for space on this Mac")
-        case .waitingForICloud: String(localized: "Waiting for iCloud")
+        case .waitingForICloud: String(localized: "Waiting for \(cloud(preset))")
         case .makingAlbums: String(localized: "Filling the folders of your albums")
         case .finishing: String(localized: "Finishing")
         case .removing: String(localized: "Removing old copies")
@@ -370,13 +374,13 @@ enum Texts {
     // MARK: Omissions
 
     /// Understands `RunReport.Reason.code`, which the catalog stores.
-    static func omission(_ code: String) -> String {
+    static func omission(_ code: String, _ cloud: CloudService) -> String {
         let parts = code.split(separator: ":", maxSplits: 1).map(String.init), detail = parts.count > 1 ? parts[1] : ""
         switch parts.first ?? "" {
-        case "onlineOnly": return String(localized: "Only in iCloud")
-        case "downloadStalled": return String(localized: "The download from iCloud did not finish")
-        case "downloadFailed": return String(localized: "iCloud could not deliver it (\(detail))")
-        case "iCloudNotAvailable": return String(localized: "iCloud did not answer")
+        case "onlineOnly": return String(localized: "Only in \(cloud.name)")
+        case "downloadStalled": return String(localized: "The download from \(cloud.name) did not finish")
+        case "downloadFailed": return String(localized: "\(cloud.name) could not deliver it (\(detail))")
+        case "iCloudNotAvailable": return String(localized: "\(cloud.name) did not answer")
         case "exceedsDownloadBudget": return String(localized: "Larger than the limit for downloads (\(bytes(Int64(detail) ?? 0)))")
         case "notEnoughLocalSpace": return String(localized: "Not enough space on this Mac to download it (\(bytes(Int64(detail) ?? 0)))")
         case "waitsForLocalSpace": return String(localized: "Not enough space on this Mac, the next backup goes on there")
@@ -405,14 +409,16 @@ enum Texts {
         code == EPERM || code == EACCES ? String(localized: "no permission") : String(cString: strerror(code))
     }
 
-    static func kept(_ reason: RunReport.KeptReason) -> String {
+    static func kept(_ reason: RunReport.KeptReason, _ cloud: CloudService) -> String {
         switch reason {
         case .wasLocal: String(localized: "It was on this Mac before")
         case .sourceChanged: String(localized: "It changed in the meantime")
         case .stillDownloading: String(localized: "macOS was still busy with it")
-        case .notUploaded: String(localized: "iCloud does not have its latest version yet")
+        case .notUploaded: String(localized: "\(cloud.name) does not have its latest version yet")
         case .copyNotConfirmed: String(localized: "The copy at the destination could not be confirmed")
         case .copyDamaged: String(localized: "The copy at the destination is damaged")
+        // The only other reason that is known to pass is an app that is closed.
+        case .refused(let answer) where cloud != .iCloud: String(localized: "macOS did not release it (\(answer)). \(cloud.name) may not be running")
         case .refused(let answer): String(localized: "macOS did not release it (\(answer))")
         case .unfinished: String(localized: "The backup ended first")
         }
@@ -589,7 +595,7 @@ enum Texts {
         switch error {
         case .missing(let path): String(localized: "“\(name(path))” is gone.")
         case .changed(let path): String(localized: "“\(name(path))” changed.")
-        case .offloaded(let path): String(localized: "“\(name(path))” is only in iCloud.")
+        case .offloaded(let path): String(localized: "“\(name(path))” is only online.")
         case .failed(let path, let code): String(localized: "“\(name(path))” cannot be read: \(errorText(code))")
         }
     }

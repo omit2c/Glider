@@ -1,9 +1,9 @@
 import Foundation
 
-/// A folder that Finder shows in iCloud Drive although it lies elsewhere: iCloud Drive itself, or the
-/// folder of an app.
+/// A folder of a cloud service: one that Finder shows in iCloud Drive although it lies elsewhere, which is iCloud Drive
+/// itself or the folder of an app, or the folder of a OneDrive account.
 public struct CloudFolder: Hashable, Sendable, Identifiable {
-    /// The name of the container, for example `iCloud~org~example~Notes`. It never changes.
+    /// The name of the container, for example `iCloud~org~example~Notes` or `OneDrive-Personal`. It never changes.
     public let id: String
     public let url: URL
     public let displayName: String
@@ -32,6 +32,38 @@ public struct CloudFolder: Hashable, Sendable, Identifiable {
             .sorted { ($0.isDrive ? 0 : 1, $0.displayName.lowercased(), $0.id) < ($1.isDrive ? 0 : 1, $1.displayName.lowercased(), $1.id) }
     }
 
+    /// Where macOS keeps the folders of other services than iCloud.
+    public static var storage: URL { Sandbox.home.appending(path: "Library/CloudStorage", directoryHint: .isDirectory) }
+
+    /// One for each OneDrive account of this user, and one for the shared libraries of an organization. Empty without
+    /// OneDrive.
+    ///
+    /// Opens none of them, because macOS would ask for access then. `checked` does that.
+    public static func oneDrives(in storage: URL = storage) -> [CloudFolder] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: storage.path)) ?? []
+        return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.compactMap { name in
+            let folder = storage.appending(path: name, directoryHint: .isDirectory)
+            var info = stat()
+            guard CloudService(path: folder.path) == .oneDrive, lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR
+            else { return nil }
+            return CloudFolder(id: name, url: folder, displayName: name, problem: nil)
+        }
+    }
+
+    /// The same folder, and whether it can be opened now. Blocks as long as macOS asks the user.
+    public func checked() -> CloudFolder { CloudFolder(id: id, url: url, displayName: displayName, problem: Self.problem(at: url)) }
+
+    private init(id: String, url: URL, displayName: String, problem: Int32?) {
+        (self.id, self.url, self.displayName, self.problem) = (id, url, displayName, problem)
+    }
+
+    private static func problem(at folder: URL) -> Int32? {
+        let opened = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard opened >= 0 else { return errno }
+        close(opened)
+        return nil
+    }
+
     /// The folder that Finder shows in iCloud Drive for this one, if it is one.
     init?(at folder: URL, in container: URL = container) {
         let parts = folder.resolvingSymlinksInPath().pathComponents, start = container.resolvingSymlinksInPath().pathComponents
@@ -50,9 +82,7 @@ public struct CloudFolder: Hashable, Sendable, Identifiable {
         id = name
         // An app shares only this part of its container.
         url = name == Self.drive ? folder : folder.appending(path: "Documents", directoryHint: .isDirectory)
-        let opened = open(url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        problem = opened >= 0 ? nil : errno
-        if opened >= 0 { close(opened) }
+        problem = Self.problem(at: url)
         // An app that has stored nothing yet.
         if problem == ENOENT { return nil }
         if name == Self.drive {

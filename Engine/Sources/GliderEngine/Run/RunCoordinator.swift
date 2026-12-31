@@ -129,7 +129,7 @@ public final class RunCoordinator: Sendable {
         self.stallLimit = stallLimit
         // Nobody can release what Photos has downloaded.
         self.cloud = CloudSession(
-            access: cloud, mode: preset.photos != nil && preset.cloudMode == .saveSpace ? .keepLocal : preset.cloudMode,
+            access: cloud, mode: preset.photos != nil && preset.cloudMode == .saveSpace ? .keepLocal : preset.cloudMode, preset: preset,
             pauses: patience.iCloud, maximumFailures: 3 * max(4, Self.downloadThreads(preset)))
         openSource = Mutex(RunPlaces.opener(photos, patience: patience.photos))
         self.connect = connect

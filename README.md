@@ -5,14 +5,14 @@
 
 # Glider
 
-Glider is a native macOS backup app for iCloud Drive, other folders and the Photos library. It copies many files at once, skips folders like `node_modules` and keeps every backed-up file readable in Finder.
+Glider is a native macOS backup app for iCloud Drive, OneDrive, other folders and the Photos library. It copies many files at once, skips folders like `node_modules` and keeps every backed-up file readable in Finder.
 
 ![A preset in Glider](docs/images/overview.png)
 
 ## What it does
 
 - Keeps earlier versions, mirrors a folder or only adds files. You choose for each preset.
-- Backs up files that are only in iCloud, and gives the space back afterwards.
+- Backs up files that are only in iCloud or OneDrive, and gives the space back afterwards.
 - Runs on a schedule or when the drive or server is connected, and continues after an interruption.
 - Restores single files, folders or everything, also on a new Mac.
 - Reads a small part of the copies again after each backup and tells you if one is damaged.
@@ -41,6 +41,8 @@ If Glider says that it cannot be updated from where it is, macOS is running a hi
 What was tested, and how, is in the [acceptance report](docs/acceptance.md). Two points in it are still open. A restore was only checked on the same Mac with a new identity, not on a second Mac or in another user account. And how automatic backups behave when the Mac sleeps, when the server goes away and after login is only covered by tests with a simulated system.
 
 Photo backups came with 0.2. They were tried with one library and up to 500 photos and videos at a time, not with a whole library. A library of 100,000 items and an iCloud that limits the downloads were only simulated. Videos in shared albums and more than one shared album were not tried with a real library.
+
+OneDrive is new in 0.5. Downloading files and freeing their space was measured with a few small files of one work or school account, not yet with a whole backup. A OneDrive that is closed or away was only simulated. See the [measurements](docs/decisions/0008-onedrive.md).
 
 Known limits:
 

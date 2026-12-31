@@ -95,8 +95,8 @@ extension CopyPhase {
         let room = CopyRoom(bytes: limit, isDownload: cloudMode != .localOnly)
         var attempts = 0
         try await backUp(work, share, portion) {
-            guard let round = try await askICloud() else { throw CloudError.unavailable }
-            defer { cloud.session.finished(round: round) }
+            guard let round = try await ask(.iCloud) else { throw CloudError.unavailable }
+            defer { cloud.session.finished(.iCloud, round: round) }
             attempts += 1
             do {
                 let copy = try await stage(work, portion, room)

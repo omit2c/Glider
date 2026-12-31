@@ -60,8 +60,8 @@ struct RestoreSheet: View {
         case .confirming(let plan): RestorePlanView(restore: restore, plan: plan)
         case .restoring(let job):
             VStack(spacing: 16) {
-                JobView(job: job) { job.stop() }
-                ActivitySection(log: job.log)
+                JobView(job: job, preset: restore.model.preset) { job.stop() }
+                ActivitySection(log: job.log, preset: restore.model.preset)
             }
             .padding(24)
         case .done(let report): RestoreResult(report: report)
@@ -136,7 +136,7 @@ private struct RestorePlanView: View {
             if !plan.substitutes.isEmpty || !plan.omitted.isEmpty || !plan.gone.isEmpty {
                 Section("Not as in the Original") {
                     group("Older version instead of the missing one", plan.substitutes.map { ("\($0.version.path)", Texts.recent($0.date)) })
-                    group("Not in this state", plan.omitted.map { ("\($0.path)", Texts.omission($0.reason)) })
+                    group("Not in this state", plan.omitted.map { ("\($0.path)", Texts.omission($0.reason, restore.model.preset.cloudService(of: $0.path))) })
                     group("No longer kept", plan.gone.map { ("\($0.path)", "") })
                 }
             }

@@ -139,12 +139,12 @@
         }
       }
     },
-    "%@ is only in iCloud again" : {
+    "%@ is only in %@ again" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ist wieder nur in iCloud"
+            "value" : "%1$@ ist wieder nur in %2$@"
           }
         }
       }
@@ -575,7 +575,7 @@
         }
       }
     },
-    "%lld downloads from iCloud" : {
+    "%lld downloads from %@" : {
       "localizations" : {
         "de" : {
           "variations" : {
@@ -583,13 +583,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Download aus iCloud"
+                  "value" : "%1$lld Download aus %2$@"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Downloads aus iCloud"
+                  "value" : "%1$lld Downloads aus %2$@"
                 }
               }
             }
@@ -601,13 +601,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld download from iCloud"
+                  "value" : "%1$lld download from %2$@"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld downloads from iCloud"
+                  "value" : "%1$lld downloads from %2$@"
                 }
               }
             }
@@ -2283,12 +2283,12 @@
         }
       }
     },
-    "Applies to backups and checks of this preset, also while one is running. macOS downloads files from iCloud by itself, so there is no limit for that. Restoring always runs at full speed." : {
+    "Applies to backups and checks of this preset, also while one is running. macOS itself downloads files that are only online, so there is no limit for that. Restoring always runs at full speed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gilt für Backups und Prüfungen dieses Presets, auch wenn gerade eine Übertragung läuft. Dateien aus iCloud lädt macOS selbst, dafür gibt es keine Grenze. Wiederherstellen läuft immer mit voller Geschwindigkeit."
+            "value" : "Gilt für Backups und Prüfungen dieses Presets, auch wenn gerade eine Übertragung läuft. Dateien, die nur online sind, lädt macOS selbst, dafür gibt es keine Grenze. Wiederherstellen läuft immer mit voller Geschwindigkeit."
           }
         }
       }
@@ -3661,52 +3661,52 @@
         }
       }
     },
-    "Downloaded from iCloud" : {
+    "Downloaded from %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus iCloud geladen"
+            "value" : "Aus %@ geladen"
           }
         }
       }
     },
-    "Downloads files that are only in iCloud and leaves them on this Mac." : {
+    "Downloads files that are only in %@ and leaves them on this Mac." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lädt Dateien, die nur in iCloud sind, und lässt sie auf diesem Mac."
+            "value" : "Lädt Dateien, die nur in %@ sind, und lässt sie auf diesem Mac."
           }
         }
       }
     },
-    "Downloads files that are only in iCloud, backs them up and removes the download again." : {
+    "Downloads files that are only in %@, backs them up and removes the download again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lädt Dateien, die nur in iCloud sind, sichert sie und entfernt den Download wieder."
+            "value" : "Lädt Dateien, die nur in %@ sind, sichert sie und entfernt den Download wieder."
           }
         }
       }
     },
-    "Downloads from iCloud at once" : {
+    "Downloads from %@ at once" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gleichzeitige Downloads aus iCloud"
+            "value" : "Gleichzeitige Downloads aus %@"
           }
         }
       }
     },
-    "Downloads nothing. Files that are only in iCloud are left out and listed." : {
+    "Downloads nothing. Files that are only in %@ are left out and listed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lädt nichts. Dateien, die nur in iCloud sind, werden ausgelassen und aufgelistet."
+            "value" : "Lädt nichts. Dateien, die nur in %@ sind, werden ausgelassen und aufgelistet."
           }
         }
       }
@@ -4087,12 +4087,12 @@
         }
       }
     },
-    "Fetching %@ from iCloud" : {
+    "Fetching %@ from %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ wird aus iCloud geladen"
+            "value" : "%1$@ wird aus %2$@ geladen"
           }
         }
       }
@@ -4133,6 +4133,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dateien mit der Endung .%@"
+          }
+        }
+      }
+    },
+    "Files in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien in %@"
           }
         }
       }
@@ -6539,12 +6549,12 @@
         }
       }
     },
-    "Only in iCloud" : {
+    "Only in %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nur in iCloud"
+            "value" : "Nur in %@"
           }
         }
       }
@@ -8797,12 +8807,12 @@
         }
       }
     },
-    "The download from iCloud did not finish" : {
+    "The download from %@ did not finish" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Download aus iCloud wurde nicht fertig"
+            "value" : "Der Download aus %@ wurde nicht fertig"
           }
         }
       }
@@ -10059,12 +10069,12 @@
         }
       }
     },
-    "Waiting for iCloud" : {
+    "Waiting for %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wartet auf iCloud"
+            "value" : "Wartet auf %@"
           }
         }
       }
@@ -10517,42 +10527,42 @@
         }
       }
     },
-    "iCloud could not deliver it (%@)" : {
+    "%@ could not deliver it (%@)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud konnte die Datei nicht liefern (%@)"
+            "value" : "%1$@ konnte die Datei nicht liefern (%2$@)"
           }
         }
       }
     },
-    "iCloud delivers nothing right now. Glider asks again after a pause and goes on by itself." : {
+    "%@ delivers nothing right now. Glider asks again after a pause and goes on by itself." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud liefert gerade nichts. Glider fragt nach einer Pause wieder nach und macht dann von selbst weiter."
+            "value" : "%@ liefert gerade nichts. Glider fragt nach einer Pause wieder nach und macht dann von selbst weiter."
           }
         }
       }
     },
-    "iCloud did not answer" : {
+    "%@ did not answer" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud hat nicht geantwortet"
+            "value" : "%@ hat nicht geantwortet"
           }
         }
       }
     },
-    "iCloud does not have its latest version yet" : {
+    "%@ does not have its latest version yet" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud hat die neueste Version noch nicht"
+            "value" : "%@ hat die neueste Version noch nicht"
           }
         }
       }
@@ -10805,12 +10815,12 @@
         }
       }
     },
-    "“%@” is only in iCloud." : {
+    "“%@” is only online." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„%@“ ist nur in iCloud."
+            "value" : "„%@“ ist nur online verfügbar."
           }
         }
       }
@@ -10871,6 +10881,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GitHub"
+          }
+        }
+      }
+    },
+    "macOS did not release it (%@). %@ may not be running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hat die Datei nicht freigegeben (%1$@). Vielleicht läuft %2$@ nicht"
+          }
+        }
+      }
+    },
+    "OneDrive…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OneDrive …"
           }
         }
       }
