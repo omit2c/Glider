@@ -2,8 +2,8 @@ import Foundation
 
 /// Deletes copies that are not needed any more. Use a new one for each cleanup.
 ///
-/// Show the `plan` before the first cleanup, before retention gets shorter, and always for `excludedFiles` and
-/// `deletedFiles`. Then `run` deletes what is in it, except for what has become needed since. A cleanup never
+/// Show the `plan` before the first cleanup, before retention gets shorter, and always for `excludedFiles`,
+/// `excludedPhotos` and `deletedFiles`. Then `run` deletes what is in it, except for what has become needed since. A cleanup never
 /// runs next to a backup, a restore or an integrity check of the same set.
 ///
 /// Call it with `retention` after every backup, also after one with omissions. The plan says if old states

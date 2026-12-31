@@ -12,6 +12,7 @@ struct PresetEditor: View {
     @State private var failure: String?
     @State private var showsIssues = false
     @State private var isLoadingCloud = false
+    @State private var oneDrives: [CloudFolder] = []
     @State private var retentionPlan: CleanupPlan?
     @State private var asksAboutNewSet = false
 
@@ -49,6 +50,7 @@ struct PresetEditor: View {
             footer
         }
         .frame(width: 580, height: 640)
+        .task { oneDrives = await app.oneDriveFolders() }
         .confirmationDialog("Start a new backup?", isPresented: $asksAboutNewSet) {
             Button("Save and Start New") { save() }
         } message: {
@@ -94,12 +96,14 @@ struct PresetEditor: View {
                         // Glider can only open what is chosen in the panel, so each of these opens it at the right place.
                         Button("iCloud Drive…") { Task { await choose(from: CloudFolder.driveURL) } }
                         Button("App Folders in iCloud Drive…") { Task { await chooseAppFolders() } }
+                        Button("OneDrive…") { Task { await choose(from: CloudFolder.storage) } }
                         Divider()
                         Button("Desktop…") { Task { await choose(from: Sandbox.home.appending(path: "Desktop")) } }
                         Button("Documents…") { Task { await choose(from: Sandbox.home.appending(path: "Documents")) } }
                     } else {
                         Button("iCloud Drive") { Task { await addCloud(withApps: false) } }
                         Button("iCloud Drive With App Folders") { Task { await addCloud(withApps: true) } }
+                        ForEach(oneDrives) { folder in Button { Task { await add(folder) } } label: { Text(verbatim: folder.displayName) } }
                         Divider()
                         Button("Desktop") { add([.desktopDirectory]) }
                         Button("Documents") { add([.documentDirectory]) }
@@ -124,7 +128,16 @@ struct PresetEditor: View {
                 ItemIcon(symbol: "photo.on.rectangle")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Photos library")
-                    Text("Originals and edited versions, sorted by year and month").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Originals and edited versions").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            Picker(selection: $draft.photos.folders) {
+                ForEach(PhotoSettings.Folders.allCases, id: \.self) { Text(Texts.folders($0)).tag($0) }
+            } label: {
+                Text("Folders")
+                Text(verbatim: Texts.example(draft.photos.folders))
+                if draft.preset.backupSetID != nil, draft.consequences.isEmpty {
+                    Text("If you change this, it only applies to new photos. Those in the backup stay in their folders.")
                 }
             }
             Picker(selection: $draft.photos.albums) {
@@ -133,15 +146,27 @@ struct PresetEditor: View {
                 Text("Albums")
                 Text(Texts.explanation(draft.photos.albums))
             }
+            Toggle(isOn: $draft.photos.writesSidecars) {
+                Text("Information for other apps")
+                Text("Adds a small XMP file to each photo and video, with the date, place, caption, keywords and favorites from Photos. Immich, digiKam and darktable can read it. The photos themselves stay as they are.")
+                if #unavailable(macOS 27.3) { Text("The date is only included on macOS 27.3 or later.") }
+            }
             Toggle(isOn: $draft.photos.includesShared) {
                 Text("Include shared albums")
                 Text("Your own ones and those of others, in a folder of their own. If you turn this off later, their copies stay.")
             }
+            Picker(selection: $draft.photos.hidden) {
+                ForEach(PhotoSettings.Hidden.allCases, id: \.self) { Text(Texts.hidden($0)).tag($0) }
+            } label: {
+                Text("Hidden photos")
+                Text(Texts.explanation(draft.photos.hidden))
+            }
+            if draft.photos.hidden != .excluded { HiddenAlbumHint() }
             PhotosAccessNotice(beforeAsking: false)
         } header: {
             Text("Back Up")
         } footer: {
-            Text("A Shared Library is included. Photos in a locked Hidden album are not.")
+            Text("A Shared Library is included. Under Exclusions, you can leave out videos, screenshots and more before you start the first backup.")
         }
     }
 
@@ -199,13 +224,14 @@ struct PresetEditor: View {
 
     private var cloud: some View {
         // Glider cannot remove a download from Photos, so there is nothing to choose about that.
-        let title: LocalizedStringKey = draft.isPhotos ? "Photos in iCloud" : "Files in iCloud"
+        let services = Texts.cloud(draft.preset)
+        let title: LocalizedStringKey = draft.isPhotos ? "Photos in iCloud" : "Files in \(services)"
         return Section(title) {
             Picker(title, selection: $draft.preset.cloudMode) {
                 ForEach(draft.isPhotos ? [CloudMode.saveSpace, .localOnly] : CloudMode.allCases, id: \.self) { mode in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Texts.cloudMode(mode, isPhotos: draft.isPhotos))
-                        Text(Texts.explanation(mode, isPhotos: draft.isPhotos)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(Texts.explanation(mode, isPhotos: draft.isPhotos, services)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     .tag(mode)
                 }
@@ -265,10 +291,23 @@ struct PresetEditor: View {
             let folders = try await app.cloudFolders()
             try draft.addSources(for: withApps ? folders : folders.filter(\.isDrive))
             if withApps { draft.preset.includesCloudApps = true }
-            let locked = folders.filter { $0.problem != nil && (withApps || $0.isDrive) }
-            failure = locked.isEmpty ? nil : String(
-                localized: "Glider has no access to \(locked.map(\.displayName).formatted(.list(type: .and))). Allow it in System Settings under Privacy & Security.")
+            explain(locked: folders.filter { $0.problem != nil && (withApps || $0.isDrive) })
         } catch { failure = String(localized: "iCloud Drive cannot be read. \(Texts.error(error))") }
+    }
+
+    private func add(_ account: CloudFolder) async {
+        isLoadingCloud = true
+        defer { isLoadingCloud = false }
+        do {
+            let folder = try await app.check(account)
+            try draft.addSources(for: [folder])
+            explain(locked: folder.problem == nil ? [] : [folder])
+        } catch { failure = Texts.error(error) }
+    }
+
+    private func explain(locked: [CloudFolder]) {
+        failure = locked.isEmpty ? nil : String(
+            localized: "Glider has no access to \(locked.map(\.displayName).formatted(.list(type: .and))). Allow it in System Settings under Privacy & Security.")
     }
 
     private func move(_ source: Preset.Source) async {
@@ -322,7 +361,7 @@ private struct AdvancedSection: View {
             DisclosureGroup("Advanced", isExpanded: $isExpanded) {
                 limit("Small files at once", $preset.concurrency.smallCopies, start: 8)
                 limit("Large files at once", $preset.concurrency.largeCopies, start: 1)
-                limit("Downloads from iCloud at once", $preset.concurrency.downloads, start: 4)
+                limit("Downloads from \(Texts.cloud(preset)) at once", $preset.concurrency.downloads, start: 4)
                 if !isPhotos { gigabytes("Space for downloads", $preset.downloadBudget, Preset.defaultDownloadBudget) }
                 gigabytes("Always keep free on this Mac", $preset.freeSpaceReserve, Preset.defaultFreeSpaceReserve)
                 if !isPhotos {

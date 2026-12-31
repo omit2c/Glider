@@ -68,6 +68,8 @@ public struct ChangePlan: Sendable {
         /// Includes `previous` if a folder takes the place of something else or the other way round.
         /// Also contains old spellings of the same name, which the destination may treat as equal.
         public internal(set) var clearFirst: [Catalog.Entry] = []
+        /// One of these copies, if it has the contents of this item. So nothing has to come from the source.
+        public internal(set) var movedFrom: Catalog.Entry?
 
         /// The scan alone does not count it as a change.
         var isPresumedUnchanged: Bool {
@@ -161,6 +163,8 @@ public struct ChangePlan: Sendable {
         public var new = Total()
         /// Includes changes of kind.
         public var changed = Total()
+        /// Files whose copies only get another place in the backup.
+        public var moved = Total()
         public var toVerify = Total()
         /// Unchanged files whose copies are damaged or missing.
         public var toRepair = Total()
@@ -181,6 +185,7 @@ public struct ChangePlan: Sendable {
         static func += (left: inout Summary, right: Summary) {
             left.new += right.new
             left.changed += right.changed
+            left.moved += right.moved
             left.toVerify += right.toVerify
             left.toRepair += right.toRepair
             left.unchanged += right.unchanged

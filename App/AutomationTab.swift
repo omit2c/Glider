@@ -165,7 +165,7 @@ private struct SpeedSection: View {
             Text("Speed")
         } footer: {
             if limit != nil {
-                Text("Applies to backups and checks of this preset, also while one is running. macOS downloads files from iCloud by itself, so there is no limit for that. Restoring always runs at full speed.")
+                Text("Applies to backups and checks of this preset, also while one is running. macOS itself downloads files that are only online, so there is no limit for that. Restoring always runs at full speed.")
             }
         }
     }

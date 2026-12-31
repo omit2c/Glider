@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5
+
+Not released yet. After the update, 0.4 can no longer open your presets.
+
+- Exclusions for photos: videos, videos with a very high data rate such as ProRes, movies of Live Photos, RAW files, screenshots, hidden photos, burst photos that are not selected, and everything above a certain size
+- Folders for photos by year, by year and month, or by year, month and day
+- XMP files next to the photos, if you turn them on: Immich, digiKam and darktable then show the date, place, caption, keywords and favorites from Photos
+- Hidden photos can have a folder of their own in the backup, `Photos/Hidden`, or be left out. Copies move there without another download
+- Glider says when the Hidden album is probably locked, and how to unlock it for backups
+- OneDrive as a source: each account is in the **Add Folder** menu. Files that are only online are downloaded, backed up and, if you like, removed from the Mac again
+- If OneDrive is closed during a backup, Glider opens it, tells you what it waits for and goes on by itself
+- If iCloud or OneDrive stops delivering or is busy, the backup pauses and goes on by itself, instead of giving up on all remaining downloads
+- The first backup of a large photo library starts copying sooner
+- A setting for whether Glider keeps the Mac awake during a backup: always, only with mains power, or not at all
+
 ## 0.4
 
 December 30, 2026.

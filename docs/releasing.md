@@ -67,6 +67,25 @@ Publishing needs the maintainer's go-ahead. 0.1 to 0.3 were released without the
 9. Download the disk image and the zip file from GitHub and check the app in each with `codesign --verify --deep --strict` and `spctl -a -t exec -vv`. `spctl` has to answer "Notarized Developer ID". Open the address from step 2 and see that it shows the new version.
 10. Update a copy of the previous version before telling anybody.
 
+## A beta
+
+A beta is a pre-release on GitHub. Glider only looks at the latest full release, so nobody is offered a beta as an update, and one beta does not find the next. The full version reaches the people with a beta, because the beta has the same address for updates.
+
+It is made like a release, with these differences:
+
+- `MARKETING_VERSION` in `Config/Base.xcconfig` stays, for example `0.5`. The archive command gets `MARKETING_VERSION=0.5-beta.1 GLIDER_ICON=AppIconBeta`, so the About page shows the version, and the app has the blueprint icon.
+- `CURRENT_PROJECT_VERSION` has to grow after each beta, also for the full version. Otherwise Sparkle does not offer it.
+- [Packdrop](https://github.com/omit2c/Packdrop) makes and signs the disk image, with "BETA" in the picture and the version in the title. Its command line tool has to be built once from its repository:
+
+  ```sh
+  packdrop build Config/Glider-beta.packdrop --app <path>/Glider.app --output "<folder>/{name}-{version}.dmg" \
+    --identity "Developer ID Application"
+  ```
+
+  If there are two such certificates, give the SHA-1 from `security find-identity -v -p codesigning` instead.
+- There is no zip file and no `appcast.xml`.
+- The release gets `--prerelease`, and is published without `--latest`: `gh release create v0.5-beta.1 --draft --prerelease …`, then `gh release edit v0.5-beta.1 --draft=false`.
+
 ## App Store
 
 The scheme **Glider App Store** makes the copy for the App Store, see [0007](decisions/0007-app-store.md). The texts of its page are in [app-store.md](app-store.md).

@@ -71,7 +71,7 @@ Copying the library package itself is no option here. With optimized storage, th
 
 ## Using it
 
-A new preset offers **Files and Folders** or **Photos**. The kind cannot be changed later. A photo preset shows neither folders nor exclusion rules, but:
+A new preset offers **Files and Folders** or **Photos**. The kind cannot be changed later. A photo preset shows neither folders nor exclusion rules (since 0.5, it can leave out kinds of photos and videos, see `PhotoExclusions`), but:
 
 - What to back up: albums (list, folders, none), shared albums (off).
 - The strategy. **Incremental** is chosen at first, unlike for files: deleted photos stay where they are, and there are no `Versions` and `Deleted` folders, which Synology Photos would show like all others. To keep it that way, the names of deleted photos stay taken, so nothing ever has to make room for a new one. With another strategy, the editor says so.
@@ -81,7 +81,7 @@ Glider asks for access to Photos when the user creates the preset, never during 
 
 The preview shows how many items and bytes are new, and what happens if a large library does not fit. It does not show how many have to come from iCloud. Photos only tells by handing out the contents, and for an original that is on the Mac, that took 5 seconds in the probe. During the backup, the first pass finds out: what is refused is downloaded afterwards. The overview shows "3,120 of 8,700 photos backed up" until everything is there once.
 
-The editor says that photos in a locked Hidden album are missing, and that a Shared Library is included.
+The editor says how to unlock the Hidden album for backups, and that a Shared Library is included. After a backup without any hidden photo, the overview says so once. If hidden photos were there before and all of them are gone, it says that the album is probably locked.
 
 ## Layout
 
@@ -99,20 +99,36 @@ Glider Backups/Photos/
         IMG_0001.HEIC
         IMG_0001_K7Q2MX.HEIC       another photo with the same name
       Without Date/
+      Hidden/2024/2024-07/         hidden photos, only if chosen
     Shared Albums/<album>/         only if turned on
     Albums/<folder>/<album>/       only if chosen, copies
     Library/                       lists of items and albums
   .glider/
 ```
 
-- Year and month come from the date Photos shows at the first backup, in the time zone of the photo if known, otherwise in that of the Mac.
+- Since 0.5, the preset can also sort by year alone, or by year, month and day (`2024/2024-07/2024-07-15`). A change only counts for photos without a path, so both can be in one backup.
+- Year, month and day come from the date Photos shows at the first backup, in the time zone of the photo if known, otherwise in that of the Mac.
 - **A path is chosen once and stays.** Correcting a date or renaming does not move a file. The lists in `Library` hold the current date.
+- **Hidden photos are the only exception**, since 0.5 and only if the preset asks for it. The catalog still has the usual path, and `Hidden/` comes in front of it as long as the photo is hidden. So nothing has to be remembered about a move, and a crash leaves nothing to sort out. Files below `Library/Other` do the same.
+- Such a move is one step in the journal. Mirror and incremental rename the copy. Versioned needs the old one for earlier states, so it goes to `Deleted` and the new one is copied from the backup. A copy that is damaged or was changed is made again from Photos. Moves do not count toward the limits for many changes, because nothing is lost.
 - All files of an item share one stem. If any of their names is taken, all of them get the same short suffix from the identifier of the item. Upper and lower case and Unicode forms count as equal.
 - The bytes are those Photos hands out. Glider never writes into a photo.
 - Files of unknown types are saved, too, below `Library/Other` so that no viewer trips over them.
 - `Library/items.json` has, for every item: identifier on this Mac and in iCloud, original name, dates, time zone, place, favorite, hidden, caption, keywords, and its files with type and checksum. `Library/albums.json` has the albums with their folders, order and items.
 
-**A limit of Synology Photos:** it shows the date inside the file. If a date was corrected in Photos, the viewer goes on showing the old one, because the original stays as it is. Original and edited version probably appear as two photos.
+**A limit of Synology Photos:** it shows the date inside the file. If a date was corrected in Photos, the viewer goes on showing the old one, because the original stays as it is. It does not read XMP files either. Original and edited version probably appear as two photos.
+
+### XMP files
+
+Since 0.5, a preset can add an XMP file to each photo and video, for apps that do not know `items.json`. It is off at first, because it doubles the number of files.
+
+- The name is that of the file with `.xmp` behind it. Immich, digiKam and darktable look for that, and a RAW file and its JPEG do not share one. Originals and edited versions have one, the movie of a Live Photo and files for editing have none.
+- Fields: `exif:DateTimeOriginal`, `photoshop:DateCreated`, `exif:GPSLatitude`, `exif:GPSLongitude`, `dc:description`, `tiff:ImageDescription`, `dc:subject`, `digiKam:TagsList`, and `xmp:Rating` with 5 for a favorite.
+- Without a time zone there is no date. Glider would have to guess, and the file would hide the right time inside the photo.
+- The same details always make the same file. Whether it has to be written again is decided by its checksum.
+- They have their place in the registry like every other file of a photo. So they move with hidden photos, leave with deleted ones, and a restore offers them.
+- They do not count toward the limits for many changes, neither as a change nor in what was there before. Glider can make them again at any time, and a new time zone or a new field can change all of them at once.
+- An item counts as backed up without its XMP files.
 
 ### Albums as folders
 
@@ -151,7 +167,7 @@ An item is known by its identifier, not by its path.
 - Edits are recognized by the date of the edit.
 - Photos confirms deletions through its list of changes since the last backup. If that list has expired or belongs to another library, nothing counts as deleted.
 - Items that are missing without confirmation are only listed. They do not make a backup incomplete and do not hold up retention. The list offers **Treat as Deleted**.
-- An item with a new identifier on this Mac, for example after the library was repaired, is found again by its iCloud identifier and keeps its paths.
+- An item with a new identifier on this Mac, for example after the library was repaired, is found again by its iCloud identifier and keeps its paths. Asking for these identifiers takes long. So Glider does that during the copies, 100 at a time, and saves each part. The end of a backup waits up to 2 minutes for the rest, and the next backup goes on there. An item whose identifier is not known yet cannot be found again. If 500 items in a row have none, the library is most likely not in iCloud, and Glider stops asking in this run.
 - If most of the known items are missing even so, Glider takes it for another library. Unlike for files, it then copies nothing new either, or a whole second library would end up in the same backup. It asks: **Same Library**, which goes on and copies what is new, or a new preset for the other one.
 - The limits for many changes are the same as for files. The files of one item are published together as far as possible, and an item counts as backed up only when all its files are.
 
@@ -167,7 +183,7 @@ In the catalog this is a backup with omissions like any other, with one reason f
 
 Items of shared albums have no announced size. They come last and one at a time, and only while 1 GB more than the reserve is free.
 
-A download without any progress for 5 minutes is cancelled and tried again later. After several failures in a row, the backup stops asking iCloud, as it does for files.
+A download without any progress for 5 minutes is cancelled and tried again later. After several failures in a row, or if iCloud is busy, the backup pauses the downloads and tries again, as it does for files. See [0004](../../decisions/0004-icloud-release.md).
 
 Photos that failed to download come last in the next backup. Otherwise a few of them could keep all others waiting for good.
 

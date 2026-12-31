@@ -1,6 +1,6 @@
 # Glider user guide
 
-Glider backs up iCloud Drive, other folders and your Photos library to an external drive or a server, for example a Synology NAS. The copies stay normal files, so you can open them in Finder without Glider.
+Glider backs up iCloud Drive, OneDrive, other folders and your Photos library to an external drive or a server, for example a Synology NAS. The copies stay normal files, so you can open them in Finder without Glider.
 
 Glider needs macOS 15 or later. It is in English and German and follows the language of your Mac. To change only Glider, open **Language & Region** in System Settings and add Glider under **Applications**.
 
@@ -15,7 +15,7 @@ To install it, download the disk image (`.dmg`) from the [latest release](https:
 Glider opens a welcome window if you have no presets and are new to the app. Choose **Files and Folders** to start a preset, or open **Help → Welcome to Glider** to return to the welcome window later.
 
 1. If you did not choose **Files and Folders** in the welcome window, click **New Preset…**. A preset says what to back up, where to and how. You can have several, each with its own destination.
-2. Click **Add Folder**. For all of iCloud Drive, choose **iCloud Drive With App Folders**. macOS then asks whether Glider may read these folders.
+2. Click **Add Folder**. For all of iCloud Drive, choose **iCloud Drive With App Folders**. macOS then asks whether Glider may read these folders. For OneDrive, choose the entry with the name of your account, for example **OneDrive-Personal**.
 3. Choose a **Destination**. Glider creates a folder named `Glider Backups` there. For a server, connect to it in Finder first and choose a folder on it.
 4. Pick a strategy, see below, and click **Create**.
 5. Click **Back Up…**. Glider first shows a preview. Until it is ready, you can see which folder Glider is looking at and, once a backup exists, how far it is. Nothing is copied or downloaded until you click **Back Up Now**.
@@ -34,15 +34,19 @@ The overview lists earlier backups under **History**. Click one to see which fil
 
 New presets for files are versioned. Nothing old is deleted unless you turn on **Delete old versions** and say how many days to keep them.
 
-## Files in iCloud
+## Files in iCloud and OneDrive
 
-macOS removes files from your Mac when space gets tight and keeps them only in iCloud. Each preset has a setting for them:
+macOS removes files from your Mac when space gets tight and keeps them only in iCloud. In OneDrive, files are only online until you open them. Each preset has a setting for them:
 
 - **Save space** downloads these files, backs them up and removes the download again. Files that were on your Mac before stay there. This is the default.
 - **Keep downloaded files** leaves the downloads on your Mac.
 - **Local files only** downloads nothing. The files that are missing are listed.
 
 At most 10 GB of downloads wait on your Mac at the same time, and downloads always leave 5 GB free. A single file that is larger than the limit is left out and listed. You can change both numbers under **Advanced**.
+
+If many downloads fail in a row, or iCloud says that it is busy, Glider stops downloading for a while and shows **Waiting for iCloud** or **Waiting for OneDrive**. It then tries one file at a time and goes on by itself. If nothing arrives for about 20 minutes, the backup ends and lists what is missing. The next backup tries again.
+
+**OneDrive has to be running during a backup.** If it is closed, Glider opens it in the background, shows **Waiting for OneDrive** and goes on by itself once it is back. After 15 seconds, an alert tells you as well, because you may have to sign in. If OneDrive stays closed for 20 minutes, the backup ends without its files. Downloads that Glider could not remove again are listed in the report. They are backed up all the same, and the next backup tries again.
 
 The Photos library needs a preset of its own, see below.
 
@@ -54,7 +58,7 @@ Glider can back up your Photos library, with the originals that are only in iClo
 2. Choose a destination and click **Create**. macOS then asks whether Glider may read your photos. Allow access to all of them. There is no permission for reading only, but Glider never changes, adds or deletes anything in Photos.
 3. Click **Back Up…** to see the preview. Photos does not say in advance which photos are only in iCloud, so the preview cannot tell either.
 
-A photo is stored as normal files, sorted by year and month:
+A photo is stored as normal files, sorted by year and month unless you choose something else:
 
 ```text
 Glider Backups/My Photos/Current/
@@ -63,16 +67,70 @@ Glider Backups/My Photos/Current/
     IMG_0010.MOV               movie of a Live Photo
     IMG_0020_edited.HEIC       the edited version, next to its original IMG_0020.HEIC
     IMG_0020.AAE               what was edited, for Photos
+    IMG_0010.HEIC.xmp          only if you turn it on, information for other apps
     IMG_0001_K7Q2MX.HEIC       another photo with the same name
+  Photos/Hidden/2024/2024-07/  only if you choose it, hidden photos
   Shared Albums/Family/        only if you turn it on
   Albums/Holidays/Sea/         only if you turn it on, copies
   Library/                     lists of all items and albums, and files of unknown types
 ```
 
-A file keeps its place, even if you correct the date in Photos later. `items.json` has the date, place, caption, keywords and favorites as they are now, and `albums.json` says which photos are in which album.
+A file keeps its place, even if you correct the date in Photos later. Only [hidden photos](#hidden-photos) can move. `items.json` has the date, place, caption, keywords and favorites as they are now, and `albums.json` says which photos are in which album.
 
-- **Included:** all photos and videos of your own library and of a Shared Library, also hidden ones.
+- **Included:** all photos and videos of your own library and of a Shared Library, also hidden ones, unless you [leave them out](#leaving-photos-out).
 - **Not included:** shared albums unless you turn them on, photos in a Hidden album that is locked, Recently Deleted, smart albums and the names of people.
+
+### Folders by date
+
+The preset sorts photos **By year**, **By year and month** or **By year, month and day**. The last one makes folders like `Photos/2024/2024-07/2024-07-15`. Hidden photos in a folder of their own are sorted the same way. Folders for albums and shared albums stay as they are.
+
+You can change this at any time, but it only applies to photos that are new in the backup. All others stay in their folders. To have everything in the new folders, start a new backup, for example with a new preset and another destination. It copies all photos again.
+
+### Information for other apps
+
+The files in the backup stay as they came from the camera. If you have added a caption or corrected a date in Photos, another app that shows the backup does not know that. Turn on **Information for other apps** in the preset, and Glider puts a small XMP file next to each photo and video, for example `IMG_0010.HEIC.xmp` next to `IMG_0010.HEIC`.
+
+- **It contains** the date, place, caption, keywords and favorites as they are in Photos now. A favorite gets five stars, because these apps have no hearts. If you change something in Photos, the next backup only writes this small file again.
+- **The date** is only included on macOS 27.3 or later and if Photos knows the time zone. Otherwise the app shows the date inside the photo.
+- **Immich** finds these files next to the photos of an external library. If a file came later than its photo or has changed, run the job **Sidecar metadata** in the administration of Immich. **digiKam** only reads them if that is turned on in its settings. **Synology Photos** does not read them, and Lightroom expects other names.
+- The movie of a Live Photo and the copies in `Albums` have none.
+- Glider writes these files together with the photos. If a photo is still missing because iCloud has not delivered it, its XMP file can be there already.
+
+Give the other app read-only access to the backup. If it writes into an XMP file, Glider leaves that file alone from then on and lists it as changed.
+
+Each photo needs a file more, so the first backup with this setting takes longer, especially to a server. If you turn it off later, the next backup removes the XMP files. With the strategy **Incremental** they stay, like everything that is gone.
+
+### Hidden photos
+
+The preset has three choices for photos that are hidden in Photos:
+
+- **With the others** is the default. They are in the same folders as all other photos.
+- **In a folder of their own** puts them into `Photos/Hidden`, sorted by date like the others. They are then not in the folders for albums. `items.json` and `albums.json` still list them.
+- **Leave out** is the same as the switch under Exclusions.
+
+A separate folder does not protect them. Everyone who can open the backup can open this folder, too. If Synology Photos, Immich or another viewer on your server shows the backup, exclude the folder `Hidden` there.
+
+If you hide a photo later, show it again or change this setting, the next backup moves the copy at the destination. Nothing is downloaded again. With the versioned strategy, earlier states still need the file at its old place. It then also stays in the folder `Deleted` until you delete old versions.
+
+**The Hidden album has to be unlocked.** macOS locks it unless you change that. Glider cannot see the photos in a locked album, cannot unlock it, and is not even told that it is locked. To back up hidden photos, open **Settings > General** in Photos and turn off Touch ID or password for the album. The lock has to stay off for later backups, too. Everyone who uses your Mac account can then open the album.
+
+If you lock the album again, the copies in the backup stay. Glider lists these photos as gone from Photos and says that the album is probably locked. Don't choose **Treat as Deleted…** for them. The same goes for a photo that you hide while the album is locked. Its copy stays where it was, because Glider cannot know that it is hidden.
+
+### Leaving photos out
+
+The **Exclusions** tab of a photo preset leaves out kinds of photos and videos. Everything is off at first.
+
+- **Videos**: all of them, only those with a very high data rate, or the movies of Live Photos, whose photos are still backed up.
+- **Photos**: RAW files, screenshots, hidden photos, and burst photos that neither you nor Photos have picked.
+- **Size**: every photo or video whose original is larger than your limit.
+
+**Very high data rate** is meant for ProRes. Photos does not tell apps which format a video has, and Glider would have to download it to find out. So it divides the size by the length and leaves out everything from 160 Mbit/s. ProRes 422 HQ, which an iPhone records, has 176 or more in HD and much more in 4K. The smaller kinds of ProRes from other cameras can be below the limit in HD, and other formats of professional cameras can be above it. The preview says how much is left out.
+
+**RAW files** can be left out only next to a JPEG or HEIC of the same photo, or always. If you choose **Leave out all**, a photo that you only have as RAW is not in the backup at all, not even its edited version.
+
+If Glider does not know the size or length, it backs up the file. That goes for shared albums, whose sizes Photos does not tell. An edited video is never left out for its data rate, because only the length after the edit is known.
+
+What is in the backup already stays there. The tab says how much that is, and **Remove From Backup…** deletes it at the destination, after you have seen the list. Glider only offers what was still in your library at the last backup. Copies of photos that are gone from Photos stay, because they may be the only ones.
 
 ### Albums
 
@@ -124,6 +182,7 @@ The **Automation** tab starts a preset at intervals or at fixed times, after Gli
 
 - The first backup of a preset is always yours to start.
 - Glider only backs up while it is open. Turn on **Open Glider at login** in Settings. It then waits in the menu bar.
+- An idle Mac does not fall asleep during a backup. Under **Keep Mac awake while backing up** in Settings, you can limit this to mains power or turn it off. A MacBook still sleeps when you close its lid.
 - Glider makes up for a missed backup once the Mac is awake and Glider is open.
 - Glider connects to the server by itself if macOS has saved the login in the keychain.
 - If the connection breaks during a backup, Glider waits and goes on when the destination is back.
@@ -194,7 +253,7 @@ The next backup copies such a file again if it still has the contents that were 
 - It is an earlier version or a deleted file. This Mac does not have those contents any more.
 - Its size or date is not what Glider gave it. Someone may have changed it on purpose. Look at it, move it out of the backup if you want to keep it, and the next backup makes a new copy.
 - The new copy was damaged as well. Check the drive or server first. **Check Backup** then gives it another try.
-- The file is only in iCloud, and the preset does not download anything.
+- The file is only in iCloud or OneDrive, and the preset does not download anything.
 
 **Check Backup** reads every copy right away. That can take hours over a network. Now and then, also restore a folder and look at the files. That is the best test.
 

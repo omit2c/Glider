@@ -30,6 +30,8 @@ struct Step: Codable, Sendable {
         /// Set if it is damaged or missing, and the new one has the contents it should have. Empty in the
         /// journals of older versions.
         var repairs: Bool?
+        /// Set if this is no staged copy but one in `Current` that only gets another path.
+        var movedFrom: Departure?
 
         var isRepair: Bool { repairs == true }
     }
@@ -101,6 +103,19 @@ extension Step {
         content = .copy(Copy(staged: copy.place, version: copy.version(at: item.path), previous: previous, repairs: isRepair ? true : nil))
     }
 
+    /// Gives a copy another path. Only for strategies that keep no earlier states, because those have it at the old one.
+    init(moving old: Catalog.Entry, for item: ChangePlan.Item, of source: RelativePath, _ strategy: Strategy) {
+        self.source = source
+        path = item.path
+        clears = item.clearFirst.filter { $0.id != old.id }.map { Departure($0, to: strategy.target(ofCleared: $0, for: item.path)) }
+        let version = Catalog.Version(
+            path: item.path, facts: FileFacts(old.version), sha256: old.version.sha256, linkTarget: old.version.linkTarget,
+            attributesSHA256: old.version.attributesSHA256, destination: old.version.destination!)
+        content = .copy(Copy(
+            staged: .current(source.appending(old.path)), version: version,
+            previous: item.previous.map { Departure($0, to: strategy.targetOfReplaced) }, movedFrom: Departure(old, to: .removed)))
+    }
+
     /// Creates a folder.
     init(folder item: ChangePlan.Item, of source: RelativePath, _ strategy: Strategy) {
         self.source = source
@@ -165,6 +180,7 @@ struct StepRunner: Sendable {
             // An unused copy stays until the end of the run. If it went now, a crash before the catalog
             // knows would leave a step that nobody can explain.
             guard try isClear && publish(copy, of: step, &outcome) else { break }
+            if let left = copy.movedFrom?.change(.removed) { outcome.changes.append(left) }
             try hook(.published(full(step.path, step)))
         }
         return outcome
@@ -314,6 +330,7 @@ struct StepRunner: Sendable {
             } else {
                 outcome.changes.append(.added(copy.version))
             }
+            if let left = copy.movedFrom?.change(.removed) { outcome.changes.append(left) }
             return outcome
         }
         if let previous = copy.previous, isArchived, current == nil {

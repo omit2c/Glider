@@ -14,6 +14,8 @@ public struct RunProgress: Hashable, Sendable {
         case waitingForDestination
         /// Nothing fits on this Mac any more until Photos gives back the space of its downloads.
         case waitingForSpace
+        /// Many downloads have failed, or iCloud is busy. Glider asks again after a pause.
+        case waitingForICloud
         /// Everything is backed up, and the folders for the albums are brought up to date.
         case makingAlbums
         case finishing
@@ -60,6 +62,9 @@ public struct RunProgress: Hashable, Sendable {
     /// Unknown until the scan has finished.
     public internal(set) var downloadsTotal: Int?
     public internal(set) var downloadBytesTotal: Int64?
+
+    /// Set as long as files have to wait for this app.
+    public internal(set) var closedApp: ClosedApp?
 
     /// How far the scan is, from 0 to 1. Unknown without an earlier backup to go by.
     public var scanned: Double? { itemsKnown > 0 ? Double(itemsSeenAgain) / Double(itemsKnown) : nil }

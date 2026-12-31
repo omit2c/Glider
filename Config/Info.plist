@@ -29,7 +29,7 @@
 	<key>NSRemovableVolumesUsageDescription</key>
 	<string>Glider backs up the files you choose. It needs access to external drives that you back up or use as a destination.</string>
 	<key>NSFileProviderDomainUsageDescription</key>
-	<string>Glider backs up the files you choose. It needs access to iCloud Drive if you add it to a backup.</string>
+	<string>Glider backs up the files you choose. It needs access to iCloud Drive or OneDrive if you add it to a backup.</string>
 	<key>NSAppDataUsageDescription</key>
 	<string>Glider backs up the files you choose. It needs access to the folders of your apps in iCloud Drive if you back up all of it.</string>
 </dict>

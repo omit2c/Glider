@@ -64,10 +64,7 @@ public struct PresetDraft: Sendable {
     /// Only for a preset that backs up photos. Changes nothing in others.
     public var photos: PhotoSettings {
         get { preset.photos ?? PhotoSettings() }
-        set {
-            guard let index = preset.sources.firstIndex(where: { $0.folder == nil }) else { return }
-            preset.sources[index].place = .photos(newValue)
-        }
+        set { preset.photos = newValue }
     }
 
     public var hasDestination: Bool { !preset.destination.lastKnownPath.isEmpty }

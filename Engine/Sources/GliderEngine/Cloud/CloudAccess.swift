@@ -13,6 +13,10 @@ public protocol CloudAccess: Sendable {
     func release(_ url: URL) throws
     /// What this user may still write on the volume, without space that macOS could free by itself.
     func freeSpace(at url: URL) throws -> Int64
+    /// Nothing if the service needs no app, or if nobody knows which one.
+    func isAppRunning(for service: CloudService) -> Bool?
+    /// Returns before it runs. Otherwise than `visibly`, it stays in the background.
+    func openApp(for service: CloudService, visibly: Bool)
 }
 
 public struct CloudState: Hashable, Sendable {
@@ -61,20 +65,17 @@ enum CloudError: Error {
     /// It did not arrive in time.
     case stalled
     case failed(String)
+    /// iCloud wants to be left alone for a while.
+    case busy(CloudBusy)
     /// So many others failed right before that this one was not even requested.
     case unavailable
+    /// The app of the service was closed and did not come back.
+    case appClosed
     /// It does not fit on this Mac right now.
     case noSpace
 
-    /// Domains and codes only, because the messages contain paths.
-    static func describe(_ error: any Error) -> String {
-        var parts: [String] = [], next: NSError? = error as NSError
-        while let current = next, parts.count < 4 {
-            parts.append("\(current.domain) \(current.code)")
-            next = current.userInfo[NSUnderlyingErrorKey] as? NSError
-        }
-        return parts.joined(separator: ", ")
-    }
+    /// What macOS answers to a request.
+    init(answer error: any Error) { self = CloudBusy(error).map(Self.busy) ?? .failed(CloudBusy.describe(error)) }
 }
 
 extension ConcurrencyLimits {

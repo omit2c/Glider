@@ -122,7 +122,7 @@ enum RunCommand {
     private static func show(_ plan: ChangePlan) {
         let summary = plan.summary
         let rows = [
-            ("new", summary.new), ("changed", summary.changed), ("to compare", summary.toVerify), ("to repair", summary.toRepair),
+            ("new", summary.new), ("changed", summary.changed), ("moved", summary.moved), ("to compare", summary.toVerify), ("to repair", summary.toRepair),
             ("unchanged", summary.unchanged), ("only in iCloud", summary.onlineOnly), ("removed", summary.removed),
             ("out of scope", summary.outOfScope), ("unconfirmed", summary.unconfirmed), ("blocked", summary.blocked),
         ]
@@ -169,7 +169,7 @@ enum RunCommand {
             print("not kept: \(loss) of \(affected.count) items, for example \(affected.examples[0].fullPath)")
         }
         if report.losesPermissions { print("not kept: permissions, the destination does not store them") }
-        print("copied: \(text(report.copied)), of these replaced: \(text(report.replaced)), deleted: \(text(report.deleted))")
+        print("copied: \(text(report.copied)), of these replaced: \(text(report.replaced)), moved: \(text(report.moved)), deleted: \(text(report.deleted))")
         print("updated in the catalog: \(report.catalogUpdates)")
         for (item, reason) in report.keptDownloads.sorted(by: { $0.key.fullPath < $1.key.fullPath }) {
             print("downloaded and kept on this Mac: \(item.fullPath) (\(reason))")

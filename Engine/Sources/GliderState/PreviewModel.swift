@@ -5,7 +5,7 @@ import Observation
 /// What a backup would do now. Changes neither the source nor the destination.
 @MainActor @Observable public final class PreviewModel: Identifiable {
     public enum Category: Hashable, Sendable, CaseIterable {
-        case new, changed, toVerify, toRepair, removed, onlineOnly, excluded, outOfScope, unconfirmed, blocked, unreadable
+        case new, changed, moved, toVerify, toRepair, removed, onlineOnly, excluded, outOfScope, unconfirmed, blocked, unreadable
     }
 
     public struct Row: Hashable, Sendable, Identifiable {
@@ -97,6 +97,7 @@ import Observation
 
     private nonisolated static func look(_ coordinator: RunCoordinator) async throws -> Result {
         let plan = try await coordinator.preview(), photos = coordinator.photos(in: plan)
+        var summary = plan.summary
         var rows: [Category: [Row]] = [:], counts: [Category: Int] = [:]
         func add(_ category: Category, _ path: RelativePath, _ size: Int64?, isFolder: Bool) {
             counts[category, default: 0] += 1
@@ -108,7 +109,7 @@ import Observation
             blocks[source.name] = source.deletionBlock
             for item in source.items {
                 let category: Category = switch item.change {
-                case .new: .new
+                case .new: item.movedFrom == nil ? .new : .moved
                 case .changed, .kindChanged: .changed
                 case .verifyAtSource: .toVerify
                 case .repair: .toRepair
@@ -128,14 +129,20 @@ import Observation
                 add(category, source.name.appending(entry.path), isFolder ? nil : entry.version.size, isFolder: isFolder)
             }
             for entry in source.deletions { addCopy(.removed, entry) }
-            for item in source.outOfScope { addCopy(.outOfScope, item.entry) }
+            for item in source.outOfScope {
+                // Of photos, every single file is among the excluded ones already. The rest is what Photos does not know any more.
+                if photos != nil, item.reason == .skipped(.excluded) {
+                    summary.outOfScope.files -= 1
+                    summary.outOfScope.bytes -= item.entry.version.size
+                } else { addCopy(.outOfScope, item.entry) }
+            }
             for entry in source.unconfirmed { addCopy(.unconfirmed, entry) }
             for item in source.blocked { add(.blocked, source.name.appending(item.item.path), item.item.facts.size, isFolder: false) }
             for item in source.skipped where item.reason == .excluded { add(.excluded, source.name.appending(item.path), nil, isFolder: false) }
             for item in source.unreadable { add(.unreadable, item.path.map(source.name.appending) ?? source.name, nil, isFolder: item.path == nil) }
         }
         return Result(
-            summary: plan.summary, rows: rows, holds: PresetModel.holds(held, blocks, isPhotos: photos != nil),
+            summary: summary, rows: rows, holds: PresetModel.holds(held, blocks, isPhotos: photos != nil),
             suggestions: plan.suggestions, isComplete: plan.isComplete, photos: photos, counts: counts)
     }
 }

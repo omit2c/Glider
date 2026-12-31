@@ -28,7 +28,14 @@ package final class FakePhotoLibrary: PhotoLibrary {
         package var secondsFromGMT: Int?
         package var adjusted: Date?
         package var isFavorite = false
+        package var isHidden = false
+        package var isScreenshot = false
+        package var isUnselectedBurstPhoto = false
+        package var duration: Double?
         package var caption: String?
+        package var keywords: [String]?
+        package var latitude: Double?
+        package var longitude: Double?
         /// The identifier of a shared album. The item is not in the own library then.
         package var sharedAlbum: String?
         package var files: [File]
@@ -191,7 +198,13 @@ package final class FakePhotoLibrary: PhotoLibrary {
         result.secondsFromGMT = item.secondsFromGMT
         result.adjusted = item.adjusted
         result.isFavorite = item.isFavorite
+        result.isHidden = item.isHidden
+        result.isScreenshot = item.isScreenshot
+        result.isUnselectedBurstPhoto = item.isUnselectedBurstPhoto
+        result.duration = item.duration
         result.caption = item.caption
+        result.keywords = item.keywords ?? []
+        (result.latitude, result.longitude) = (item.latitude, item.longitude)
         return result
     }
 }

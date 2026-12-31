@@ -22,13 +22,17 @@ import Observation
     private var pauseWork: (@Sendable (Bool) async -> Void)?
     @ObservationIgnored private var stopWork: (@Sendable () -> Void)?
     @ObservationIgnored var phaseChanged: (() -> Void)?
-    /// Keeps an idle Mac from falling asleep as long as there is work to do.
-    @ObservationIgnored private var activity: (any NSObjectProtocol)?
-    var keepsAwake: Bool { activity != nil }
+    /// Tells macOS that there is work to do, so that it does not slow down or end Glider.
+    @ObservationIgnored private var activity: (token: any NSObjectProtocol, keepsAwake: Bool)?
+    @ObservationIgnored private let sleep: SleepPolicy
+    var isProtected: Bool { activity != nil }
+    /// An idle Mac does not fall asleep.
+    var keepsAwake: Bool { activity?.keepsAwake == true }
 
     /// `pause` gets true to pause and false to go on.
-    init(_ kind: Kind, pause: (@Sendable (Bool) async -> Void)? = nil) {
+    init(_ kind: Kind, sleep: SleepPolicy, pause: (@Sendable (Bool) async -> Void)? = nil) {
         self.kind = kind
+        self.sleep = sleep
         pauseWork = pause
     }
 
@@ -88,14 +92,18 @@ import Observation
 
     /// Not while paused or without a destination, which could take hours. Waiting for space ends by itself, and without this
     /// a first backup of photos would not get on at night.
-    private func stayAwake() {
+    func stayAwake() {
         let isNeeded = isWorking && !isPaused && progress.phase != .waitingForDestination
-        if isNeeded, activity == nil {
-            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Glider is copying files")
-        } else if !isNeeded, let old = activity {
-            ProcessInfo.processInfo.endActivity(old)
-            activity = nil
+        let wanted = isNeeded ? sleep.keepsAwake : nil
+        guard wanted != activity?.keepsAwake else { return }
+        let old = activity
+        activity = wanted.map { keepsAwake in
+            (ProcessInfo.processInfo.beginActivity(
+                options: keepsAwake ? .userInitiated : .userInitiatedAllowingIdleSystemSleep, reason: "Glider is copying files"), keepsAwake)
         }
+        // After the new one has begun, so that there is no gap.
+        if let old { ProcessInfo.processInfo.endActivity(old.token) }
+        if isNeeded { sleep.add(self) } else { sleep.remove(self) }
     }
 
     /// Ends the job in a controlled way, which can take a moment.
@@ -105,13 +113,15 @@ import Observation
     }
 
     /// What holds up the job, if it is something the user can understand and maybe change.
-    public enum Bottleneck: Hashable, Sendable { case paused, destination, space, iCloud }
+    public enum Bottleneck: Hashable, Sendable { case paused, destination, space, iCloud, download }
 
     public var bottleneck: Bottleneck? {
         if isPaused { return .paused }
         if progress.phase == .waitingForDestination { return .destination }
         if progress.phase == .waitingForSpace { return .space }
+        if progress.phase == .waitingForICloud { return .iCloud }
         let isIdle = progress.bytesPerSecond < 1 && estimate.filesPerSecond.map { $0 < 0.1 } ?? true
-        return progress.phase == .copying && progress.downloadsRunning > 0 && isIdle ? .iCloud : nil
+        guard progress.phase == .copying, progress.downloadsRunning > 0, isIdle else { return nil }
+        return progress.closedApp == nil ? .download : .iCloud
     }
 }

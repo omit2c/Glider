@@ -8,16 +8,20 @@ import Foundation
 struct PhotoNames {
     /// Paths without their extension, folded, with the area in front.
     private var taken: Set<[UInt8]> = []
+    private let folders: PhotoSettings.Folders
     private let timeZone: TimeZone
 
     /// `known` are paths in the backup, in case something is there that the registry does not know.
-    init(_ registry: PhotoRegistry, known: [(area: PhotoArea, path: RelativePath)], timeZone: TimeZone = .current) {
+    init(
+        _ registry: PhotoRegistry, known: [(area: PhotoArea, path: RelativePath)], folders: PhotoSettings.Folders = .month, timeZone: TimeZone = .current
+    ) {
+        self.folders = folders
         self.timeZone = timeZone
         for photo in registry.photos {
             reserve(photo.area, photo.folder, photo.stem)
             for place in photo.files.values { take(place.area, place.path) }
         }
-        for (area, path) in known { take(area, path) }
+        for (area, path) in known { take(area, PhotoRegistry.Place(area: area, path: path).whenShown.path) }
     }
 
     // MARK: Items
@@ -72,8 +76,13 @@ struct PhotoNames {
         guard let date = item.created else { return "Without Date" }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = item.secondsFromGMT.flatMap(TimeZone.init(secondsFromGMT:)) ?? timeZone
-        let parts = calendar.dateComponents([.year, .month], from: date)
-        return String(format: "%04d/%04d-%02d", parts.year!, parts.year!, parts.month!)
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = String(format: "%04d", parts.year!), month = year + String(format: "-%02d", parts.month!)
+        return switch folders {
+        case .year: year
+        case .month: "\(year)/\(month)"
+        case .day: "\(year)/\(month)/\(month)" + String(format: "-%02d", parts.day!)
+        }
     }
 
     // MARK: Files

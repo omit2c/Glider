@@ -53,7 +53,7 @@ struct PreviewSheet: View {
                         .padding([.horizontal, .top], 16)
                 }
                 ForEach(result.holds) { HoldBanner(hold: $0, preview: preview) }
-                if let photos = result.photos, photos.toCopy > 0 { PhotosBanner(photos: photos, mode: preview.model.preset.cloudMode) }
+                if let photos = result.photos, photos.toCopy > 0 || photos.excluded.files > 0 { PhotosBanner(photos: photos, mode: preview.model.preset.cloudMode) }
                 if categories(result).isEmpty {
                     if result.isComplete, result.holds.isEmpty {
                         ContentUnavailableView(
@@ -62,7 +62,7 @@ struct PreviewSheet: View {
                         Spacer()
                     }
                 } else {
-                    CategoryList(categories(result), counts: result.counts, selection: $selection) { ($0.title(isPhotos: isPhotos), $0.symbol) } rows: { category in
+                    CategoryList(categories(result), counts: result.counts, selection: $selection) { ($0.title(isPhotos: isPhotos, cloud), $0.symbol(cloud)) } rows: { category in
                         rows(result, category)
                     }
                 }
@@ -73,6 +73,7 @@ struct PreviewSheet: View {
     }
 
     private var isPhotos: Bool { preview.model.isPhotos }
+    private var cloud: String { Texts.cloud(preview.model.preset) }
 
     private func categories(_ result: PreviewModel.Result) -> [PreviewModel.Category] {
         PreviewModel.Category.allCases.filter { result.counts[$0, default: 0] > 0 }
@@ -81,7 +82,7 @@ struct PreviewSheet: View {
     @ViewBuilder private func rows(_ result: PreviewModel.Result, _ category: PreviewModel.Category) -> some View {
         if let rows = result.rows[category] {
             CategoryRows(rows, count: result.counts[category] ?? 0, explanation: category.explanation(isPhotos: isPhotos), total: category.total(result.summary)) { row in
-                ItemIcon(symbol: category.hasUnknownKinds ? category.symbol : row.isFolder ? "folder" : isPhotos ? "photo" : "doc")
+                ItemIcon(symbol: category.hasUnknownKinds && !(isPhotos && category == .excluded) ? category.symbol(cloud) : row.isFolder ? "folder" : isPhotos ? "photo" : "doc")
                 PathText(path: row.path)
             }
         }
@@ -235,10 +236,15 @@ private struct PhotosBanner: View {
             Image(systemName: "photo.on.rectangle").foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(photos.toCopy) of \(photos.items) photos and videos are new or changed.")
-                Text(mode == .localOnly
-                    ? "Photos does not say in advance which of them are only in iCloud. The backup leaves those out and lists them."
-                    : "Photos does not say in advance which of them are only in iCloud. The backup downloads those. If this Mac gets full, it waits until macOS has freed up space, or the next backup goes on.")
-                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if photos.excluded.files > 0 { Text("Left out by the exclusions: \(Texts.total(photos.excluded))") }
+                    if photos.toCopy > 0 {
+                        Text(mode == .localOnly
+                            ? "Photos does not say in advance which of them are only in iCloud. The backup leaves those out and lists them."
+                            : "Photos does not say in advance which of them are only in iCloud. The backup downloads those. If this Mac gets full, it waits until macOS has freed up space, or the next backup goes on.")
+                    }
+                }
+                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -288,16 +294,17 @@ private struct HoldBanner: View {
 }
 
 extension PreviewModel.Category {
-    func title(isPhotos: Bool) -> LocalizedStringKey {
+    func title(isPhotos: Bool, _ cloud: String) -> LocalizedStringKey {
         switch self {
         case .outOfScope where isPhotos: "Not found"
         case .removed where isPhotos: "Deleted in Photos"
         case .new: "New"
         case .changed: "Changed"
+        case .moved: "Moved"
         case .toVerify: "To compare"
         case .toRepair: "To repair"
         case .removed: "Deleted on this Mac"
-        case .onlineOnly: "Only in iCloud"
+        case .onlineOnly: "Only in \(cloud)"
         case .excluded: "Excluded"
         case .outOfScope: "No longer included"
         case .unconfirmed: "Not found"
@@ -306,14 +313,16 @@ extension PreviewModel.Category {
         }
     }
 
-    var symbol: String {
+    /// Apple wants its own symbol only for iCloud.
+    func symbol(_ cloud: String) -> String {
         switch self {
         case .new: "plus.circle"
         case .changed: "pencil.circle"
+        case .moved: "arrow.right.circle"
         case .toVerify: "equal.circle"
         case .toRepair: "bandage"
         case .removed: "minus.circle"
-        case .onlineOnly: "icloud"
+        case .onlineOnly: cloud == CloudService.iCloud.name ? "icloud" : "cloud"
         case .excluded: "nosign"
         case .outOfScope: "tray"
         case .unconfirmed: "questionmark.circle"
@@ -328,8 +337,10 @@ extension PreviewModel.Category {
         switch self {
         case .outOfScope where isPhotos: "These files are not in Photos any more, but Photos has not said that they were deleted. Their copies stay."
         case .removed where isPhotos: "These photos were deleted, or their edits were undone. The strategy of the preset decides what happens to their copies."
+        case .excluded where isPhotos: "The preset leaves these files out. If one of them is in the backup already, its copy stays until you remove it under Exclusions."
         case .new: "These items are not in the backup yet."
         case .changed: "The backup has an earlier version of these files."
+        case .moved: "These photos were hidden or shown again, or you have chosen another place for hidden photos. Their copies move within the backup."
         case .toVerify: "These files look unchanged but may have been replaced. Glider compares their contents and copies only what differs."
         case .toRepair: "The last check found their copies damaged or missing. Glider copies these files again."
         case .removed: "These items are gone on this Mac. The strategy of the preset decides what happens to their copies."
@@ -346,6 +357,7 @@ extension PreviewModel.Category {
         let total: ChangePlan.Total? = switch self {
         case .new: summary.new
         case .changed: summary.changed
+        case .moved: summary.moved
         case .toVerify: summary.toVerify
         case .toRepair: summary.toRepair
         case .removed: summary.removed

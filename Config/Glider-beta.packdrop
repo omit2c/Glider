@@ -1,0 +1,7 @@
+{
+  "app" : "../build/release/Glider.app",
+  "arrow" : false,
+  "background" : { "picture" : "dmg-background-beta.png" },
+  "output" : "../build/release/{name}-{version}.dmg",
+  "volumeName" : "{name} {version}"
+}

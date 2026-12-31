@@ -10,15 +10,17 @@ final class BackupFixture: Sendable {
     let root: URL
     private let preset: Mutex<Preset>
     let cloud: FakeCloud
-    var source: URL { root.appending(path: "source") }
+    let source: URL
     var catalogs: URL { root.appending(path: "catalogs") }
     var presetFile: URL { root.appending(path: "preset.json") }
 
-    init(_ strategy: Strategy, destination: URL? = nil) throws {
+    /// `folder` is where the source lies in the temporary folder.
+    init(_ strategy: Strategy, destination: URL? = nil, folder: String = "source") throws {
         setenv("GLIDER_NO_FLUSH", "1", 1)
         root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "backup-\(UUID().uuidString)")
         cloud = FakeCloud(storage: root.appending(path: "cloud"))
-        let source = root.appending(path: "source"), target = destination ?? root.appending(path: "destination")
+        source = root.appending(path: folder)
+        let target = destination ?? root.appending(path: "destination")
         for folder in [source, target, root.appending(path: "catalogs")] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
@@ -54,10 +56,14 @@ final class BackupFixture: Sendable {
 
     // MARK: Runs
 
+    static let apps = CloudAppWatch.Limits(
+        check: .milliseconds(5), settling: .milliseconds(10), openings: [.zero, .milliseconds(50)], waiting: .milliseconds(300))
+
     func coordinator(
         approval: Approval? = nil, acceptingUnclear: Bool = false, batchSize: Int = 256, checksCompleted: Bool? = nil,
         stallLimit: Duration = RunCoordinator.stallLimit, reconnects: [Duration] = [],
-        downloadTime: Duration = .seconds(180), settling: Duration = .zero, stopLimit: Duration = .seconds(20), throttle: Throttle? = nil,
+        pauses: [Duration] = [], downloadTime: Duration = .seconds(180), settling: Duration = .zero, stopLimit: Duration = .seconds(20),
+        apps: CloudAppWatch.Limits = BackupFixture.apps, throttle: Throttle? = nil,
         connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: (@Sendable (Preset) throws -> Void)? = nil,
         hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
@@ -66,6 +72,8 @@ final class BackupFixture: Sendable {
         patience.releases = .milliseconds(100)
         patience.settling = settling
         patience.stopping = stopLimit
+        patience.iCloud = pauses
+        patience.apps = apps
         return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: Writer(macID: "mac", macName: "Mac"),
             approvals: approval.map { [path("S"): $0] } ?? [:], acceptingUnclear: acceptingUnclear,
@@ -77,10 +85,12 @@ final class BackupFixture: Sendable {
 
     /// For a preset with photos. An approval is for all of its sources.
     func photoCoordinator(
-        _ library: any PhotoLibrary, _ approval: Approval? = nil, reconnects: [Duration] = [], space: Duration = .milliseconds(50), hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
+        _ library: any PhotoLibrary, _ approval: Approval? = nil, reconnects: [Duration] = [], pauses: [Duration] = [],
+        space: Duration = .milliseconds(50), hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
         var patience = RunCoordinator.Patience(retries: Array(repeating: .milliseconds(10), count: 3), reconnects: reconnects)
         patience.photos = .seconds(20)
+        patience.iCloud = pauses
         (patience.spaceChecks, patience.space) = (.milliseconds(5), space)
         return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: writer,

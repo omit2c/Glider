@@ -141,7 +141,7 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         let fixture = try AppFixture(), app = fixture.app
         try fixture.write("one", to: "a.txt")
         let photos = try fixture.addPreset(), other = try app.duplicate(photos, name: "Other")
-        let job = Job(.backup)
+        let job = Job(.backup, sleep: SleepPolicy())
         photos.job = job
         app.running = [photos]
         job.phaseChanged = { app.startNext() }
@@ -153,6 +153,17 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         #expect(job.bottleneck == .space && other.job != nil)
         await fixture.wait(other)
         #expect(other.status == .complete)
+        progress.phase = .waitingForICloud
+        job.update(progress)
+        #expect(job.bottleneck == .iCloud)
+        // A large file on its way is no reason to say that somebody waits, unless its app is closed.
+        progress.phase = .copying
+        progress.downloadsRunning = 1
+        job.update(progress)
+        #expect(job.bottleneck == .download)
+        progress.closedApp = ClosedApp(service: .oneDrive, since: .now)
+        job.update(progress)
+        #expect(job.bottleneck == .iCloud)
     }
 
     @Test func aDestinationThatIsAwayDoesNotHoldUpOthers() async throws {
@@ -164,7 +175,7 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
             model.preset.destination.lastKnownPath = "/Volumes/server"
             model.preset.destinationVolume = .network(share: "server")
         }
-        let job = Job(.backup)
+        let job = Job(.backup, sleep: SleepPolicy())
         away.job = job
         app.running = [away]
         job.phaseChanged = { app.startNext() }
@@ -362,7 +373,7 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
     }
 
     @Test func aPauseReachesThePartOfTheJobThatRuns() async throws {
-        let calls = Mutex<Set<String>>([]), job = Job(.backup) { paused in calls.withLock { _ = $0.insert("backup \(paused)") } }
+        let calls = Mutex<Set<String>>([]), job = Job(.backup, sleep: SleepPolicy()) { paused in calls.withLock { _ = $0.insert("backup \(paused)") } }
         job.pause()
         job.setPause { paused in calls.withLock { _ = $0.insert("check \(paused)") } }
         #expect(job.isPaused)

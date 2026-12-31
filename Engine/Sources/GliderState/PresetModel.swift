@@ -41,6 +41,9 @@ import Observation
     public internal(set) var photos: PhotoProgress?
     /// Files of photos that are not in the library any more, although Photos has not said that they were deleted.
     public internal(set) var missingPhotos: [RelativePath] = []
+    /// What the last backup says about the Hidden album. Empty for folders, and if the preset leaves hidden photos out.
+    public var hiddenPhotos: HiddenPhotos? { preset.photos?.hidden == .excluded ? nil : foundHiddenPhotos }
+    var foundHiddenPhotos: HiddenPhotos?
     /// Of the copies, as far as they were read again.
     public internal(set) var health = BackupHealth()
 
@@ -67,7 +70,7 @@ import Observation
 
     /// Without what the user has ignored or excluded since.
     public var suggestions: [FolderSuggestion] {
-        // Photos are in folders by month, and nobody wants to leave out one of them.
+        // Photos are in folders by date, and nobody wants to leave out one of them.
         guard preset.photos == nil else { return [] }
         let excluded = preset.rules.compactMap { rule -> RelativePath? in
             if rule.isEnabled, case .path(let path) = rule.kind { path } else { nil }

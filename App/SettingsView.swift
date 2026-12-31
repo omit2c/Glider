@@ -133,10 +133,11 @@ private struct PageLabel: View {
 private struct GeneralSettings: View {
     /// What the search finds on this page.
     static var names: [String] {
-        [String(localized: "General"), String(localized: "Open Glider at login"), String(localized: "Permissions"),
-         String(localized: "Notifications"), String(localized: "Name of the Wi-Fi network")]
+        [String(localized: "General"), String(localized: "Open Glider at login"), String(localized: "Sleep"),
+         String(localized: "Keep Mac awake while backing up"), String(localized: "Permissions"), String(localized: "Notifications"), String(localized: "Name of the Wi-Fi network")]
     }
 
+    @Environment(AppModel.self) private var app
     @Environment(AutomationServices.self) private var services
 
     var body: some View {
@@ -153,6 +154,16 @@ private struct GeneralSettings: View {
                     }
                 }
                 if let failure = loginItem.failure { Notice(verbatim: failure, .failure) }
+            }
+            Section("Sleep") {
+                Picker(selection: Binding { app.sleep.mode } set: { app.sleep.save($0) }) {
+                    Text("Always").tag(SleepPolicy.Mode.always)
+                    Text("Only with mains power").tag(SleepPolicy.Mode.mainsPower)
+                    Text("Off").tag(SleepPolicy.Mode.never)
+                } label: {
+                    Text("Keep Mac awake while backing up")
+                    Text("Prevents automatic sleep, also during a check or a restore. The display can still turn off, and a MacBook still sleeps when you close its lid.")
+                }
             }
             Section("Permissions") {
                 LabeledContent {
@@ -178,6 +189,17 @@ private struct GeneralSettings: View {
     private func refresh() async {
         services.loginItem.refresh()
         await services.notifications.refresh()
+    }
+}
+
+extension SleepPolicy {
+    private static let key = "KeepAwake"
+
+    func restoreMode() { mode = UserDefaults.standard.string(forKey: Self.key).flatMap(Mode.init) ?? .always }
+
+    func save(_ mode: Mode) {
+        self.mode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.key)
     }
 }
 

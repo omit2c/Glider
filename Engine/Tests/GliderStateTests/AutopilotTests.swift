@@ -317,7 +317,7 @@ private final class FakeServer: DestinationAccess {
     }
 
     @Test func aJobKeepsTheMacAwakeOnlyWhileItWorks() async throws {
-        let job = Job(.backup) { _ in }
+        let job = Job(.backup, sleep: SleepPolicy()) { _ in }
         #expect(!job.keepsAwake)
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
         let running = Task { await job.run(AsyncStream { _ in }, { [] }) { for await _ in stream { break } } }
@@ -333,6 +333,47 @@ private final class FakeServer: DestinationAccess {
         continuation.finish()
         await running.value
         #expect(!job.keepsAwake)
+    }
+
+    @Test func theUserDecidesWhetherAJobKeepsTheMacAwake() async throws {
+        let sleep = SleepPolicy()
+        sleep.mode = .never
+        let job = Job(.backup, sleep: sleep) { _ in }
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+        let running = Task { await job.run(AsyncStream { _ in }, { [] }) { for await _ in stream { break } } }
+        while !job.isProtected { await Task.yield() }
+        #expect(!job.keepsAwake)
+
+        // A change counts right away, and without mains power only one of the modes gives in.
+        sleep.mode = .mainsPower
+        #expect(job.keepsAwake)
+        sleep.hasMainsPower = false
+        #expect(!job.keepsAwake && job.isProtected)
+        sleep.mode = .always
+        #expect(job.keepsAwake)
+        sleep.mode = .mainsPower
+        #expect(!job.keepsAwake)
+        sleep.hasMainsPower = true
+        #expect(job.keepsAwake)
+
+        // Not for a job that has nothing to do.
+        job.pause()
+        sleep.mode = .always
+        #expect(!job.keepsAwake && !job.isProtected)
+        job.resume()
+        #expect(job.keepsAwake)
+        var progress = RunProgress()
+        progress.phase = .waitingForDestination
+        job.update(progress)
+        sleep.mode = .mainsPower
+        #expect(!job.keepsAwake && !job.isProtected)
+        progress.phase = .copying
+        job.update(progress)
+        #expect(job.keepsAwake)
+        continuation.finish()
+        await running.value
+        sleep.mode = .always
+        #expect(!job.keepsAwake && !job.isProtected)
     }
 
     /// Whatever a server address contains, and wherever Glider writes.

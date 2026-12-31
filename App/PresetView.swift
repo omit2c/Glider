@@ -88,8 +88,8 @@ struct OverviewTab: View {
         Form {
             // First how the backup is doing, then what is wrong with it, and only then how it is set up.
             Section {
-                if let job = model.job { JobView(job: job, limit: model.preset.speedLimit) { app.stop(model) } } else { StatusHeader(model: model) }
-                if let log = model.log { ActivitySection(log: log) }
+                if let job = model.job { JobView(job: job, preset: model.preset, limit: model.preset.speedLimit) { app.stop(model) } } else { StatusHeader(model: model) }
+                if let log = model.log { ActivitySection(log: log, preset: model.preset) }
                 if !model.isBusy, model.preset.automation?.hasTrigger == true { NextBackup(model: model) }
             }
             if model.preset.photos != nil { PhotosAccessSection() }
@@ -99,6 +99,7 @@ struct OverviewTab: View {
             OmissionsSection(items: model.problems, model: model)
             if !model.isBusy {
                 WaitingPhotos(model: model)
+                HiddenAlbumSection(model: model)
                 MissingPhotos(model: model)
             }
             SpaceWarning(model: model)
@@ -225,6 +226,7 @@ private struct SetupSection: View {
 /// Progress of anything long, also used by the restore sheet.
 struct JobView: View {
     let job: Job
+    let preset: Preset
     var limit: SpeedLimit?
     let stop: () -> Void
 
@@ -232,7 +234,9 @@ struct JobView: View {
         let progress = job.progress
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(job.isStopping ? String(localized: "Stopping…") : Texts.phase(job)).font(.headline)
+                Text(job.isStopping ? String(localized: "Stopping…") : Texts.phase(job, of: preset)).font(.headline)
+                // The bar below stands still while Glider keeps looking.
+                if job.bottleneck == .iCloud, !job.isStopping { ProgressView().controlSize(.small).accessibilityHidden(true) }
                 Spacer()
                 if job.isPaused {
                     Button("Resume") { job.resume() }
@@ -255,10 +259,14 @@ struct JobView: View {
             }
             .monospacedDigit()
             .foregroundStyle(.secondary)
-            if progress.phase == .waitingForDestination {
+            if let app = progress.closedApp, !job.isStopping {
+                ClosedAppNotice(app: app)
+            } else if progress.phase == .waitingForDestination {
                 Text("Glider keeps looking for the destination and goes on by itself.").foregroundStyle(.secondary)
             } else if progress.phase == .waitingForSpace {
                 Text("macOS frees the space of downloaded photos after a while. Glider goes on by itself then.").foregroundStyle(.secondary)
+            } else if progress.phase == .waitingForICloud {
+                Text("\(Texts.cloud(preset)) delivers nothing right now. Glider asks again after a pause and goes on by itself.").foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)
@@ -282,7 +290,7 @@ struct JobView: View {
         if [.copying, .makingAlbums, .checking].contains(progress.phase), let rate = limit?.rate(at: .now) {
             parts.append(String(localized: "limited to \(Texts.bytes(rate))/s"))
         }
-        if progress.downloadsRunning > 0 { parts.append(String(localized: "\(progress.downloadsRunning) downloads from iCloud")) }
+        if progress.downloadsRunning > 0 { parts.append(String(localized: "\(progress.downloadsRunning) downloads from \(Texts.cloud(preset))")) }
         if progress.errors > 0 { parts.append(String(localized: "\(progress.errors) problems")) }
         return parts
     }
@@ -406,7 +414,7 @@ struct OmissionsSection: View {
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
                                 PathText(path: item.path)
-                                Text(Texts.omission(item.code)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(Texts.omission(item.code, model.preset.cloudService(of: item.path))).font(.subheadline).foregroundStyle(.secondary)
                                 if item.hasOlderVersion {
                                     Text("The backup has an older version").font(.subheadline).foregroundStyle(.secondary)
                                 }
@@ -464,9 +472,10 @@ private struct ReportSection: View {
             }
             LabeledContent("Copied", value: Texts.total(report.copied))
             if report.replaced.count > 0 { LabeledContent("Of these, changed files", value: Texts.total(report.replaced)) }
+            if report.moved.count > 0 { LabeledContent("Moved within the backup", value: Texts.total(report.moved)) }
             if report.deleted.count > 0 { LabeledContent("Deleted on this Mac", value: Texts.total(report.deleted)) }
             LabeledContent("Unchanged", value: Texts.total(report.planned.unchanged))
-            if report.downloaded.files > 0 { LabeledContent("Downloaded from iCloud", value: Texts.total(report.downloaded)) }
+            if report.downloaded.files > 0 { LabeledContent("Downloaded from \(Texts.cloud(preset))", value: Texts.total(report.downloaded)) }
             // Also without a download, if an earlier backup was stopped before it got there.
             if report.photos == nil, report.downloaded.files + report.released.files > 0 { LabeledContent("Space freed again", value: Texts.total(report.released)) }
             if !report.times.isEmpty {
@@ -483,7 +492,7 @@ private struct ReportSection: View {
             if let failure = report.catalogExportFailure {
                 Notice("Other Macs cannot see this backup yet. The next one tries again. \(Texts.error(failure))", .info)
             }
-            PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value)) }, of: preset)
+            PathGroup("Kept on this Mac after the download", report.keptDownloads.map { ($0.key.fullPath, Texts.kept($0.value, preset.cloudService(of: $0.key.fullPath))) }, of: preset)
             PathGroup("Damaged copies that were made again", report.repairedCopies.map(\.fullPath), of: preset)
             PathGroup("Missing copies that were made again", report.missingCopies.map(\.fullPath), of: preset)
             let missing = Set(model.missingPhotos)
@@ -520,12 +529,13 @@ private struct MissingPhotos: View {
                 .confirmationDialog("Did you delete these photos?", isPresented: $isAsking) {
                     Button("Treat as Deleted", role: .destructive) { app.treatMissingAsDeleted(in: model) }
                 } message: {
+                    if model.hiddenPhotos == .disappeared { Text("Hidden photos are among them. If you have not deleted those, unlock the Hidden album first.") }
                     Text(model.preset.strategy == .incremental
                         ? "Glider starts a backup and stops listing them. Their copies stay in the backup."
                         : "Glider starts a backup and moves their copies out of the current state, like those of other deleted photos.")
                 }
         } label: {
-            Text("Photos has not said why they are gone. Their copies stay until you decide.")
+            Text("Photos has not said why they are gone. They may also be in the locked Hidden album. Their copies stay until you decide.")
         }
     }
 }
@@ -609,5 +619,51 @@ struct PathGroup: View {
         .padding(.trailing, 4)   // in line with the number above
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: The app of a service
+
+/// Says what the backup waits for, as long as OneDrive for example is closed.
+private struct ClosedAppNotice: View {
+    @Environment(AppModel.self) private var model
+    let app: ClosedApp
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Notice("\(app.service.name) is not running. Glider tries to open it, checks every few seconds whether it is back, and goes on by itself then.", .warning)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Open \(app.service.name)") { model.openApp(for: app.service) }
+        }
+    }
+}
+
+/// Comes up if the app is still closed after Glider has tried to open it, and goes away once it is back.
+struct ClosedAppAlert: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @State private var isShown = false
+
+    /// Otherwise it would flash up each time, because the app usually needs a few seconds.
+    private static let delay = Duration.seconds(15)
+
+    private var waiting: (name: String, app: ClosedApp)? {
+        model.presets.lazy.compactMap { preset in preset.job?.progress.closedApp.map { (preset.preset.name, $0) } }.first
+    }
+
+    func body(content: Content) -> some View {
+        let name = waiting?.app.service.name ?? ""
+        content
+            .task(id: waiting?.app) {
+                isShown = false
+                guard waiting != nil, (try? await Task.sleep(for: Self.delay)) != nil else { return }
+                isShown = true
+            }
+            .alert("\(name) is not running", isPresented: $isShown, presenting: waiting) { waiting in
+                Button("Open \(waiting.app.service.name)") { model.openApp(for: waiting.app.service) }
+                Button(role: .cancel) {} label: { Text(verbatim: "OK") }
+            } message: { waiting in
+                Text("The backup “\(waiting.name)” waits for files from \(waiting.app.service.name). It goes on by itself as soon as the app is open. After 20 minutes, it ends without these files, and the next backup tries again.")
+            }
     }
 }

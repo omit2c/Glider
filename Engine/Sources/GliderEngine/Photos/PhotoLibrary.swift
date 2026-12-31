@@ -26,7 +26,7 @@ public protocol PhotoLibrary: Sendable {
     func isLocal(_ file: PhotoFile, of item: String) throws -> Bool
     /// Hands out the contents in pieces. Throws `PhotoError.onlyInICloud` if it would have to download them and may not.
     /// As long as nothing arrives, it calls `waiting` at least every second, with the time since the last sign of life. An
-    /// error from `waiting` or `body` ends the request and is passed on.
+    /// error from `waiting` or `body` ends the request and is passed on. Throws `CloudBusy` if iCloud wants fewer requests.
     func read(
         _ file: PhotoFile, of item: String, downloading: Bool, waiting: (Duration) throws -> Void, _ body: (Data) throws -> Void
     ) throws
@@ -55,6 +55,11 @@ public struct PhotoItem: Hashable, Sendable {
     public var longitude: Double?
     public var isFavorite = false
     public var isHidden = false
+    public var isScreenshot = false
+    /// One of a burst that neither the user nor Photos has picked, and that does not stand for the burst either.
+    public var isUnselectedBurstPhoto = false
+    /// In seconds, and only for videos. If the video was cut, this is the length afterwards.
+    public var duration: Double?
     public var caption: String?
     public var keywords: [String] = []
     public var files: [PhotoFile]
@@ -122,6 +127,7 @@ public struct PhotoRole: RawRepresentable, Hashable, Sendable, Codable {
         case .editedPairedVideo: "edited live photo video"
         case .editBasePairedVideo: "live photo video before the edit"
         case .editBaseVideo: "video before the edit"
+        case _ where isSidecar: "metadata"
         default: "type \(rawValue)"
         }
     }

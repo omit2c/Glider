@@ -145,7 +145,7 @@ enum SetCommands {
         else { GliderDev.fail(GliderDev.usage) }
         let preset = try PresetStore.read(file)
         let action: CleanupAction
-        if options.has("--excluded") { action = .excludedFiles(preset.matcher(profiles: RuleProfile.builtIn)) }
+        if options.has("--excluded") { action = preset.excludedFiles(profiles: RuleProfile.builtIn) }
         else if options.has("--deleted") { action = .deletedFiles }
         else if let text = options["--days"] {
             guard let days = Int(text), days > 0 else { GliderDev.fail(GliderDev.usage) }

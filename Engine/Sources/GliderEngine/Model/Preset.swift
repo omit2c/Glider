@@ -63,7 +63,9 @@ public struct Preset: Codable, Hashable, Sendable, Identifiable {
 
     /// Set if this preset backs up photos.
     public var photos: PhotoSettings? {
-        sources.lazy.compactMap { if case .photos(let settings) = $0.place { settings } else { nil } }.first
+        get { sources.lazy.compactMap { if case .photos(let settings) = $0.place { settings } else { nil } }.first }
+        // Changes nothing in other presets.
+        set { if let newValue, let index = sources.firstIndex(where: { $0.folder == nil }) { sources[index].place = .photos(newValue) } }
     }
 
     public let id: UUID
@@ -139,7 +141,7 @@ public struct FolderReference: Codable, Hashable, Sendable {
     }
 }
 
-/// What a photo preset backs up besides the photos themselves.
+/// What a photo preset backs up besides the photos themselves, and which photos it leaves out.
 public struct PhotoSettings: Codable, Hashable, Sendable {
     public enum Albums: String, Codable, Hashable, Sendable, CaseIterable {
         case none
@@ -149,12 +151,71 @@ public struct PhotoSettings: Codable, Hashable, Sendable {
         case folders
     }
 
+    /// What becomes of photos that are hidden in Photos.
+    public enum Hidden: String, Hashable, Sendable, CaseIterable {
+        /// They are among the others.
+        case included
+        /// In a folder of their own, and in none of the folders for albums.
+        case separate
+        case excluded
+    }
+
+    /// How deep photos are sorted by their date.
+    public enum Folders: String, Codable, Hashable, Sendable, CaseIterable {
+        case year, month, day
+    }
+
     public var albums: Albums
     public var includesShared: Bool
+    /// Empty in presets from before 0.5, and for months.
+    private var savedFolders: Folders?
+    /// Only counts for photos that have no place in the backup yet.
+    public var folders: Folders {
+        get { savedFolders ?? .month }
+        set { savedFolders = newValue == .month ? nil : newValue }
+    }
+    /// Empty in presets from before 0.5, and if it is not so.
+    private var savedSeparatesHidden: Bool?
+    /// Empty in presets from before 0.5, and if there are none.
+    private var savedExclusions: PhotoExclusions?
+    public var exclusions: PhotoExclusions {
+        get { savedExclusions ?? PhotoExclusions() }
+        set { savedExclusions = newValue.isEmpty ? nil : newValue }
+    }
 
-    public init(albums: Albums = .list, includesShared: Bool = false) {
+    /// Empty in presets from before 0.5, and if there are none.
+    private var savedSidecars: Bool?
+    /// XMP files next to the photos, for other apps.
+    public var writesSidecars: Bool {
+        get { savedSidecars == true }
+        set { savedSidecars = newValue ? true : nil }
+    }
+
+    /// Says nothing about hidden photos that are left out.
+    var separatesHidden: Bool { savedSeparatesHidden == true }
+    /// To leave them out is an exclusion like all others.
+    public var hidden: Hidden {
+        get { exclusions.kinds.contains(.hidden) ? .excluded : separatesHidden ? .separate : .included }
+        set {
+            if newValue == .excluded { exclusions.kinds.insert(.hidden) } else {
+                exclusions.kinds.remove(.hidden)
+                savedSeparatesHidden = newValue == .separate ? true : nil
+            }
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case albums, includesShared
+        case savedFolders = "folders"
+        case savedExclusions = "exclusions"
+        case savedSeparatesHidden = "separatesHidden"
+        case savedSidecars = "sidecars"
+    }
+
+    public init(albums: Albums = .list, includesShared: Bool = false, exclusions: PhotoExclusions = PhotoExclusions()) {
         self.albums = albums
         self.includesShared = includesShared
+        self.exclusions = exclusions
     }
 }
 
@@ -209,6 +270,7 @@ extension Preset {
         case overlap(outer: Source.ID, inner: Source.ID)
         /// Photos need a preset of their own.
         case photosWithOthers
+        case invalidPhotoExclusions
         case invalidRetention
         case invalidConcurrency
         /// Budget or reserve.
@@ -231,6 +293,7 @@ extension Preset {
         }
         found += SourceOverlap.find(in: folders.map(\.place)).map { .overlap(outer: folders[$0.outer].id, inner: folders[$0.inner].id) }
         if photos != nil, sources.count > 1 { found.append(.photosWithOthers) }
+        if photos?.exclusions.isValid == false { found.append(.invalidPhotoExclusions) }
         if let subfolder = destinationSubfolder,
            !subfolder.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ Self.isSafe(folderName: String($0)) }) {
             found.append(.unsafeSubfolder)

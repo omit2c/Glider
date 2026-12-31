@@ -11,6 +11,8 @@ import Observation
     private var isLoaded = false
     /// Something with Glider's own files went wrong.
     public var problem: (any Error)?
+    /// Whether the Mac may fall asleep while something runs.
+    public let sleep = SleepPolicy()
 
     @ObservationIgnored let files: AppFiles
     @ObservationIgnored let presetFiles: PresetFiles
@@ -165,7 +167,7 @@ import Observation
 
     private func forgetResults(of model: PresetModel) {
         (model.report, model.failure, model.cleanupReport, model.integrityReport) = (nil, nil, nil, nil)
-        (model.runs, model.lastComplete, model.omissions, model.found, model.photos, model.missingPhotos) = ([], nil, [], [], nil, [])
+        (model.runs, model.lastComplete, model.omissions, model.found, model.photos, model.missingPhotos, model.foundHiddenPhotos) = ([], nil, [], [], nil, [], nil)
         model.health = BackupHealth()
         (model.space, model.spaceHistory, model.storage) = (nil, SpaceHistory(), nil)
         (model.statistics, model.hasOldStatistics) = (nil, true)
@@ -246,6 +248,8 @@ import Observation
             model.lastComplete = try await catalog.lastCompleteRun()
             model.photos = try await catalog.photoProgress()
             model.missingPhotos = model.photos == nil ? [] : try await catalog.missingPhotos(includesShared: model.preset.photos?.includesShared == true)
+            // Without a preset for photos, nobody could do anything about the album.
+            model.foundHiddenPhotos = model.photos == nil || model.preset.photos == nil ? nil : try await catalog.hiddenPhotos()
             if let id = model.preset.backupSetID {
                 model.health = try await BackupHealth(of: id, catalogFolder: files.catalogs, catalog)
                 if model.space == nil, let history = SpaceHistory.read(SpaceHistory.file(for: id, in: files.catalogs)) {
@@ -294,7 +298,7 @@ import Observation
             backupEnded?(request.model, request.isAutomatic)
         }
         // Set right away, so that nothing else can start for this preset.
-        request.model.job = request.model.job ?? Job(.backup)
+        request.model.job = request.model.job ?? Job(.backup, sleep: sleep)
     }
 
     func sharesDestination(_ one: PresetModel, _ other: PresetModel) -> Bool {
@@ -311,7 +315,7 @@ import Observation
             }
             let coordinator = try coordinator(for: preset, model, approvals: request.approvals, acceptingUnclear: request.acceptingUnclear)
             let wasStopped = model.job?.isStopping == true
-            let job = Job(.backup) { if $0 { await coordinator.pause() } else { coordinator.resume() } }
+            let job = Job(.backup, sleep: sleep) { if $0 { await coordinator.pause() } else { coordinator.resume() } }
             if wasStopped { job.stop() }
             job.phaseChanged = { [weak self] in self?.startNext() }
             model.job = job
@@ -513,8 +517,16 @@ import Observation
     /// Folders that Finder shows in iCloud Drive. The first call makes macOS ask for access.
     public func cloudFolders() async throws -> [CloudFolder] { try await Blocking.run { try CloudFolder.visible() } }
 
-    /// Everything that the rules exclude now.
-    public func excludedFiles(of model: PresetModel) -> CleanupAction { .excludedFiles(model.preset.matcher(profiles: profiles)) }
+    /// The folders of all OneDrive accounts on this Mac. Does not ask for access yet.
+    public func oneDriveFolders() async -> [CloudFolder] { (try? await Blocking.run { CloudFolder.oneDrives() }) ?? [] }
+    /// The first call for a service makes macOS ask for access.
+    public func check(_ folder: CloudFolder) async throws -> CloudFolder { try await Blocking.run { folder.checked() } }
+
+    /// For the user, who may have to sign in there.
+    public func openApp(for service: CloudService) { cloud.openApp(for: service, visibly: true) }
+
+    /// Everything that the preset leaves out now.
+    public func excludedFiles(of model: PresetModel) -> CleanupAction { model.preset.excludedFiles(profiles: profiles) }
 
     /// Photos that are not in the library any more, although Photos has never said that they were deleted. From now on,
     /// the strategy of the preset decides about their copies.
@@ -533,7 +545,7 @@ import Observation
     public func startCheck(of model: PresetModel) {
         start(.check, for: model) { [self] in
             let check = try await IntegrityCheck(location(of: model), throttle: model.throttle)
-            let job = Job(.check) { if $0 { check.pause() } else { check.resume() } }
+            let job = Job(.check, sleep: sleep) { if $0 { check.pause() } else { check.resume() } }
             if model.job?.isStopping == true { job.stop() }
             model.job = job
             model.integrityReport = await job.run(check.progress, check.takeActivity) { await check.run() }
@@ -551,7 +563,7 @@ import Observation
 
     private func start(_ kind: Job.Kind, for model: PresetModel, _ work: @escaping @MainActor () async throws -> Void) {
         guard !model.isBusy else { return }
-        model.job = Job(kind)
+        model.job = Job(kind, sleep: sleep)
         model.failure = nil
         Task {
             do { try await work() } catch { model.failure = error }

@@ -1,0 +1,218 @@
+{
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "glider-shade.svg",
+          "name": "Glider shade",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.85882,0.26275,0.13333,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.85882,0.26275,0.13333,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.76863,0.76863,0.76863,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "image-name": "glider.svg",
+          "name": "Glider",
+          "opacity": 1,
+          "blend-mode": "normal",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,0.41569,0.23922,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,0.41569,0.23922,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "name": "Glider",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "blur-material": null,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Copy 1",
+      "layers": [
+        {
+          "image-name": "copy-1-line.svg",
+          "name": "Copy 1 line",
+          "opacity": 1,
+          "glass": false,
+          "fill": {
+            "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "copy-1-fill.svg",
+          "name": "Copy 1 fill",
+          "opacity": 0.16,
+          "glass": false,
+          "fill": {
+            "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Copy 2",
+      "layers": [
+        {
+          "image-name": "copy-2-line.svg",
+          "name": "Copy 2 line",
+          "opacity": 0.85,
+          "glass": false,
+          "fill": {
+            "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "copy-2-fill.svg",
+          "name": "Copy 2 fill",
+          "opacity": 0.07,
+          "glass": false,
+          "fill": {
+            "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Drawing",
+      "layers": [
+        {
+          "image-name": "construction.svg",
+          "name": "Construction",
+          "opacity": 0.5,
+          "glass": false,
+          "fill": {
+            "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "grid-major.svg",
+          "name": "Grid",
+          "opacity": 0.3,
+          "glass": false,
+          "fill": {
+            "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "grid-minor.svg",
+          "name": "Fine grid",
+          "opacity": 0.16,
+          "glass": false,
+          "fill": {
+            "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  },
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.17647,0.45098,0.87843,1.00000",
+          "srgb:0.05098,0.22745,0.58431,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.07451,0.18039,0.38824,1.00000",
+          "srgb:0.02745,0.07843,0.20000,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    }
+  ]
+}

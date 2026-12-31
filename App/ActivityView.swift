@@ -7,10 +7,11 @@ import UniformTypeIdentifiers
 struct ActivitySection: View {
     @AppStorage("showsActivity") private var isShown = false
     let log: ActivityLog
+    let preset: Preset
 
     var body: some View {
         DisclosureGroup(isExpanded: $isShown) {
-            ActivityView(log: log).frame(height: 260)
+            ActivityView(log: log, preset: preset).frame(height: 260)
         } label: {
             Label("Activity", systemImage: "apple.terminal")
         }
@@ -19,6 +20,7 @@ struct ActivitySection: View {
 
 private struct ActivityView: View {
     let log: ActivityLog
+    let preset: Preset
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,7 +35,7 @@ private struct ActivityView: View {
             }
             .disabled(log.entries.isEmpty)
             .padding(8)
-            ActivityText(log: log, count: log.count, isEmpty: log.entries.isEmpty)
+            ActivityText(log: log, preset: preset, count: log.count, isEmpty: log.entries.isEmpty)
                 .overlay {
                     if log.entries.isEmpty { Text("Nothing yet").foregroundStyle(.secondary) }
                 }
@@ -48,7 +50,7 @@ private struct ActivityView: View {
         GlassIcon(title, symbol: symbol, action: action).help(title)
     }
 
-    private var text: String { log.entries.map { ActivityLine($0).text + "\n" }.joined() }
+    private var text: String { log.entries.map { ActivityLine($0, of: preset).text + "\n" }.joined() }
 
     private func save() async {
         let text = text
@@ -65,11 +67,11 @@ private struct ActivityLine {
     let message: String
     let color: NSColor
 
-    init(_ entry: Activity) {
+    init(_ entry: Activity, of preset: Preset) {
         time = entry.time.formatted(.verbatim(
             "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
             timeZone: .current, calendar: .current))
-        (tag, message, color) = Texts.activity(entry)
+        (tag, message, color) = Texts.activity(entry, of: preset)
     }
 
     var text: String { "\(time) [\(tag)] \(message)" }
@@ -79,6 +81,7 @@ private struct ActivityLine {
 /// only gets the new ones.
 private struct ActivityText: NSViewRepresentable {
     let log: ActivityLog
+    let preset: Preset
     // Make SwiftUI call `updateNSView` when something is new or the log was cleared.
     let count: Int
     let isEmpty: Bool
@@ -131,7 +134,7 @@ private struct ActivityText: NSViewRepresentable {
 
         let text = NSMutableAttributedString()
         for entry in new {
-            let line = ActivityLine(entry), before = text.length
+            let line = ActivityLine(entry, of: preset), before = text.length
             func add(_ part: String, _ color: NSColor) {
                 text.append(NSAttributedString(
                     string: part, attributes: [.font: Self.font, .foregroundColor: color, .paragraphStyle: Self.paragraph]))

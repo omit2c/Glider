@@ -67,7 +67,7 @@ import Network
     }
 
     /// A Mac without a battery always has it.
-    private static var hasMainsPower: Bool {
+    static var hasMainsPower: Bool {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let type = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? else { return true }
         return type != kIOPSBatteryPowerValue

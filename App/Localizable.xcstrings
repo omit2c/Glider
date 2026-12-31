@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ is not running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ läuft nicht"
+          }
+        }
+      }
+    },
+    "%@ is not running. Glider tries to open it, checks every few seconds whether it is back, and goes on by itself then." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ läuft nicht. Glider versucht, die App zu öffnen, prüft alle paar Sekunden, ob sie wieder da ist, und macht dann von selbst weiter."
+          }
+        }
+      }
+    },
+    "%@ is running again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ läuft wieder"
+          }
+        }
+      }
+    },
     "%@ Make sure that no backup is running there. The other Mac cannot write to this backup afterwards." : {
       "localizations" : {
         "de" : {
@@ -139,12 +169,12 @@
         }
       }
     },
-    "%@ is only in iCloud again" : {
+    "%@ is only in %@ again" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ist wieder nur in iCloud"
+            "value" : "%1$@ ist wieder nur in %2$@"
           }
         }
       }
@@ -223,6 +253,16 @@
         }
       }
     },
+    "%@ was not running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ lief nicht"
+          }
+        }
+      }
+    },
     "%@, %@. %@." : {
       "localizations" : {
         "de" : {
@@ -255,6 +295,216 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@. Auf diesem Mac ist kein Platz für mehr, deshalb macht das nächste Backup weiter."
+          }
+        }
+      }
+    },
+    "A Shared Library is included. Under Exclusions, you can leave out videos, screenshots and more before you start the first backup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine geteilte Mediathek gehört dazu. Unter „Ausschlüsse“ kannst du vor dem ersten Backup Videos, Bildschirmfotos und mehr auslassen."
+          }
+        }
+      }
+    },
+    "By year" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Jahr"
+          }
+        }
+      }
+    },
+    "By year and month" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Jahr und Monat"
+          }
+        }
+      }
+    },
+    "By year, month and day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Jahr, Monat und Tag"
+          }
+        }
+      }
+    },
+    "Downloading from %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt aus %@"
+          }
+        }
+      }
+    },
+    "Glider does not see your hidden photos any more. Their copies stay, but new ones are not backed up. In Photos, open Settings, General and turn off Touch ID or password for this album." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glider sieht deine ausgeblendeten Fotos nicht mehr. Ihre Kopien bleiben, aber neue werden nicht gesichert. Öffne in Fotos „Einstellungen“, „Allgemein“ und schalte Touch ID oder Passwort für dieses Album aus."
+          }
+        }
+      }
+    },
+    "Got It" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verstanden"
+          }
+        }
+      }
+    },
+    "Hidden photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendete Fotos"
+          }
+        }
+      }
+    },
+    "Hidden photos are among them. If you have not deleted those, unlock the Hidden album first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendete Fotos sind darunter. Wenn du sie nicht gelöscht hast, entsperre zuerst das Album „Ausgeblendet“."
+          }
+        }
+      }
+    },
+    "If the Hidden album is locked, Glider cannot see the photos in it. macOS locks it unless you change that. To back them up, open Settings, General in Photos and turn off Touch ID or password for this album. The lock has to stay off for later backups, too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ist das Album „Ausgeblendet“ gesperrt, sieht Glider die Fotos darin nicht. macOS sperrt es, solange du das nicht änderst. Um sie zu sichern, öffne in Fotos „Einstellungen“, „Allgemein“ und schalte Touch ID oder Passwort für dieses Album aus. Die Sperre muss auch für spätere Backups aus bleiben."
+          }
+        }
+      }
+    },
+    "If you change this, it only applies to new photos. Those in the backup stay in their folders." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Änderung gilt nur für neue Fotos. Die im Backup bleiben in ihren Ordnern."
+          }
+        }
+      }
+    },
+    "If you have some, the Hidden album is locked, and Glider cannot see them. In Photos, open Settings, General and turn off Touch ID or password for this album. The next backup includes them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du welche hast, ist das Album „Ausgeblendet“ gesperrt, und Glider sieht sie nicht. Öffne in Fotos „Einstellungen“, „Allgemein“ und schalte Touch ID oder Passwort für dieses Album aus. Das nächste Backup nimmt sie mit."
+          }
+        }
+      }
+    },
+    "In a folder of their own" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In einem eigenen Ordner"
+          }
+        }
+      }
+    },
+    "Leave out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auslassen"
+          }
+        }
+      }
+    },
+    "Moved" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschoben"
+          }
+        }
+      }
+    },
+    "Moved within the backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innerhalb des Backups verschoben"
+          }
+        }
+      }
+    },
+    "Open %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ öffnen"
+          }
+        }
+      }
+    },
+    "Open Photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos öffnen"
+          }
+        }
+      }
+    },
+    "Opening %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird geöffnet"
+          }
+        }
+      }
+    },
+    "Originals and edited versions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originale und bearbeitete Versionen"
+          }
+        }
+      }
+    },
+    "Photos has not said why they are gone. They may also be in the locked Hidden album. Their copies stay until you decide." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos hat nicht gemeldet, warum sie fehlen. Sie können auch im gesperrten Album „Ausgeblendet“ sein. Ihre Kopien bleiben, bis du entscheidest."
           }
         }
       }
@@ -395,7 +645,7 @@
         }
       }
     },
-    "%lld downloads from iCloud" : {
+    "%lld downloads from %@" : {
       "localizations" : {
         "de" : {
           "variations" : {
@@ -403,13 +653,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Download aus iCloud"
+                  "value" : "%1$lld Download aus %2$@"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Downloads aus iCloud"
+                  "value" : "%1$lld Downloads aus %2$@"
                 }
               }
             }
@@ -421,13 +671,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld download from iCloud"
+                  "value" : "%1$lld download from %2$@"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld downloads from iCloud"
+                  "value" : "%1$lld downloads from %2$@"
                 }
               }
             }
@@ -1423,16 +1673,6 @@
         }
       }
     },
-    "A Shared Library is included. Photos in a locked Hidden album are not." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine geteilte Mediathek gehört dazu, Fotos in einem gesperrten Album „Ausgeblendet“ nicht."
-          }
-        }
-      }
-    },
     "A backup that is due waits until all conditions are met. A running backup goes on if that changes." : {
       "localizations" : {
         "de" : {
@@ -1479,6 +1719,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Adds a small XMP file to each photo and video, with the date, place, caption, keywords and favorites from Photos. Immich, digiKam and darktable can read it. The photos themselves stay as they are." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legt zu jedem Foto und Video eine kleine XMP-Datei mit Datum, Ort, Bildunterschrift, Schlagwörtern und Favoriten aus Fotos. Immich, digiKam und darktable können sie lesen. Die Fotos selbst bleiben, wie sie sind."
           }
         }
       }
@@ -1983,6 +2233,16 @@
         }
       }
     },
+    "Always" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immer"
+          }
+        }
+      }
+    },
     "Always Back Up" : {
       "localizations" : {
         "de" : {
@@ -2093,12 +2353,12 @@
         }
       }
     },
-    "Applies to backups and checks of this preset, also while one is running. macOS downloads files from iCloud by itself, so there is no limit for that. Restoring always runs at full speed." : {
+    "Applies to backups and checks of this preset, also while one is running. macOS itself downloads files that are only online, so there is no limit for that. Restoring always runs at full speed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gilt für Backups und Prüfungen dieses Presets, auch wenn gerade eine Übertragung läuft. Dateien aus iCloud lädt macOS selbst, dafür gibt es keine Grenze. Wiederherstellen läuft immer mit voller Geschwindigkeit."
+            "value" : "Gilt für Backups und Prüfungen dieses Presets, auch wenn gerade eine Übertragung läuft. Dateien, die nur online sind, lädt macOS selbst, dafür gibt es keine Grenze. Wiederherstellen läuft immer mit voller Geschwindigkeit."
           }
         }
       }
@@ -2531,6 +2791,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lässt sich meist wieder laden"
+          }
+        }
+      }
+    },
+    "Changes apply to the next backup. What is in the backup already stays there until you remove it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen gelten ab dem nächsten Backup. Was schon im Backup ist, bleibt dort, bis du es entfernst."
           }
         }
       }
@@ -3461,52 +3731,52 @@
         }
       }
     },
-    "Downloaded from iCloud" : {
+    "Downloaded from %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus iCloud geladen"
+            "value" : "Aus %@ geladen"
           }
         }
       }
     },
-    "Downloads files that are only in iCloud and leaves them on this Mac." : {
+    "Downloads files that are only in %@ and leaves them on this Mac." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lädt Dateien, die nur in iCloud sind, und lässt sie auf diesem Mac."
+            "value" : "Lädt Dateien, die nur in %@ sind, und lässt sie auf diesem Mac."
           }
         }
       }
     },
-    "Downloads files that are only in iCloud, backs them up and removes the download again." : {
+    "Downloads files that are only in %@, backs them up and removes the download again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lädt Dateien, die nur in iCloud sind, sichert sie und entfernt den Download wieder."
+            "value" : "Lädt Dateien, die nur in %@ sind, sichert sie und entfernt den Download wieder."
           }
         }
       }
     },
-    "Downloads from iCloud at once" : {
+    "Downloads from %@ at once" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gleichzeitige Downloads aus iCloud"
+            "value" : "Gleichzeitige Downloads aus %@"
           }
         }
       }
     },
-    "Downloads nothing. Files that are only in iCloud are left out and listed." : {
+    "Downloads nothing. Files that are only in %@ are left out and listed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lädt nichts. Dateien, die nur in iCloud sind, werden ausgelassen und aufgelistet."
+            "value" : "Lädt nichts. Dateien, die nur in %@ sind, werden ausgelassen und aufgelistet."
           }
         }
       }
@@ -3887,12 +4157,12 @@
         }
       }
     },
-    "Fetching %@ from iCloud" : {
+    "Fetching %@ from %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ wird aus iCloud geladen"
+            "value" : "%1$@ wird aus %2$@ geladen"
           }
         }
       }
@@ -3933,6 +4203,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dateien mit der Endung .%@"
+          }
+        }
+      }
+    },
+    "Files in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien in %@"
           }
         }
       }
@@ -4153,6 +4433,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von"
+          }
+        }
+      }
+    },
+    "From 160 Mbit/s, for example ProRes from an iPhone. Photos does not name the format, so Glider goes by size and length. Edited videos are always backed up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ab 160 Mbit/s, zum Beispiel ProRes vom iPhone. Fotos verrät das Format nicht, deshalb richtet sich Glider nach Größe und Länge. Bearbeitete Videos werden immer gesichert."
           }
         }
       }
@@ -4753,6 +5043,16 @@
         }
       }
     },
+    "Information for other apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angaben für andere Apps"
+          }
+        }
+      }
+    },
     "In the backup" : {
       "localizations" : {
         "de" : {
@@ -5013,6 +5313,16 @@
         }
       }
     },
+    "Keep Mac awake while backing up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac während eines Backups wach halten"
+          }
+        }
+      }
+    },
     "Keep them for" : {
       "localizations" : {
         "de" : {
@@ -5059,6 +5369,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Große Dateien gleichzeitig"
+          }
+        }
+      }
+    },
+    "Larger than" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größer als"
           }
         }
       }
@@ -5173,12 +5493,112 @@
         }
       }
     },
+    "Leave out all" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle auslassen"
+          }
+        }
+      }
+    },
+    "Leave out all videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Videos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out burst photos that are not selected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht ausgewählte Serienfotos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out hidden photos and videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendete Fotos und Videos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out large photos and videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Große Fotos und Videos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out next to a JPEG or HEIC" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neben einem JPEG oder HEIC auslassen"
+          }
+        }
+      }
+    },
+    "Leave out screenshots" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfotos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out the movies of Live Photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Videos von Live Photos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out videos with a very high data rate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos mit sehr hoher Datenrate auslassen"
+          }
+        }
+      }
+    },
     "Left alone, because someone changed them" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Ruhe gelassen, weil jemand sie geändert hat"
+          }
+        }
+      }
+    },
+    "Left out by the exclusions: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durch die Ausschlüsse ausgelassen: %@"
           }
         }
       }
@@ -6093,6 +6513,16 @@
         }
       }
     },
+    "Off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus"
+          }
+        }
+      }
+    },
     "Old copies could not be removed. %@" : {
       "localizations" : {
         "de" : {
@@ -6189,12 +6619,12 @@
         }
       }
     },
-    "Only in iCloud" : {
+    "Only in %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nur in iCloud"
+            "value" : "Nur in %@"
           }
         }
       }
@@ -6389,16 +6819,6 @@
         }
       }
     },
-    "Originals and edited versions, sorted by year and month" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Originale und bearbeitete Versionen, nach Jahr und Monat sortiert"
-          }
-        }
-      }
-    },
     "Other Macs cannot see this backup yet. The next one tries again. %@" : {
       "localizations" : {
         "de" : {
@@ -6529,16 +6949,6 @@
         }
       }
     },
-    "Photos has not said why they are gone. Their copies stay until you decide." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotos hat nicht gemeldet, warum sie fehlen. Ihre Kopien bleiben, bis du entscheidest."
-          }
-        }
-      }
-    },
     "Photos in iCloud" : {
       "localizations" : {
         "de" : {
@@ -6575,6 +6985,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fotos brauchen ein eigenes Preset."
+          }
+        }
+      }
+    },
+    "Photos that you only have as RAW are then not in the backup at all." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos, die du nur als RAW hast, sind dann gar nicht im Backup."
           }
         }
       }
@@ -6625,6 +7045,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preset"
+          }
+        }
+      }
+    },
+    "Prevents automatic sleep, also during a check or a restore. The display can still turn off, and a MacBook still sleeps when you close its lid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verhindert den automatischen Ruhezustand, auch beim Prüfen und Wiederherstellen. Der Bildschirm kann sich trotzdem ausschalten, und ein MacBook schläft weiterhin, wenn du es zuklappst."
           }
         }
       }
@@ -6765,6 +7195,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glider beenden"
+          }
+        }
+      }
+    },
+    "RAW files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAW-Dateien"
           }
         }
       }
@@ -7591,6 +8031,16 @@
         }
       }
     },
+    "Sleep" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhezustand"
+          }
+        }
+      }
+    },
     "Small files at once" : {
       "localizations" : {
         "de" : {
@@ -8011,12 +8461,52 @@
         }
       }
     },
+    "The backup “%@” waits for files from %@. It goes on by itself as soon as the app is open. After 20 minutes, it ends without these files, and the next backup tries again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Backup „%1$@“ wartet auf Dateien aus %2$@. Es macht von selbst weiter, sobald die App offen ist. Nach 20 Minuten endet es ohne diese Dateien, und das nächste Backup versucht es wieder."
+          }
+        }
+      }
+    },
+    "The date is only included on macOS 27.3 or later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Datum ist nur ab macOS 27.3 enthalten."
+          }
+        }
+      }
+    },
     "The folder cannot be read. It may have been moved, or its drive is not connected." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Ordner lässt sich nicht lesen. Vielleicht wurde er verschoben, oder sein Laufwerk ist nicht verbunden."
+          }
+        }
+      }
+    },
+    "The Hidden album is probably locked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Album „Ausgeblendet“ ist wahrscheinlich gesperrt"
+          }
+        }
+      }
+    },
+    "The last backup has no hidden photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im letzten Backup sind keine ausgeblendeten Fotos"
           }
         }
       }
@@ -8037,6 +8527,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die nächsten Backups lassen %@ aus."
+          }
+        }
+      }
+    },
+    "The ones that you or Photos have picked are backed up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fotos, die du oder Fotos ausgewählt haben, werden gesichert."
           }
         }
       }
@@ -8387,12 +8887,12 @@
         }
       }
     },
-    "The download from iCloud did not finish" : {
+    "The download from %@ did not finish" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Download aus iCloud wurde nicht fertig"
+            "value" : "Der Download aus %@ wurde nicht fertig"
           }
         }
       }
@@ -8637,12 +9137,42 @@
         }
       }
     },
+    "The photos themselves are backed up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fotos selbst werden gesichert."
+          }
+        }
+      }
+    },
     "The preset has a mistake." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Preset hat einen Fehler."
+          }
+        }
+      }
+    },
+    "The preset leaves these files out now. All their versions are deleted at the destination. Your Photos library stays as it is, and copies of photos that are not in it any more are kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Preset lässt diese Dateien jetzt aus. Alle ihre Versionen werden am Ziel gelöscht. Deine Fotos-Mediathek bleibt, wie sie ist, und Kopien von Fotos, die nicht mehr darin sind, bleiben erhalten."
+          }
+        }
+      }
+    },
+    "The preset leaves these files out. If one of them is in the backup already, its copy stays until you remove it under Exclusions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Preset lässt diese Dateien aus. Ist eine davon schon im Backup, bleibt ihre Kopie, bis du sie unter „Ausschlüsse“ entfernst."
           }
         }
       }
@@ -8753,6 +9283,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Server ist da, aber der freigegebene Ordner nicht."
+          }
+        }
+      }
+    },
+    "The size limit for photos and videos is not valid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Größengrenze für Fotos und Videos ist ungültig."
           }
         }
       }
@@ -8947,12 +9487,52 @@
         }
       }
     },
+    "These photos were hidden or shown again, or you have chosen another place for hidden photos. Their copies move within the backup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Fotos wurden aus- oder wieder eingeblendet, oder du hast einen anderen Ort für ausgeblendete Fotos gewählt. Ihre Kopien ziehen innerhalb des Backups um."
+          }
+        }
+      }
+    },
     "They are gone from the folders you back up. Glider still has them, %@ in all." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "In den gesicherten Ordnern gibt es sie nicht mehr. Glider hat sie noch, zusammen %@."
+          }
+        }
+      }
+    },
+    "They are in the folder “Hidden” inside “Photos”, and not in the folders for albums. If you hide a photo later, its copy moves there. A photo viewer on your server only leaves them out if you exclude this folder there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie liegen im Ordner „Hidden“ in „Photos“ und nicht in den Ordnern für Alben. Blendest du ein Foto später aus, zieht seine Kopie dorthin um. Eine Foto-App auf deinem Server lässt sie nur weg, wenn du diesen Ordner dort ausschließt."
+          }
+        }
+      }
+    },
+    "They are in the same folders as all other photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie liegen in denselben Ordnern wie alle anderen Fotos."
+          }
+        }
+      }
+    },
+    "They are not backed up. Copies from earlier backups stay until you remove them under Exclusions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie werden nicht gesichert. Kopien aus früheren Backups bleiben, bis du sie unter „Ausschlüsse“ entfernst."
           }
         }
       }
@@ -9569,12 +10149,12 @@
         }
       }
     },
-    "Waiting for iCloud" : {
+    "Waiting for %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wartet auf iCloud"
+            "value" : "Wartet auf %@"
           }
         }
       }
@@ -9751,6 +10331,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit allen Dateien dieses Fotos, zum Beispiel der bearbeiteten Version oder dem Video eines Live Photos. Glider ändert deine Mediathek nicht. Um die Dateien zurückzuholen, importiere sie in Fotos."
+          }
+        }
+      }
+    },
+    "With the others" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei den anderen"
           }
         }
       }
@@ -10017,32 +10607,42 @@
         }
       }
     },
-    "iCloud could not deliver it (%@)" : {
+    "%@ could not deliver it (%@)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud konnte die Datei nicht liefern (%@)"
+            "value" : "%1$@ konnte die Datei nicht liefern (%2$@)"
           }
         }
       }
     },
-    "iCloud did not answer" : {
+    "%@ delivers nothing right now. Glider asks again after a pause and goes on by itself." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud hat nicht geantwortet"
+            "value" : "%@ liefert gerade nichts. Glider fragt nach einer Pause wieder nach und macht dann von selbst weiter."
           }
         }
       }
     },
-    "iCloud does not have its latest version yet" : {
+    "%@ did not answer" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud hat die neueste Version noch nicht"
+            "value" : "%@ hat nicht geantwortet"
+          }
+        }
+      }
+    },
+    "%@ does not have its latest version yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat die neueste Version noch nicht"
           }
         }
       }
@@ -10295,12 +10895,12 @@
         }
       }
     },
-    "“%@” is only in iCloud." : {
+    "“%@” is only online." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„%@“ ist nur in iCloud."
+            "value" : "„%@“ ist nur online verfügbar."
           }
         }
       }
@@ -10361,6 +10961,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GitHub"
+          }
+        }
+      }
+    },
+    "macOS did not release it (%@). %@ may not be running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hat die Datei nicht freigegeben (%1$@). Vielleicht läuft %2$@ nicht"
+          }
+        }
+      }
+    },
+    "OneDrive…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OneDrive …"
           }
         }
       }
