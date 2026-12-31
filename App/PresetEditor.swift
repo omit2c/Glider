@@ -141,7 +141,7 @@ struct PresetEditor: View {
         } header: {
             Text("Back Up")
         } footer: {
-            Text("A Shared Library is included. Photos in a locked Hidden album are not.")
+            Text("A Shared Library is included. Photos in a locked Hidden album are not. Under Exclusions, you can leave out videos, screenshots and more before you start the first backup.")
         }
     }
 

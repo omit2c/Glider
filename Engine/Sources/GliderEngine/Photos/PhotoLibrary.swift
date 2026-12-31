@@ -55,6 +55,11 @@ public struct PhotoItem: Hashable, Sendable {
     public var longitude: Double?
     public var isFavorite = false
     public var isHidden = false
+    public var isScreenshot = false
+    /// One of a burst that neither the user nor Photos has picked, and that does not stand for the burst either.
+    public var isUnselectedBurstPhoto = false
+    /// In seconds, and only for videos. If the video was cut, this is the length afterwards.
+    public var duration: Double?
     public var caption: String?
     public var keywords: [String] = []
     public var files: [PhotoFile]

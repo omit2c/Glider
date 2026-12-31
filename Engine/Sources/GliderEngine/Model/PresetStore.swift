@@ -12,7 +12,7 @@ public enum PresetError: Error, Hashable, Sendable {
 
 /// Keeps every preset in a JSON file of its own, so that one damaged file does not affect the others.
 public struct PresetStore: Sendable {
-    public static let format = 8
+    public static let format = 9
 
     public struct Contents: Sendable {
         /// Sorted by name.

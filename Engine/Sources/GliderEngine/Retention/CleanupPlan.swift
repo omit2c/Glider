@@ -7,6 +7,8 @@ public enum CleanupAction: Sendable {
     case retention(Retention)
     /// Everything the rules of the preset exclude now, with all versions. Earlier states list it as removed.
     case excludedFiles(RuleMatcher)
+    /// The same for a preset with photos. Copies of photos that are not in the library any more stay.
+    case excludedPhotos(PhotoExclusions)
     /// Everything that was deleted at the source, for incremental presets and mirrors. What an offered state
     /// or the last complete one needs stays.
     case deletedFiles
@@ -80,6 +82,9 @@ extension CleanupPlan {
             found = try await catalog.copies(withFolders: true).filter {
                 matcher.decision(for: places.fullPath(of: $0), isFolder: $0.version.kind == .folder) == .exclude
             }
+        case .excludedPhotos(let exclusions):
+            let places = try await CopyPlaces(catalog), paths = try await catalog.files(leftOutBy: exclusions)
+            found = paths.isEmpty ? [] : try await catalog.copies().filter { paths.contains(places.fullPath(of: $0)) }
         case .deletedFiles:
             found = try await catalog.unneededVersions(
                 protecting: Set(catalog.offeredRuns().map(\.id)), includingRetained: true)

@@ -14,25 +14,28 @@ struct ExclusionsTab: View {
         var ids: [String]
         var rules: [Rule]
         var exceptions: [RelativePath]
+        var photos: PhotoExclusions?
         var runs: Int
     }
 
     var body: some View {
+        Group {
+            if model.preset.photos != nil { PhotoExclusionsTab(model: model, excluded: excluded) } else { files }
+        }
+        .task(id: Rules(
+            profiles: app.profiles, ids: model.preset.profileIDs, rules: model.preset.rules, exceptions: model.preset.exceptions,
+            photos: model.preset.photos?.exclusions, runs: model.runs.count
+        )) {
+            excluded = model.hasBackup ? try? await app.planCleanup(app.excludedFiles(of: model), of: model) : nil
+        }
+    }
+
+    private var files: some View {
         Form {
             if !model.suggestions.isEmpty {
                 Section("Recommended") { SuggestionList(model: model) }
             }
-            if let excluded, excluded.total.files > 0 {
-                Section {
-                    LabeledContent {
-                        Button("Remove From Backup…") { navigation.sheet = .cleanup(CleanupModel(.excludedFiles, of: model, in: app)) }
-                            .disabled(model.isBusy)
-                    } label: {
-                        Text("Excluded, but still in the backup")
-                        Text(Texts.total(excluded.total))
-                    }
-                }
-            }
+            ExcludedCopies(model: model, plan: excluded)
             profiles
             rules
             paths("Always Back Up", "Back up these items even if a rule excludes them.", model.preset.exceptions, add: true) { path in
@@ -49,11 +52,6 @@ struct ExclusionsTab: View {
             }
         }
         .formStyle(.grouped)
-        .task(id: Rules(
-            profiles: app.profiles, ids: model.preset.profileIDs, rules: model.preset.rules, exceptions: model.preset.exceptions, runs: model.runs.count
-        )) {
-            excluded = model.hasBackup ? try? await app.planCleanup(app.excludedFiles(of: model), of: model) : nil
-        }
     }
 
     private var profiles: some View {

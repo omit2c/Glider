@@ -71,7 +71,7 @@ Copying the library package itself is no option here. With optimized storage, th
 
 ## Using it
 
-A new preset offers **Files and Folders** or **Photos**. The kind cannot be changed later. A photo preset shows neither folders nor exclusion rules, but:
+A new preset offers **Files and Folders** or **Photos**. The kind cannot be changed later. A photo preset shows neither folders nor exclusion rules (since 0.5, it can leave out kinds of photos and videos, see `PhotoExclusions`), but:
 
 - What to back up: albums (list, folders, none), shared albums (off).
 - The strategy. **Incremental** is chosen at first, unlike for files: deleted photos stay where they are, and there are no `Versions` and `Deleted` folders, which Synology Photos would show like all others. To keep it that way, the names of deleted photos stay taken, so nothing ever has to make room for a new one. With another strategy, the editor says so.

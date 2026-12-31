@@ -515,8 +515,8 @@ import Observation
     /// Folders that Finder shows in iCloud Drive. The first call makes macOS ask for access.
     public func cloudFolders() async throws -> [CloudFolder] { try await Blocking.run { try CloudFolder.visible() } }
 
-    /// Everything that the rules exclude now.
-    public func excludedFiles(of model: PresetModel) -> CleanupAction { .excludedFiles(model.preset.matcher(profiles: profiles)) }
+    /// Everything that the preset leaves out now.
+    public func excludedFiles(of model: PresetModel) -> CleanupAction { model.preset.excludedFiles(profiles: profiles) }
 
     /// Photos that are not in the library any more, although Photos has never said that they were deleted. From now on,
     /// the strategy of the preset decides about their copies.

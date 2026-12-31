@@ -63,6 +63,29 @@ import Testing
         #expect(again.presets.first?.photos == PhotoProgress(items: 30, backedUp: 30))
     }
 
+    @Test func whatIsLeftOutHasAPlaceOfItsOwnInThePreview() async throws {
+        let model = try addPreset()
+        await fixture.backUp(model)
+        try fixture.photos.change { state in
+            for id in ["1", "2"] { state.items[id]!.isScreenshot = true }
+            state.items["3"] = nil
+            state.library = UUID()
+        }
+        app.change(model) { $0.photos?.exclusions.kinds = [.screenshots] }
+        let preview = PreviewModel(model, in: app)
+        preview.start()
+        await preview.finish()
+        let result = try #require(preview.result)
+        #expect(result.photos?.excluded.files == 2 && result.photos?.items == 27)
+        #expect(result.counts[.excluded] == 2 && result.counts[.outOfScope] == 1 && result.summary.outOfScope.files == 1 && result.holds.isEmpty)
+
+        // The backup has not seen yet that they are screenshots.
+        await fixture.backUp(model)
+        let cleanup = CleanupModel(.excludedFiles, of: model, in: app)
+        await cleanup.load()
+        #expect(cleanup.paths.map(\.path) == [path("Photos/2024/2024-07/IMG_1.HEIC"), path("Photos/2024/2024-07/IMG_2.HEIC")])
+    }
+
     @Test func photosThatWaitForSpaceAreNoProblems() throws {
         let model = try addPreset()
         func omission(_ code: String) throws -> OmittedItem {

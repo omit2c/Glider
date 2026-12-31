@@ -1423,16 +1423,6 @@
         }
       }
     },
-    "A Shared Library is included. Photos in a locked Hidden album are not." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine geteilte Mediathek gehört dazu, Fotos in einem gesperrten Album „Ausgeblendet“ nicht."
-          }
-        }
-      }
-    },
     "A backup that is due waits until all conditions are met. A running backup goes on if that changes." : {
       "localizations" : {
         "de" : {
@@ -1579,6 +1569,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Preset legt fest, was wohin und wie gesichert wird."
+          }
+        }
+      }
+    },
+    "A Shared Library is included. Photos in a locked Hidden album are not. Under Exclusions, you can leave out videos, screenshots and more before you start the first backup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine geteilte Mediathek gehört dazu, Fotos in einem gesperrten Album „Ausgeblendet“ nicht. Unter „Ausschlüsse“ kannst du vor dem ersten Backup Videos, Bildschirmfotos und mehr auslassen."
           }
         }
       }
@@ -2541,6 +2541,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lässt sich meist wieder laden"
+          }
+        }
+      }
+    },
+    "Changes apply to the next backup. What is in the backup already stays there until you remove it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen gelten ab dem nächsten Backup. Was schon im Backup ist, bleibt dort, bis du es entfernst."
           }
         }
       }
@@ -4167,6 +4177,16 @@
         }
       }
     },
+    "From 160 Mbit/s, for example ProRes from an iPhone. Photos does not name the format, so Glider goes by size and length. Edited videos are always backed up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ab 160 Mbit/s, zum Beispiel ProRes vom iPhone. Fotos verrät das Format nicht, deshalb richtet sich Glider nach Größe und Länge. Bearbeitete Videos werden immer gesichert."
+          }
+        }
+      }
+    },
     "GB" : {
       "localizations" : {
         "de" : {
@@ -5083,6 +5103,16 @@
         }
       }
     },
+    "Larger than" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größer als"
+          }
+        }
+      }
+    },
     "Larger than the limit for downloads (%@)" : {
       "localizations" : {
         "de" : {
@@ -5193,12 +5223,112 @@
         }
       }
     },
+    "Leave out all" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle auslassen"
+          }
+        }
+      }
+    },
+    "Leave out all videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Videos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out burst photos that are not selected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht ausgewählte Serienfotos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out hidden photos and videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendete Fotos und Videos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out large photos and videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Große Fotos und Videos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out next to a JPEG or HEIC" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neben einem JPEG oder HEIC auslassen"
+          }
+        }
+      }
+    },
+    "Leave out screenshots" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfotos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out the movies of Live Photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Videos von Live Photos auslassen"
+          }
+        }
+      }
+    },
+    "Leave out videos with a very high data rate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos mit sehr hoher Datenrate auslassen"
+          }
+        }
+      }
+    },
     "Left alone, because someone changed them" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Ruhe gelassen, weil jemand sie geändert hat"
+          }
+        }
+      }
+    },
+    "Left out by the exclusions: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durch die Ausschlüsse ausgelassen: %@"
           }
         }
       }
@@ -6609,6 +6739,16 @@
         }
       }
     },
+    "Photos that you only have as RAW are then not in the backup at all." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos, die du nur als RAW hast, sind dann gar nicht im Backup."
+          }
+        }
+      }
+    },
     "Photos you delete stay in the backup. An edited version is replaced by the next one." : {
       "localizations" : {
         "de" : {
@@ -6805,6 +6945,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glider beenden"
+          }
+        }
+      }
+    },
+    "RAW files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAW-Dateien"
           }
         }
       }
@@ -8091,6 +8241,16 @@
         }
       }
     },
+    "The ones that you or Photos have picked are backed up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fotos, die du oder Fotos ausgewählt haben, werden gesichert."
+          }
+        }
+      }
+    },
     "The Photos library could not be read. Its backup stays as it is." : {
       "localizations" : {
         "de" : {
@@ -8687,12 +8847,42 @@
         }
       }
     },
+    "The photos themselves are backed up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fotos selbst werden gesichert."
+          }
+        }
+      }
+    },
     "The preset has a mistake." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Preset hat einen Fehler."
+          }
+        }
+      }
+    },
+    "The preset leaves these files out now. All their versions are deleted at the destination. Your Photos library stays as it is, and copies of photos that are not in it any more are kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Preset lässt diese Dateien jetzt aus. Alle ihre Versionen werden am Ziel gelöscht. Deine Fotos-Mediathek bleibt, wie sie ist, und Kopien von Fotos, die nicht mehr darin sind, bleiben erhalten."
+          }
+        }
+      }
+    },
+    "The preset leaves these files out. If one of them is in the backup already, its copy stays until you remove it under Exclusions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Preset lässt diese Dateien aus. Ist eine davon schon im Backup, bleibt ihre Kopie, bis du sie unter „Ausschlüsse“ entfernst."
           }
         }
       }
@@ -8803,6 +8993,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Server ist da, aber der freigegebene Ordner nicht."
+          }
+        }
+      }
+    },
+    "The size limit for photos and videos is not valid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Größengrenze für Fotos und Videos ist ungültig."
           }
         }
       }

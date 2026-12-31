@@ -113,6 +113,14 @@ public struct PhotoCount: Hashable, Sendable {
     public var items: Int
     /// New ones, and those with a changed file.
     public var toCopy: Int
+    /// Files that the preset leaves out. Without the size of those whose size Photos does not tell.
+    public var excluded = ChangePlan.Total()
+
+    public init(items: Int, toCopy: Int, excluded: ChangePlan.Total = .init()) {
+        self.items = items
+        self.toCopy = toCopy
+        self.excluded = excluded
+    }
 }
 
 extension Catalog {

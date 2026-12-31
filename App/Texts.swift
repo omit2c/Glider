@@ -181,6 +181,7 @@ enum Texts {
         case .invalidRetention: String(localized: "Earlier versions have to be kept for at least one day.")
         case .invalidConcurrency: String(localized: "At least one file has to be copied at a time.")
         case .invalidDownloadLimit: String(localized: "The limits for downloads are not valid.")
+        case .invalidPhotoExclusions: String(localized: "The size limit for photos and videos is not valid.")
         case .invalidAutomation: String(localized: "The schedule is not valid.")
         case .invalidSpeedLimit: String(localized: "The speed limit is not valid.")
         }

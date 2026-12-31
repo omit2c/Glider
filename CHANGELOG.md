@@ -2,8 +2,9 @@
 
 ## 0.5
 
-Not released yet.
+Not released yet. After the update, 0.4 can no longer open your presets.
 
+- Exclusions for photos: videos, videos with a very high data rate such as ProRes, movies of Live Photos, RAW files, screenshots, hidden photos, burst photos that are not selected, and everything above a certain size
 - A setting for whether Glider keeps the Mac awake during a backup: always, only with mains power, or not at all
 
 ## 0.4

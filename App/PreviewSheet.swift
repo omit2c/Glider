@@ -53,7 +53,7 @@ struct PreviewSheet: View {
                         .padding([.horizontal, .top], 16)
                 }
                 ForEach(result.holds) { HoldBanner(hold: $0, preview: preview) }
-                if let photos = result.photos, photos.toCopy > 0 { PhotosBanner(photos: photos, mode: preview.model.preset.cloudMode) }
+                if let photos = result.photos, photos.toCopy > 0 || photos.excluded.files > 0 { PhotosBanner(photos: photos, mode: preview.model.preset.cloudMode) }
                 if categories(result).isEmpty {
                     if result.isComplete, result.holds.isEmpty {
                         ContentUnavailableView(
@@ -81,7 +81,7 @@ struct PreviewSheet: View {
     @ViewBuilder private func rows(_ result: PreviewModel.Result, _ category: PreviewModel.Category) -> some View {
         if let rows = result.rows[category] {
             CategoryRows(rows, count: result.counts[category] ?? 0, explanation: category.explanation(isPhotos: isPhotos), total: category.total(result.summary)) { row in
-                ItemIcon(symbol: category.hasUnknownKinds ? category.symbol : row.isFolder ? "folder" : isPhotos ? "photo" : "doc")
+                ItemIcon(symbol: category.hasUnknownKinds && !(isPhotos && category == .excluded) ? category.symbol : row.isFolder ? "folder" : isPhotos ? "photo" : "doc")
                 PathText(path: row.path)
             }
         }
@@ -235,10 +235,15 @@ private struct PhotosBanner: View {
             Image(systemName: "photo.on.rectangle").foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(photos.toCopy) of \(photos.items) photos and videos are new or changed.")
-                Text(mode == .localOnly
-                    ? "Photos does not say in advance which of them are only in iCloud. The backup leaves those out and lists them."
-                    : "Photos does not say in advance which of them are only in iCloud. The backup downloads those. If this Mac gets full, it waits until macOS has freed up space, or the next backup goes on.")
-                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if photos.excluded.files > 0 { Text("Left out by the exclusions: \(Texts.total(photos.excluded))") }
+                    if photos.toCopy > 0 {
+                        Text(mode == .localOnly
+                            ? "Photos does not say in advance which of them are only in iCloud. The backup leaves those out and lists them."
+                            : "Photos does not say in advance which of them are only in iCloud. The backup downloads those. If this Mac gets full, it waits until macOS has freed up space, or the next backup goes on.")
+                    }
+                }
+                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -328,6 +333,7 @@ extension PreviewModel.Category {
         switch self {
         case .outOfScope where isPhotos: "These files are not in Photos any more, but Photos has not said that they were deleted. Their copies stay."
         case .removed where isPhotos: "These photos were deleted, or their edits were undone. The strategy of the preset decides what happens to their copies."
+        case .excluded where isPhotos: "The preset leaves these files out. If one of them is in the backup already, its copy stays until you remove it under Exclusions."
         case .new: "These items are not in the backup yet."
         case .changed: "The backup has an earlier version of these files."
         case .toVerify: "These files look unchanged but may have been replaced. Glider compares their contents and copies only what differs."

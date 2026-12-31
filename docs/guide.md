@@ -71,8 +71,24 @@ Glider Backups/My Photos/Current/
 
 A file keeps its place, even if you correct the date in Photos later. `items.json` has the date, place, caption, keywords and favorites as they are now, and `albums.json` says which photos are in which album.
 
-- **Included:** all photos and videos of your own library and of a Shared Library, also hidden ones.
+- **Included:** all photos and videos of your own library and of a Shared Library, also hidden ones, unless you [leave them out](#leaving-photos-out).
 - **Not included:** shared albums unless you turn them on, photos in a Hidden album that is locked, Recently Deleted, smart albums and the names of people.
+
+### Leaving photos out
+
+The **Exclusions** tab of a photo preset leaves out kinds of photos and videos. Everything is off at first.
+
+- **Videos**: all of them, only those with a very high data rate, or the movies of Live Photos, whose photos are still backed up.
+- **Photos**: RAW files, screenshots, hidden photos, and burst photos that neither you nor Photos have picked.
+- **Size**: every photo or video whose original is larger than your limit.
+
+**Very high data rate** is meant for ProRes. Photos does not tell apps which format a video has, and Glider would have to download it to find out. So it divides the size by the length and leaves out everything from 160 Mbit/s. ProRes 422 HQ, which an iPhone records, has 176 or more in HD and much more in 4K. The smaller kinds of ProRes from other cameras can be below the limit in HD, and other formats of professional cameras can be above it. The preview says how much is left out.
+
+**RAW files** can be left out only next to a JPEG or HEIC of the same photo, or always. If you choose **Leave out all**, a photo that you only have as RAW is not in the backup at all, not even its edited version.
+
+If Glider does not know the size or length, it backs up the file. That goes for shared albums, whose sizes Photos does not tell. An edited video is never left out for its data rate, because only the length after the edit is known.
+
+What is in the backup already stays there. The tab says how much that is, and **Remove From Backup…** deletes it at the destination, after you have seen the list. Glider only offers what was still in your library at the last backup. Copies of photos that are gone from Photos stay, because they may be the only ones.
 
 ### Albums
 

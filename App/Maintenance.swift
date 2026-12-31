@@ -154,7 +154,9 @@ struct CleanupSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Remove \(Texts.total(plan.total)) from the backup?").font(.headline)
-                Text(cleanup.purpose == .excludedFiles
+                Text(cleanup.purpose == .excludedFiles && cleanup.model.isPhotos
+                    ? "The preset leaves these files out now. All their versions are deleted at the destination. Your Photos library stays as it is, and copies of photos that are not in it any more are kept."
+                    : cleanup.purpose == .excludedFiles
                     ? "Rules exclude these files now. All their versions are deleted at the destination. The files on this Mac stay."
                     : "These files are deleted on this Mac. Their copies are deleted at the destination, too.")
                     .foregroundStyle(.secondary)

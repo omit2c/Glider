@@ -111,6 +111,9 @@ public final class SystemPhotoLibrary: PhotoLibrary {
         if let place = asset.location?.coordinate, CLLocationCoordinate2DIsValid(place) { (item.latitude, item.longitude) = (place.latitude, place.longitude) }
         item.isFavorite = asset.isFavorite
         item.isHidden = asset.isHidden
+        item.isScreenshot = asset.mediaSubtypes.contains(.photoScreenshot)
+        item.isUnselectedBurstPhoto = asset.burstIdentifier != nil && !asset.representsBurst && asset.burstSelectionTypes.isEmpty
+        if asset.mediaType == .video { item.duration = asset.duration }
         item.caption = metadata.caption.flatMap { $0.isEmpty ? nil : $0 }
         item.keywords = metadata.keywords
         return item
