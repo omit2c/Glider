@@ -10,6 +10,7 @@ Not released yet. After the update, 0.4 can no longer open your presets.
 - Hidden photos can have a folder of their own in the backup, `Photos/Hidden`, or be left out. Copies move there without another download
 - Glider says when the Hidden album is probably locked, and how to unlock it for backups
 - OneDrive as a source: each account is in the **Add Folder** menu. Files that are only online are downloaded, backed up and, if you like, removed from the Mac again
+- If OneDrive is closed during a backup, Glider opens it, tells you what it waits for and goes on by itself
 - If iCloud or OneDrive stops delivering or is busy, the backup pauses and goes on by itself, instead of giving up on all remaining downloads
 - The first backup of a large photo library starts copying sooner
 - A setting for whether Glider keeps the Mac awake during a backup: always, only with mains power, or not at all

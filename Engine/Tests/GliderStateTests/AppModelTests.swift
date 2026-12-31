@@ -156,6 +156,14 @@ func path(_ text: String) -> RelativePath { try! RelativePath(text) }
         progress.phase = .waitingForICloud
         job.update(progress)
         #expect(job.bottleneck == .iCloud)
+        // A large file on its way is no reason to say that somebody waits, unless its app is closed.
+        progress.phase = .copying
+        progress.downloadsRunning = 1
+        job.update(progress)
+        #expect(job.bottleneck == .download)
+        progress.closedApp = ClosedApp(service: .oneDrive, since: .now)
+        job.update(progress)
+        #expect(job.bottleneck == .iCloud)
     }
 
     @Test func aDestinationThatIsAwayDoesNotHoldUpOthers() async throws {

@@ -33,6 +33,9 @@ final class CloudSession: Sendable {
         var photos: Set<RelativePath> = []
         /// Each service has its own, so that one that is away does not hold up the others.
         var pauses: [CloudService: CloudPauses] = [:]
+        var apps: [CloudService: CloudAppWatch] = [:]
+        /// Services that somebody needs right now. Nobody else's app has to run.
+        var needed: Set<CloudService> = []
         /// Full paths of what iCloud did not deliver to the last backup, and of what gets its second chance in this one.
         var failedBefore: Set<RelativePath> = []
     }
@@ -43,15 +46,17 @@ final class CloudSession: Sendable {
     let maximumFailures: Int
     private let preset: Preset
     private let pauses: CloudPauses
+    let appLimits: CloudAppWatch.Limits
     private let state = Mutex(State())
 
     /// The preset only says which service has a file.
-    init(access: any CloudAccess, mode: CloudMode, preset: Preset, pauses: [Duration], maximumFailures: Int) {
+    init(access: any CloudAccess, mode: CloudMode, preset: Preset, pauses: [Duration], maximumFailures: Int, apps: CloudAppWatch.Limits) {
         self.access = access
         self.mode = mode
         self.preset = preset
         self.maximumFailures = maximumFailures
         self.pauses = CloudPauses(pauses)
+        appLimits = apps
     }
 
     /// `path` is a full one, like all paths here.
@@ -108,7 +113,9 @@ final class CloudSession: Sendable {
             $0.downloads[path]?.size = size
             $0.downloaded.add(.file, size: size)
         }
-        change(service(of: path)) { $0.arrived(limit: maximumFailures) }
+        let service = service(of: path)
+        change(service) { $0.arrived(limit: maximumFailures) }
+        state.withLock { $0.apps[service]?.arrived() }
     }
 
     func photoIsHere(_ path: RelativePath) { state.withLock { _ = $0.photos.insert(path) } }
@@ -130,7 +137,8 @@ final class CloudSession: Sendable {
             $0.kept[item] = nil
             return $0.failedBefore.contains(item.fullPath)
         }
-        guard let round else { return }
+        // Without its app, a failure says nothing about the service.
+        guard let round, appState(of: service(of: item.fullPath)) == .here else { return }
         var failure = CloudPauses.Failure(isFinal: isFinal, isKnown: isKnown)
         if case .busy(let busy) = error { failure.busy = busy }
         change(service(of: item.fullPath)) { [failure] in $0.failed(failure, round: round, limit: maximumFailures) }
@@ -143,9 +151,41 @@ final class CloudSession: Sendable {
     /// False once a pause has begun since then, or once nobody asks any more.
     func isCurrent(_ service: CloudService, round: Int) -> Bool { change(service) { $0.round == round && !$0.isGivenUp } }
     /// The service was away for a while, and it is worth asking again for what did not arrive.
-    func isBack(_ service: CloudService) -> Bool { change(service) { $0.round > 0 && !$0.isGivenUp } }
+    func isBack(_ service: CloudService) -> Bool { appState(of: service) == .here && change(service) { $0.round > 0 && !$0.isGivenUp } }
     /// Whether this run has asked more than one.
     var hasSeveralServices: Bool { state.withLock { $0.pauses.count > 1 } }
+
+    // MARK: The apps of the services
+
+    /// True if nobody needed it before, so that it is time for a look.
+    func need(_ service: CloudService) -> Bool { state.withLock { $0.needed.insert(service).inserted } }
+    func needNothing() { state.withLock { $0.needed = [] } }
+
+    func appState(of service: CloudService) -> CloudAppWatch.State {
+        state.withLock { $0.needed.contains(service) ? $0.apps[service]?.state ?? .here : .here }
+    }
+    /// Another number means that the service has forgotten what was asked for.
+    func returns(of service: CloudService) -> Int { state.withLock { $0.apps[service]?.returns ?? 0 } }
+
+    /// Opens an app if it is time for that, and tells what is new.
+    func lookAtApps() -> [(service: CloudService, change: CloudAppWatch.Change)] {
+        state.withLock { $0.needed }.compactMap { service in
+            guard let isRunning = access.isAppRunning(for: service) else { return nil }
+            let change = state.withLock { state in
+                let change = state.apps[service, default: CloudAppWatch(appLimits)].look(isRunning: isRunning)
+                if change.isBack { state.pauses[service, default: pauses].reset() }
+                return change
+            }
+            if change.opens { access.openApp(for: service, visibly: false) }
+            return change == .init() ? nil : (service, change)
+        }
+    }
+
+    var closedApp: ClosedApp? {
+        state.withLock { state in
+            state.needed.compactMap { service in state.apps[service]?.noticed.map { ClosedApp(service: service, since: $0) } }.min { $0.since < $1.since }
+        }
+    }
 
     var failedBefore: Set<RelativePath> { state.withLock { $0.failedBefore } }
     func noteFailures(_ paths: some Sequence<RelativePath> & Sendable) { state.withLock { $0.failedBefore.formUnion(paths) } }
@@ -192,7 +232,7 @@ extension RunReport.KeptReason {
     /// What macOS refuses stays for good in iCloud, and so does whatever may belong to the user.
     fileprivate var mayBeGoneLater: Bool {
         switch self {
-        case .stillDownloading, .notUploaded, .copyNotConfirmed, .copyDamaged: true
+        case .stillDownloading, .notUploaded, .copyNotConfirmed, .copyDamaged, .appClosed: true
         case .wasLocal, .sourceChanged, .refused, .unfinished: false
         }
     }

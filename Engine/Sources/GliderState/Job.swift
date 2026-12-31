@@ -113,7 +113,7 @@ import Observation
     }
 
     /// What holds up the job, if it is something the user can understand and maybe change.
-    public enum Bottleneck: Hashable, Sendable { case paused, destination, space, iCloud }
+    public enum Bottleneck: Hashable, Sendable { case paused, destination, space, iCloud, download }
 
     public var bottleneck: Bottleneck? {
         if isPaused { return .paused }
@@ -121,6 +121,7 @@ import Observation
         if progress.phase == .waitingForSpace { return .space }
         if progress.phase == .waitingForICloud { return .iCloud }
         let isIdle = progress.bytesPerSecond < 1 && estimate.filesPerSecond.map { $0 < 0.1 } ?? true
-        return progress.phase == .copying && progress.downloadsRunning > 0 && isIdle ? .iCloud : nil
+        guard progress.phase == .copying, progress.downloadsRunning > 0, isIdle else { return nil }
+        return progress.closedApp == nil ? .download : .iCloud
     }
 }

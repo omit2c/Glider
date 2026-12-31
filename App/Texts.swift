@@ -275,7 +275,8 @@ enum Texts {
         case .paused: return String(localized: "Paused")
         case .destination: return String(localized: "Waiting for the destination")
         case .space: return String(localized: "Waiting for space on this Mac")
-        case .iCloud: return String(localized: "Waiting for \(cloud(preset))")
+        case .iCloud: return String(localized: "Waiting for \(job.progress.closedApp?.service.name ?? cloud(preset))")
+        case .download: return String(localized: "Downloading from \(cloud(preset))")
         case nil: break
         }
         switch (job.progress.phase, job.kind) {
@@ -344,6 +345,9 @@ enum Texts {
         case .readingBack(let count): return (String(localized: "VERIFY"), String(localized: "Reading the copy of \(path) back") + size(count), .systemTeal)
         case .released: return (String(localized: "RELEASE"), String(localized: "\(path) is only in \(cloud.name) again"), .systemTeal)
         case .kept(let reason): return (String(localized: "RELEASE"), String(localized: "\(path) stays on this Mac: \(kept(reason, cloud))"), .systemOrange)
+        case .appClosed(let service): return (String(localized: "GLIDER"), String(localized: "\(service.name) is not running"), .systemOrange)
+        case .openingApp(let service): return (String(localized: "GLIDER"), String(localized: "Opening \(service.name)"), .systemBlue)
+        case .appIsBack(let service): return (String(localized: "GLIDER"), String(localized: "\(service.name) is running again"), .systemBlue)
         case .tryingAgain(let reason): return (String(localized: "RETRY"), String(localized: "Trying \(path) again: \(omission(reason.code, cloud))"), .systemOrange)
         case .omitted(let reason): return (String(localized: "SKIP"), "\(path): \(omission(reason.code, cloud))", .systemRed)
         case .restored(let count): return (String(localized: "RESTORE"), String(localized: "Restored \(path)") + size(count), .systemGreen)
@@ -381,6 +385,7 @@ enum Texts {
         case "downloadStalled": return String(localized: "The download from \(cloud.name) did not finish")
         case "downloadFailed": return String(localized: "\(cloud.name) could not deliver it (\(detail))")
         case "iCloudNotAvailable": return String(localized: "\(cloud.name) did not answer")
+        case "appClosed": return String(localized: "\(cloud.name) was not running")
         case "exceedsDownloadBudget": return String(localized: "Larger than the limit for downloads (\(bytes(Int64(detail) ?? 0)))")
         case "notEnoughLocalSpace": return String(localized: "Not enough space on this Mac to download it (\(bytes(Int64(detail) ?? 0)))")
         case "waitsForLocalSpace": return String(localized: "Not enough space on this Mac, the next backup goes on there")
@@ -420,6 +425,7 @@ enum Texts {
         // The only other reason that is known to pass is an app that is closed.
         case .refused(let answer) where cloud != .iCloud: String(localized: "macOS did not release it (\(answer)). \(cloud.name) may not be running")
         case .refused(let answer): String(localized: "macOS did not release it (\(answer))")
+        case .appClosed: String(localized: "\(cloud.name) was not running")
         case .unfinished: String(localized: "The backup ended first")
         }
     }

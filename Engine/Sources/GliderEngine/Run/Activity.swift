@@ -34,6 +34,11 @@ public struct Activity: Hashable, Sendable {
         case released
         case kept(RunReport.KeptReason)
 
+        /// The app of the service is closed, was opened by Glider, or is running again.
+        case appClosed(CloudService)
+        case openingApp(CloudService)
+        case appIsBack(CloudService)
+
         case tryingAgain(RunReport.Reason)
         case omitted(RunReport.Reason)
 

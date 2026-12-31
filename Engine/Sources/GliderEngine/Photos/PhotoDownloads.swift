@@ -108,7 +108,7 @@ extension CopyPhase {
                 // Only the last attempt counts, or three bad files would look like an iCloud that is gone.
                 case .failed where attempts <= retryDelays.count: break
                 case .failed, .stalled, .busy: cloud.session.failed(work.reportItem, error, round: round, isFinal: true)
-                case .noSpace, .unavailable: break
+                case .noSpace, .unavailable, .appClosed: break
                 }
                 throw error
             }

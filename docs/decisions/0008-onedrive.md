@@ -1,6 +1,8 @@
 # 0008 OneDrive as a source
 
-December 31, 2026. Measured with one work or school account, OneDrive 26.213.1101 and macOS 27.3, in a folder made for this with files of up to 5 MB. The rules below are covered by tests with a fake OneDrive in a temporary folder. Glider itself has not backed up a real OneDrive yet.
+December 31, 2026. Measured with one work or school account, OneDrive 26.213.1101 and macOS 27.3, in a folder made for this with files of up to 5 MB. The rules below are covered by tests with a fake OneDrive in a temporary folder.
+
+On the same day, Glider backed up a real folder with 2,369 files (30.6 GB), of which 2,324 were only online. It saved 2,271 files (6.6 GB) in 28 minutes and released every download. OneDrive was closed in between, and the backup was stopped by hand because it did not go on afterwards. That led to the section on the app below.
 
 ## Question
 
@@ -20,9 +22,11 @@ OneDrive uses the File Provider of macOS, as iCloud Drive does. Its folders lie 
 | Packages | One item, as in iCloud. They go and come back as a whole, and only the folder has a state. |
 | `ubiquitousItemIsUploaded` | **Not reliable.** It says yes right after a change that is not uploaded yet. |
 | Release of such a change | Refused with `NSFileProviderErrorDomain -2008` until it is uploaded. Nothing was lost. |
-| Release while OneDrive is closed or has just started | Most likely refused with the same code, see below. |
+| Release while OneDrive is closed or has just started | Refused with the same code, see below. |
 
-For a few minutes, macOS refused every release, also of files that were uploaded. OneDrive had quit by itself at about that time: its process was started again within a minute of the refusals, and all later releases of uploaded files worked. It was not closed on purpose to confirm this.
+For a few minutes, macOS refused every release, also of files that were uploaded. OneDrive had quit by itself at about that time: its process was started again within a minute of the refusals, and all later releases of uploaded files worked.
+
+Files that Glider had asked for while OneDrive was closed did not arrive after it was opened again. A large file has more than 10 minutes to arrive, so the backup seemed to hang.
 
 ## Decision
 
@@ -32,11 +36,24 @@ For a few minutes, macOS refused every release, also of files that were uploaded
 
 **A refused release is tried again.** For iCloud, a refusal is final. For OneDrive, it may only mean that its app is closed:
 
-1. After about 20 seconds with four attempts, the file waits for the end of the run.
+1. After about 20 seconds with four attempts while OneDrive is running, the file waits for the end of the run.
 2. Then the first of these files gets four more attempts. If macOS still refuses it, the others get one each. So a closed OneDrive does not hold up the end of a run with thousands of files.
 3. What is left stays on the Mac. The report says why and that OneDrive may not be running. The next run tries again, if nobody has touched the file since.
 
 Packages skip the second step.
+
+**Glider looks after the app.** As long as a run needs files from OneDrive, it looks every 2 seconds whether the app is running:
+
+- If it is closed, nobody asks for files or releases any. The time does not count for files that are on their way. Files that are on this Mac are still copied.
+- Glider opens the app in the background at once, after 1 minute and after 5 minutes.
+- Once the app has been running for 5 seconds, Glider asks again for everything that had not arrived. Failures from before do not count.
+- After 20 minutes, or if the app quits five times without delivering anything, the run goes on without OneDrive. The report says that it was not running, and the next run tries again.
+
+The preset shows what it waits for and has a button to open the app. If the app is still closed after 15 seconds, Glider also shows an alert.
+
+A run without files from OneDrive never opens it. Neither does one with **Local files only**. Glider cannot see whether OneDrive is signed in, paused or done with its sync.
+
+As a second safeguard for all services, Glider looks every 30 seconds whether macOS is still busy with a download, and asks again if not.
 
 **Files that cannot be released do not fill up the Mac.** Downloads always leave the reserve of free space, 5 GB unless the preset says otherwise. What does not fit is listed, and a later run goes on there.
 
@@ -46,9 +63,10 @@ Packages skip the second step.
 
 ## What stays unproven
 
-- Whether downloads work while OneDrive is closed or signed out, and what macOS answers then.
+- What macOS answers while OneDrive is signed out or paused.
+- Whether OneDrive always delivers once it was asked again. Only the tests with the fake one show that so far.
 - "Always Keep on This Device". The File Provider lets a service forbid releases, and Glider accepts a refusal. It was not tried.
-- Large files, thousands of files at once, and a OneDrive that limits the requests.
+- Files of several hundred MB, and a OneDrive that limits the requests.
 - Personal accounts, several accounts in one preset, and shared libraries.
 - Folders that were never opened on this Mac.
 - The App Store version with a real OneDrive.

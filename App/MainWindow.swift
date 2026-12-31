@@ -91,6 +91,7 @@ struct MainWindow: View {
                 Text("\(Texts.condition(condition)) This one time, Glider can back up in spite of that.")
             }
         }
+        .modifier(ClosedAppAlert())
         .alert("Something went wrong", isPresented: Binding { app.problem != nil } set: { if !$0 { app.problem = nil } }) {
         } message: {
             Text(app.problem.map(Texts.error) ?? "")

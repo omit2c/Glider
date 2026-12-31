@@ -42,7 +42,7 @@ What was tested, and how, is in the [acceptance report](docs/acceptance.md). Two
 
 Photo backups came with 0.2. They were tried with one library and up to 500 photos and videos at a time, not with a whole library. A library of 100,000 items and an iCloud that limits the downloads were only simulated. Videos in shared albums and more than one shared album were not tried with a real library.
 
-OneDrive is new in 0.5. Downloading files and freeing their space was measured with a few small files of one work or school account, not yet with a whole backup. A OneDrive that is closed or away was only simulated. See the [measurements](docs/decisions/0008-onedrive.md).
+OneDrive is new in 0.5. One work or school account was tried so far: 2,271 files were backed up and their space was freed again. The largest files were not reached yet, and going on after OneDrive was closed was only simulated. See the [measurements](docs/decisions/0008-onedrive.md).
 
 Known limits:
 

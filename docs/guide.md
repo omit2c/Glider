@@ -46,7 +46,7 @@ At most 10 GB of downloads wait on your Mac at the same time, and downloads alwa
 
 If many downloads fail in a row, or iCloud says that it is busy, Glider stops downloading for a while and shows **Waiting for iCloud** or **Waiting for OneDrive**. It then tries one file at a time and goes on by itself. If nothing arrives for about 20 minutes, the backup ends and lists what is missing. The next backup tries again.
 
-**Keep OneDrive open during a backup.** If it is closed, macOS may not let Glider remove the downloads again. Glider tries once more at the end of the backup and again in the next one. Files that are still on your Mac are listed in the report. They are backed up all the same.
+**OneDrive has to be running during a backup.** If it is closed, Glider opens it in the background, shows **Waiting for OneDrive** and goes on by itself once it is back. After 15 seconds, an alert tells you as well, because you may have to sign in. If OneDrive stays closed for 20 minutes, the backup ends without its files. Downloads that Glider could not remove again are listed in the report. They are backed up all the same, and the next backup tries again.
 
 The Photos library needs a preset of its own, see below.
 

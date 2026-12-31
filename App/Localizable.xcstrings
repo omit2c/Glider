@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ is not running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ läuft nicht"
+          }
+        }
+      }
+    },
+    "%@ is not running. Glider tries to open it, checks every few seconds whether it is back, and goes on by itself then." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ läuft nicht. Glider versucht, die App zu öffnen, prüft alle paar Sekunden, ob sie wieder da ist, und macht dann von selbst weiter."
+          }
+        }
+      }
+    },
+    "%@ is running again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ läuft wieder"
+          }
+        }
+      }
+    },
     "%@ Make sure that no backup is running there. The other Mac cannot write to this backup afterwards." : {
       "localizations" : {
         "de" : {
@@ -223,6 +253,16 @@
         }
       }
     },
+    "%@ was not running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ lief nicht"
+          }
+        }
+      }
+    },
     "%@, %@. %@." : {
       "localizations" : {
         "de" : {
@@ -295,6 +335,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nach Jahr, Monat und Tag"
+          }
+        }
+      }
+    },
+    "Downloading from %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt aus %@"
           }
         }
       }
@@ -409,12 +459,32 @@
         }
       }
     },
+    "Open %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ öffnen"
+          }
+        }
+      }
+    },
     "Open Photos" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fotos öffnen"
+          }
+        }
+      }
+    },
+    "Opening %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird geöffnet"
           }
         }
       }
@@ -8387,6 +8457,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temporäre Dateien"
+          }
+        }
+      }
+    },
+    "The backup “%@” waits for files from %@. It goes on by itself as soon as the app is open. After 20 minutes, it ends without these files, and the next backup tries again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Backup „%1$@“ wartet auf Dateien aus %2$@. Es macht von selbst weiter, sobald die App offen ist. Nach 20 Minuten endet es ohne diese Dateien, und das nächste Backup versucht es wieder."
           }
         }
       }

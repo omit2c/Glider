@@ -29,6 +29,10 @@ package final class FakeCloud: CloudAccess {
         package var timeShift = 0
         /// Whether a download leads to another file identifier.
         package var replacesFiles = false
+        /// Whether the app of the service is running, if it needs one. Without it, requests are lost and releases refused.
+        package var isAppRunning: Bool?
+        /// Whether Glider can open it.
+        package var canOpenApp = true
         /// Free space on the Mac while nothing is downloaded.
         package var space: Int64 = .max
     }
@@ -36,6 +40,7 @@ package final class FakeCloud: CloudAccess {
     private struct State {
         var behavior = Behavior()
         var requested: [String] = []
+        var openings = 0
         var released: [String] = []
         var occupied: Int64 = 0
         var arrivals: [String: ContinuousClock.Instant] = [:]
@@ -53,6 +58,8 @@ package final class FakeCloud: CloudAccess {
 
     /// Names in the order of the calls.
     package var requested: [String] { state.withLock { $0.requested } }
+    /// How often Glider has opened the app.
+    package var openings: Int { state.withLock { $0.openings } }
     package var released: [String] { state.withLock { $0.released } }
     /// The most bytes that were requested and not released at the same time.
     package var mostOccupied: Int64 { state.withLock { $0.mostOccupied } }
@@ -116,12 +123,12 @@ package final class FakeCloud: CloudAccess {
             return state.behavior
         }
         if behavior.failing.contains(name) { throw CocoaError(.ubiquitousFileUnavailable) }
-        if !behavior.stalled.contains(name) { try deliver(url) }
+        if !behavior.stalled.contains(name), behavior.isAppRunning != false { try deliver(url) }
     }
 
     package func release(_ url: URL) throws {
         let name = url.lastPathComponent, behavior = state.withLock { $0.behavior }
-        if behavior.refusing.contains(name) {
+        if behavior.refusing.contains(name) || behavior.isAppRunning == false {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: NSError(domain: "NSFileProviderErrorDomain", code: -2008)])
         }
         let size = try size(of: url)
@@ -132,6 +139,15 @@ package final class FakeCloud: CloudAccess {
         let comesBack = state.withLock { $0.isLingering(name) }
         if !behavior.ignoring.contains(name) { try offload(url) }
         if comesBack { try deliver(url) }
+    }
+
+    package func isAppRunning(for service: CloudService) -> Bool? { service == .iCloud ? nil : state.withLock { $0.behavior.isAppRunning } }
+
+    package func openApp(for service: CloudService, visibly: Bool) {
+        state.withLock {
+            $0.openings += 1
+            if $0.behavior.canOpenApp { $0.behavior.isAppRunning = true }
+        }
     }
 
     package func freeSpace(at url: URL) throws -> Int64 { state.withLock { $0.behavior.space - $0.occupied } }

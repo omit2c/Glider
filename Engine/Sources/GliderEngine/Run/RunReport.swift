@@ -120,6 +120,8 @@ public struct RunReport: Sendable {
         case copyDamaged
         /// Says how macOS refused, without any path.
         case refused(String)
+        /// The same, and the app of the service was closed.
+        case appClosed
         /// The run ended first, or the file could not be backed up.
         case unfinished
     }
@@ -133,6 +135,8 @@ public struct RunReport: Sendable {
         case downloadFailed(String)
         /// So many downloads in a row failed that this one was not tried.
         case iCloudNotAvailable
+        /// The app of the service was closed and did not come back.
+        case appClosed
         /// Larger than the download budget of the preset. For a file package, all its missing files count.
         case exceedsDownloadBudget(needed: Int64)
         /// The download would use up the reserve of free space on this Mac.
@@ -175,7 +179,7 @@ public struct RunReport: Sendable {
         /// The item itself is fine, but its contents did not get here.
         var isMissingDownload: Bool {
             switch self {
-            case .onlineOnly, .downloadStalled, .downloadFailed, .iCloudNotAvailable: true
+            case .onlineOnly, .downloadStalled, .downloadFailed, .iCloudNotAvailable, .appClosed: true
             default: false
             }
         }
@@ -193,6 +197,7 @@ extension RunReport.Reason {
         case CloudError.failed(let answer): self = .downloadFailed(answer)
         case CloudError.busy(let busy): self = .downloadFailed(busy.answer)
         case CloudError.unavailable: self = .iCloudNotAvailable
+        case CloudError.appClosed: self = .appClosed
         case CloudError.noSpace: self = .waitsForLocalSpace
         case SourceError.failed(_, let errno): self = .unreadable(errno: errno)
         case DestinationError.nameTaken(_, let name): self = .nameTaken(by: name)
@@ -213,6 +218,7 @@ extension RunReport.Reason {
         case .downloadStalled: "downloadStalled"
         case .downloadFailed(let answer): "downloadFailed:\(answer)"
         case .iCloudNotAvailable: "iCloudNotAvailable"
+        case .appClosed: "appClosed"
         case .exceedsDownloadBudget(let needed): "exceedsDownloadBudget:\(needed)"
         case .notEnoughLocalSpace(let needed): "notEnoughLocalSpace:\(needed)"
         case .waitsForLocalSpace: "waitsForLocalSpace"

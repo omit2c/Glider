@@ -164,7 +164,12 @@ struct CopyPhase: Sendable {
                 }
                 cloud.isAlone.set()
             }
-            group.addTask { try await backUpOnline(work.3) }
+            group.addTask {
+                try await backUpOnline(work.3)
+                // What is left to copy is on this Mac.
+                cloud.session.needNothing()
+                lookAtApps()
+            }
             while try await group.next() != nil {}
         }
         let late = cloud.late.take()

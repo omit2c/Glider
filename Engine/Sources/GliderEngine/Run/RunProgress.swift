@@ -63,6 +63,9 @@ public struct RunProgress: Hashable, Sendable {
     public internal(set) var downloadsTotal: Int?
     public internal(set) var downloadBytesTotal: Int64?
 
+    /// Set as long as files have to wait for this app.
+    public internal(set) var closedApp: ClosedApp?
+
     /// How far the scan is, from 0 to 1. Unknown without an earlier backup to go by.
     public var scanned: Double? { itemsKnown > 0 ? Double(itemsSeenAgain) / Double(itemsKnown) : nil }
 

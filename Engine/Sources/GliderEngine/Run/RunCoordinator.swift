@@ -33,6 +33,8 @@ public final class RunCoordinator: Sendable {
         /// How long a file stays after its download before it is released. Measured was that macOS fetches it
         /// again if that takes less than 0.7 seconds, but not from 0.9 seconds on.
         public var settling = Duration.seconds(3)
+        /// For the app of a service such as OneDrive.
+        var apps = CloudAppWatch.Limits()
         /// How long a call at the destination may be silent once the run is stopped. What it leaves behind is
         /// sorted out by the next run.
         public var stopping = Duration.seconds(20)
@@ -130,7 +132,7 @@ public final class RunCoordinator: Sendable {
         // Nobody can release what Photos has downloaded.
         self.cloud = CloudSession(
             access: cloud, mode: preset.photos != nil && preset.cloudMode == .saveSpace ? .keepLocal : preset.cloudMode, preset: preset,
-            pauses: patience.iCloud, maximumFailures: 3 * max(4, Self.downloadThreads(preset)))
+            pauses: patience.iCloud, maximumFailures: 3 * max(4, Self.downloadThreads(preset)), apps: patience.apps)
         openSource = Mutex(RunPlaces.opener(photos, patience: patience.photos))
         self.connect = connect
         self.save = save
@@ -579,6 +581,12 @@ public final class RunCoordinator: Sendable {
         defer { tuning.cancel() }
         let identifying = Task { [stallLimit] in try? await places.photos?.identify(catalog, stallLimit: stallLimit) }
         defer { identifying.cancel() }
+        let watching = Task { await phase.watchApps() }
+        defer {
+            watching.cancel()
+            cloud.needNothing()
+            phase.lookAtApps()
+        }
         do {
             try await phase.run(plan, of: sources)
             await Self.wait(for: identifying, atMost: patience.identifiers)

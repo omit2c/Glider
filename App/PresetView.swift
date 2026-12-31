@@ -235,6 +235,8 @@ struct JobView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(job.isStopping ? String(localized: "Stopping…") : Texts.phase(job, of: preset)).font(.headline)
+                // The bar below stands still while Glider keeps looking.
+                if job.bottleneck == .iCloud, !job.isStopping { ProgressView().controlSize(.small).accessibilityHidden(true) }
                 Spacer()
                 if job.isPaused {
                     Button("Resume") { job.resume() }
@@ -257,7 +259,9 @@ struct JobView: View {
             }
             .monospacedDigit()
             .foregroundStyle(.secondary)
-            if progress.phase == .waitingForDestination {
+            if let app = progress.closedApp, !job.isStopping {
+                ClosedAppNotice(app: app)
+            } else if progress.phase == .waitingForDestination {
                 Text("Glider keeps looking for the destination and goes on by itself.").foregroundStyle(.secondary)
             } else if progress.phase == .waitingForSpace {
                 Text("macOS frees the space of downloaded photos after a while. Glider goes on by itself then.").foregroundStyle(.secondary)
@@ -615,5 +619,51 @@ struct PathGroup: View {
         .padding(.trailing, 4)   // in line with the number above
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: The app of a service
+
+/// Says what the backup waits for, as long as OneDrive for example is closed.
+private struct ClosedAppNotice: View {
+    @Environment(AppModel.self) private var model
+    let app: ClosedApp
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Notice("\(app.service.name) is not running. Glider tries to open it, checks every few seconds whether it is back, and goes on by itself then.", .warning)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Open \(app.service.name)") { model.openApp(for: app.service) }
+        }
+    }
+}
+
+/// Comes up if the app is still closed after Glider has tried to open it, and goes away once it is back.
+struct ClosedAppAlert: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @State private var isShown = false
+
+    /// Otherwise it would flash up each time, because the app usually needs a few seconds.
+    private static let delay = Duration.seconds(15)
+
+    private var waiting: (name: String, app: ClosedApp)? {
+        model.presets.lazy.compactMap { preset in preset.job?.progress.closedApp.map { (preset.preset.name, $0) } }.first
+    }
+
+    func body(content: Content) -> some View {
+        let name = waiting?.app.service.name ?? ""
+        content
+            .task(id: waiting?.app) {
+                isShown = false
+                guard waiting != nil, (try? await Task.sleep(for: Self.delay)) != nil else { return }
+                isShown = true
+            }
+            .alert("\(name) is not running", isPresented: $isShown, presenting: waiting) { waiting in
+                Button("Open \(waiting.app.service.name)") { model.openApp(for: waiting.app.service) }
+                Button(role: .cancel) {} label: { Text(verbatim: "OK") }
+            } message: { waiting in
+                Text("The backup “\(waiting.name)” waits for files from \(waiting.app.service.name). It goes on by itself as soon as the app is open. After 20 minutes, it ends without these files, and the next backup tries again.")
+            }
     }
 }

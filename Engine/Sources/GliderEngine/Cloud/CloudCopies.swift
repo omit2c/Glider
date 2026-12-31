@@ -304,7 +304,7 @@ extension CopyPhase {
         } catch {
             guard let reason = RunReport.Reason(error) else { throw error }
             switch error {
-            case CloudError.stalled, CloudError.failed, CloudError.busy: if cloud.failures.add((work, reason)) { return }
+            case CloudError.stalled, CloudError.failed, CloudError.busy, CloudError.appClosed: if cloud.failures.add((work, reason)) { return }
             default: break
             }
             portion.finish()
@@ -362,6 +362,8 @@ extension CopyPhase {
             } catch is IOThreadPoolError where !Task.isCancelled {
                 throw failed(.stalled, isFinal: true)
             } catch let error as CloudError {
+                // Maybe that is why.
+                lookAtApps()
                 if case .stalled = error { throw failed(error, isFinal: true) }
                 throw failed(error, isFinal: false)
             }
@@ -376,26 +378,67 @@ extension CopyPhase {
     func ask(_ service: CloudService) async throws -> Int? {
         var wasPaused = false
         while true {
-            try await gate.wait()
-            // Another service may be the one that is waited for.
-            let hasOthers = cloud.session.hasSeveralServices
-            func goOn() {
-                if wasPaused || hasOthers { meter.change { if $0.phase == .waitingForICloud { $0.phase = .copying } } }
-            }
+            guard try await waitForApp(of: service) else { return nil }
             switch cloud.session.ask(service) {
             case .go(let round):
-                goOn()
+                stopWaiting(wasPaused)
                 return round
             case .unavailable:
-                goOn()
+                stopWaiting(wasPaused)
                 return nil
             case .pause(let left):
-                // Whatever is copied meanwhile is worth more to know.
-                if cloud.isAlone.isSet { meter.change { if !hasOthers || $0.downloadsRunning == 0 { $0.phase = .waitingForICloud } } }
+                showWaiting()
                 wasPaused = true
                 try await Task.sleep(for: min(left, .seconds(1)))
             case .wait(let time): try await Task.sleep(for: time)
             }
+        }
+    }
+
+    private func showWaiting() {
+        // Whatever is copied meanwhile is worth more to know. Another service may still deliver.
+        guard cloud.isAlone.isSet else { return }
+        let hasOthers = cloud.session.hasSeveralServices
+        meter.change { if !hasOthers || $0.downloadsRunning == 0 { $0.phase = .waitingForICloud } }
+    }
+
+    private func stopWaiting(_ wasWaiting: Bool) {
+        // Another service may be the one that somebody waits for.
+        guard wasWaiting || cloud.session.hasSeveralServices else { return }
+        meter.change { if $0.phase == .waitingForICloud { $0.phase = .copying } }
+    }
+
+    // MARK: The apps of the services
+
+    /// Looks again and again whether an app that somebody needs is running. Ends with its task.
+    func watchApps() async {
+        while (try? await Task.sleep(for: cloud.session.appLimits.check)) != nil, (try? await gate.wait()) != nil { lookAtApps() }
+    }
+
+    func lookAtApps() {
+        for (service, change) in cloud.session.lookAtApps() {
+            if change.isGone { meter.log(.appClosed(service)) }
+            if change.opens { meter.log(.openingApp(service)) }
+            if change.isBack { meter.log(.appIsBack(service)) }
+        }
+        let closed = cloud.session.closedApp
+        meter.change { $0.closedApp = closed }
+    }
+
+    /// Returns at once if the app is running or none is needed. False if it did not come back.
+    private func waitForApp(of service: CloudService) async throws -> Bool {
+        if cloud.session.need(service) { lookAtApps() }
+        var wasClosed = false
+        while true {
+            try await gate.wait()
+            let state = cloud.session.appState(of: service)
+            guard state == .closed else {
+                stopWaiting(wasClosed)
+                return state == .here
+            }
+            showWaiting()
+            wasClosed = true
+            try await Task.sleep(for: min(cloud.session.appLimits.check, .seconds(1)))
         }
     }
 
@@ -418,17 +461,18 @@ extension CopyPhase {
     private func download(
         _ item: RunReport.Item, _ kind: FileKind, _ known: Int64, in source: Source, _ share: DownloadShare, _ round: Int?, _ job: IOJob
     ) throws {
-        let session = cloud.session, path = item.fullPath
+        let session = cloud.session, path = item.fullPath, service = session.service(of: path)
         try gate.checkpoint(job)
         let facts = try source.access.facts(of: path, kind: kind)
         guard facts.isOffloaded else { return share.arrived(facts.size) }
-        guard let round else { throw CloudError.unavailable }
-        guard session.isCurrent(session.service(of: path), round: round) else { throw PauseBegan() }
+        guard let round else { throw session.appState(of: service) == .here ? CloudError.unavailable : .appClosed }
+        guard session.isCurrent(service, round: round) else { throw PauseBegan() }
         guard let url = source.access.folder?.url(of: path) else { throw CloudError.failed("name") }
         meter.log(.downloading(kind == .folder ? known : facts.size), path)
         let start = ContinuousClock.now
         meter.change { $0.downloadsRunning += 1 }
         defer { meter.change { $0.downloadsRunning -= 1 } }
+        var returns = session.returns(of: service)
         do {
             let isWanted = try session.access.state(of: url).isDownloading
             try session.access.requestDownload(of: url)
@@ -438,13 +482,30 @@ extension CopyPhase {
             throw CloudError(answer: error)
         }
 
-        // Counts only its own naps. So neither a pause nor a sleeping Mac uses up the time.
+        // Counts only its own naps while the app is there. So neither a pause nor a sleeping Mac uses up the time.
         let limit = kind == .folder ? cloud.timeLimit(forPackage: known) : cloud.timeLimit(for: facts.size)
-        var waited = 0.0, nap = 0.02
+        var waited = 0.0, nextLook = Self.lookAfter, nap = 0.02
         while try source.access.facts(of: path, kind: kind).isOffloaded {
-            guard waited < limit else { throw CloudError.stalled }
+            switch session.appState(of: service) {
+            case .givenUp: throw CloudError.appClosed
+            case .closed: break
+            case .here:
+                do {
+                    let isForgotten = session.returns(of: service) != returns
+                    if isForgotten { (returns, waited, nextLook) = (session.returns(of: service), 0, Self.lookAfter) }
+                    // The app may also have been away for too short a time to notice.
+                    if try isForgotten || waited >= nextLook && !session.access.state(of: url).isDownloading {
+                        meter.log(.downloading(kind == .folder ? known : facts.size), path)
+                        try session.access.requestDownload(of: url)
+                    }
+                } catch {
+                    throw CloudError(answer: error)
+                }
+                if waited >= nextLook { nextLook += Self.lookAfter }
+                guard waited < limit else { throw CloudError.stalled }
+                waited += nap
+            }
             usleep(useconds_t(nap * 1_000_000))
-            waited += nap
             nap = min(nap * 1.5, 0.25)
             try hook(.downloading(path))
             try gate.checkpoint(job)
@@ -458,6 +519,9 @@ extension CopyPhase {
             $0.downloadedBytes += size
         }
     }
+
+    /// How many seconds a download may take before Glider looks whether macOS is still busy with it.
+    private static let lookAfter = 30.0
 
     /// Of all files in a package.
     private static func size(of package: URL) -> Int64 {
@@ -661,7 +725,7 @@ extension CopyPhase {
         _ release: CopyRelease, orLater later: CloudLane.Refusal? = nil, delays: [Duration]? = nil,
         isUnchanged: () async throws -> Bool = { true }
     ) async throws -> FileFacts? {
-        let session = cloud.session, path = release.path
+        let session = cloud.session, path = release.path, service = session.service(of: path)
         // Released right after its arrival, macOS fetches a file once more, by the same request.
         if let arrived = session.download(path)?.arrived {
             try await Task.sleep(until: arrived + cloud.settling, clock: .continuous)
@@ -669,7 +733,7 @@ extension CopyPhase {
         var reason = RunReport.KeptReason.unfinished
         for delay in [nil] + (delays ?? retryDelays) {
             if let delay { try await Task.sleep(for: delay) }
-            try await gate.wait()
+            _ = try await waitForApp(of: service)
             guard try await isUnchanged() else {
                 reason = .sourceChanged
                 break
@@ -691,7 +755,8 @@ extension CopyPhase {
             guard reason.mayPass else { break }
         }
         // It still counts as unfinished then.
-        if let later, reason.isRefusal, session.service(of: path).mayRefuseForNow, cloud.refusals.add(later) { return nil }
+        if let later, reason.isRefusal, service.mayRefuseForNow, cloud.refusals.add(later) { return nil }
+        if reason.isRefusal, session.appState(of: service) != .here { reason = .appClosed }
         keep(path, reason)
         return nil
     }

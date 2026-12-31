@@ -91,6 +91,12 @@ struct CloudPauses: Sendable {
         return .go(round: round)
     }
 
+    /// The app of the service was away, so nothing before that says anything.
+    mutating func reset() {
+        round += 1
+        (isGivenUp, isRecovering, next, end, failures, arrivals, running) = (false, false, 0, nil, 0, 0, 0)
+    }
+
     /// Whoever got `go` calls this in the end.
     mutating func finished(round: Int) { if round == self.round { running -= 1 } }
 

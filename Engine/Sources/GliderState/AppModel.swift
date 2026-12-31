@@ -522,6 +522,9 @@ import Observation
     /// The first call for a service makes macOS ask for access.
     public func check(_ folder: CloudFolder) async throws -> CloudFolder { try await Blocking.run { folder.checked() } }
 
+    /// For the user, who may have to sign in there.
+    public func openApp(for service: CloudService) { cloud.openApp(for: service, visibly: true) }
+
     /// Everything that the preset leaves out now.
     public func excludedFiles(of model: PresetModel) -> CleanupAction { model.preset.excludedFiles(profiles: profiles) }
 

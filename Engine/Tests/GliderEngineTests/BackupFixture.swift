@@ -56,10 +56,14 @@ final class BackupFixture: Sendable {
 
     // MARK: Runs
 
+    static let apps = CloudAppWatch.Limits(
+        check: .milliseconds(5), settling: .milliseconds(10), openings: [.zero, .milliseconds(50)], waiting: .milliseconds(300))
+
     func coordinator(
         approval: Approval? = nil, acceptingUnclear: Bool = false, batchSize: Int = 256, checksCompleted: Bool? = nil,
         stallLimit: Duration = RunCoordinator.stallLimit, reconnects: [Duration] = [],
-        pauses: [Duration] = [], downloadTime: Duration = .seconds(180), settling: Duration = .zero, stopLimit: Duration = .seconds(20), throttle: Throttle? = nil,
+        pauses: [Duration] = [], downloadTime: Duration = .seconds(180), settling: Duration = .zero, stopLimit: Duration = .seconds(20),
+        apps: CloudAppWatch.Limits = BackupFixture.apps, throttle: Throttle? = nil,
         connect: @escaping @Sendable (Preset) async -> FolderReference? = { _ in nil }, save: (@Sendable (Preset) throws -> Void)? = nil,
         hook: @escaping @Sendable (RunPoint) throws -> Void = { _ in }
     ) -> RunCoordinator {
@@ -69,6 +73,7 @@ final class BackupFixture: Sendable {
         patience.settling = settling
         patience.stopping = stopLimit
         patience.iCloud = pauses
+        patience.apps = apps
         return RunCoordinator(
             preset: saved, profiles: [], catalogFolder: catalogs, writer: Writer(macID: "mac", macName: "Mac"),
             approvals: approval.map { [path("S"): $0] } ?? [:], acceptingUnclear: acceptingUnclear,

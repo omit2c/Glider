@@ -63,6 +63,7 @@ import Observation
                 case .destination: "externaldrive.fill"
                 case .space: "internaldrive.fill"
                 case .iCloud: preset.cloudServices == [.iCloud] ? "icloud.fill" : "cloud.fill"
+                case .download: "arrow.down.circle.fill"
                 }
             })
     }
