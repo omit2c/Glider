@@ -17,6 +17,7 @@ struct SourceComparison: Sendable {
     private let mayBeEmpty: Bool
     private let damaged: [Catalog.Entry.ID: RestoreProblem]
     private let moves: [RelativePath: Catalog.Entry]
+    private let uncounted: Set<RelativePath>
     /// Everything in `Current`, at most one entry per path.
     private let entries: [Catalog.Entry]
     private let positions: [RelativePath: Int]
@@ -35,6 +36,7 @@ struct SourceComparison: Sendable {
         mayBeEmpty = source.mayBeEmpty
         damaged = source.damaged
         moves = source.moves
+        uncounted = source.uncounted
         entries = source.retained.isEmpty ? source.open : source.open + source.retained
         positions = Dictionary(entries.enumerated().map { ($1.path, $0) }) { first, _ in first }
         wasFound = Array(repeating: false, count: entries.count)
@@ -287,9 +289,9 @@ struct SourceComparison: Sendable {
             // Nothing is lost if a copy gets another place, so that needs no protection.
             for entry in item.clearFirst where entry.path != item.path && entry.id != item.movedFrom?.id {
                 countRemoval(entry)
-                plan.extent.clearances.add(entry)
+                if !uncounted.contains(entry.path) { plan.extent.clearances.add(entry) }
             }
-            if let previous = item.previous, !item.isPresumedUnchanged {
+            if let previous = item.previous, !item.isPresumedUnchanged, !uncounted.contains(item.path) {
                 if previous.version.kind != kind {
                     plan.extent.kindChanges.add(previous)
                 } else if kind != .folder {
@@ -301,14 +303,16 @@ struct SourceComparison: Sendable {
         for blocked in plan.blocked { plan.summary.blocked.add(blocked.item.facts.kind, size: blocked.item.facts.size) }
         for entry in plan.unconfirmed { plan.summary.unconfirmed.add(entry) }
         for kept in plan.outOfScope { plan.summary.outOfScope.add(kept.entry) }
-        for entry in entries where entry.endRun == nil { plan.extent.previous.add(entry) }
-        plan.extent.previous.files -= plan.summary.outOfScope.files
-        plan.extent.previous.folders -= plan.summary.outOfScope.folders
-        plan.extent.previous.bytes -= plan.summary.outOfScope.bytes
+        for entry in entries where entry.endRun == nil && !uncounted.contains(entry.path) { plan.extent.previous.add(entry) }
+        var outOfScope = ChangePlan.Total()
+        for kept in plan.outOfScope where !uncounted.contains(kept.entry.path) { outOfScope.add(kept.entry) }
+        plan.extent.previous.files -= outOfScope.files
+        plan.extent.previous.folders -= outOfScope.folders
+        plan.extent.previous.bytes -= outOfScope.bytes
     }
 
     private mutating func countRemoval(_ entry: Catalog.Entry) {
-        plan.extent.removals.add(entry)
+        if !uncounted.contains(entry.path) { plan.extent.removals.add(entry) }
         if entry.endRun == nil { plan.summary.removed.add(entry) }
     }
 }

@@ -116,7 +116,19 @@ Glider Backups/Photos/
 - Files of unknown types are saved, too, below `Library/Other` so that no viewer trips over them.
 - `Library/items.json` has, for every item: identifier on this Mac and in iCloud, original name, dates, time zone, place, favorite, hidden, caption, keywords, and its files with type and checksum. `Library/albums.json` has the albums with their folders, order and items.
 
-**A limit of Synology Photos:** it shows the date inside the file. If a date was corrected in Photos, the viewer goes on showing the old one, because the original stays as it is. Original and edited version probably appear as two photos.
+**A limit of Synology Photos:** it shows the date inside the file. If a date was corrected in Photos, the viewer goes on showing the old one, because the original stays as it is. It does not read XMP files either. Original and edited version probably appear as two photos.
+
+### XMP files
+
+Since 0.5, a preset can add an XMP file to each photo and video, for apps that do not know `items.json`. It is off at first, because it doubles the number of files.
+
+- The name is that of the file with `.xmp` behind it. Immich, digiKam and darktable look for that, and a RAW file and its JPEG do not share one. Originals and edited versions have one, the movie of a Live Photo and files for editing have none.
+- Fields: `exif:DateTimeOriginal`, `photoshop:DateCreated`, `exif:GPSLatitude`, `exif:GPSLongitude`, `dc:description`, `tiff:ImageDescription`, `dc:subject`, `digiKam:TagsList`, and `xmp:Rating` with 5 for a favorite.
+- Without a time zone there is no date. Glider would have to guess, and the file would hide the right time inside the photo.
+- The same details always make the same file. Whether it has to be written again is decided by its checksum.
+- They have their place in the registry like every other file of a photo. So they move with hidden photos, leave with deleted ones, and a restore offers them.
+- They do not count toward the limits for many changes, neither as a change nor in what was there before. Glider can make them again at any time, and a new time zone or a new field can change all of them at once.
+- An item counts as backed up without its XMP files.
 
 ### Albums as folders
 

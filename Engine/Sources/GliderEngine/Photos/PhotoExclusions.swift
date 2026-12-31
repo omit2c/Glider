@@ -82,7 +82,7 @@ extension PhotoExclusions {
         func leavesOut(_ key: PhotoRegistry.Key) -> Bool {
             switch self {
             case .nothing: false
-            case .files(let keys): keys.contains(key)
+            case .files(let keys): keys.contains(key.owner)
             case .everything: true
             }
         }

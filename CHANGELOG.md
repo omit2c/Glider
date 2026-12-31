@@ -6,6 +6,7 @@ Not released yet. After the update, 0.4 can no longer open your presets.
 
 - Exclusions for photos: videos, videos with a very high data rate such as ProRes, movies of Live Photos, RAW files, screenshots, hidden photos, burst photos that are not selected, and everything above a certain size
 - Folders for photos by year, by year and month, or by year, month and day
+- XMP files next to the photos, if you turn them on: Immich, digiKam and darktable then show the date, place, caption, keywords and favorites from Photos
 - Hidden photos can have a folder of their own in the backup, `Photos/Hidden`, or be left out. Copies move there without another download
 - Glider says when the Hidden album is probably locked, and how to unlock it for backups
 - If iCloud stops delivering or is busy, the backup pauses and goes on by itself, instead of giving up on all remaining downloads

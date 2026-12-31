@@ -183,6 +183,14 @@ public struct PhotoSettings: Codable, Hashable, Sendable {
         set { savedExclusions = newValue.isEmpty ? nil : newValue }
     }
 
+    /// Empty in presets from before 0.5, and if there are none.
+    private var savedSidecars: Bool?
+    /// XMP files next to the photos, for other apps.
+    public var writesSidecars: Bool {
+        get { savedSidecars == true }
+        set { savedSidecars = newValue ? true : nil }
+    }
+
     /// Says nothing about hidden photos that are left out.
     var separatesHidden: Bool { savedSeparatesHidden == true }
     /// To leave them out is an exclusion like all others.
@@ -201,6 +209,7 @@ public struct PhotoSettings: Codable, Hashable, Sendable {
         case savedFolders = "folders"
         case savedExclusions = "exclusions"
         case savedSeparatesHidden = "separatesHidden"
+        case savedSidecars = "sidecars"
     }
 
     public init(albums: Albums = .list, includesShared: Bool = false, exclusions: PhotoExclusions = PhotoExclusions()) {

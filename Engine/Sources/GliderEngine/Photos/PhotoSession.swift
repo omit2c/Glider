@@ -110,7 +110,10 @@ final class PhotoSession: Sendable {
             if known[index].name == PhotoArea.shared.name, look.isUsable { known[index].mayBeEmpty = true }
             // A source with nothing but excluded files is not empty.
             if !look.excludedFiles.isEmpty { known[index].mayBeEmpty = true }
-            if let area = PhotoArea.allCases.first(where: { $0.name == known[index].name }) { known[index].moves = look.moves[area] ?? [:] }
+            if let area = PhotoArea.allCases.first(where: { $0.name == known[index].name }) { 
+                known[index].moves = look.moves[area] ?? [:]
+                known[index].uncounted = look.sidecars[area] ?? []
+            }
             // Lists are written anew at the end anyway.
             guard known[index].name == PhotoArea.library.name else { continue }
             for entry in known[index].open where PhotoLists.names.contains(entry.path) {
@@ -298,6 +301,8 @@ private struct Look: Sendable {
     var unidentified: [String] = []
     /// Copies that are in that folder and should not be, or the other way round, by the path below the area where they belong.
     var moves: [PhotoArea: [RelativePath: Catalog.Entry]] = [:]
+    /// Everything that the backup has or gets of XMP files, by the path below the area.
+    var sidecars: [PhotoArea: Set<RelativePath>] = [:]
     /// Most of what was there before is gone, and nobody knows why.
     var isOtherLibrary = false
     /// False if nothing may follow from this look.
@@ -470,14 +475,7 @@ private struct Look: Sendable {
                 excludedTotal.add(.file, size: file.size ?? 0)
                 continue
             }
-            var entry = known[place.fullPath]
-            if entry == nil, let old = usual.both.compactMap({ known[$0.fullPath] }).first, old.version.kind == .file {
-                moves[place.area, default: [:]][place.path] = old
-                left.insert(place.area.name.appending(old.path))
-                // Nothing to go on with elsewhere.
-                if !damaged.contains(old.id) { entry = old }
-            }
-            let copy = entry?.version
+            let copy = copy(for: place, usual)?.version
             var facts = item.facts(of: file)
             // An original never changes. Whatever else Photos says about it now is no reason to copy it again.
             if let copy, copy.kind == .file, file.role.isOriginal || file.size == nil && facts.hasTime(of: copy) || facts.hasSizeAndTime(of: copy) {
@@ -491,10 +489,24 @@ private struct Look: Sendable {
             send(place, .entry(.init(path: place.fullPath, facts: facts)))
         }
 
+        if settings.writesSidecars, choice != .everything, let contents = PhotoSidecar.contents(of: item) {
+            let checksum = Checksum.sha256(of: contents)
+            for key in keys.lazy.map(\.key) where !choice.leavesOut(key) {
+                guard let own = key.sidecar, let usual = registry.photos[position].files[own] ?? registry.photos[position].files[key]?.sidecar else { continue }
+                if registry.photos[position].files[own] == nil { registry.change(at: position) { $0.files[own] = usual } }
+                let place = current(usual, of: item.id), copy = copy(for: place, usual)?.version
+                // Photos does not say when it changed, but only the contents matter.
+                let isSame = copy?.kind == .file && copy?.sha256 == checksum
+                let facts = isSame ? FileFacts(copy!) : .ofPhoto(size: Int64(contents.count), modified: .now, created: nil)
+                files[place.fullPath] = .init(item: item.id, key: own, facts: facts)
+                send(place, .entry(.init(path: place.fullPath, facts: facts)))
+            }
+        }
+
         // What the backup has from before goes with it, for example an edit that is a file of another type by now.
         let excludedRoles = Set(keys.lazy.map(\.key).filter(choice.leavesOut).map(\.role))
         for (key, usual) in registry.photos[position].files {
-            guard choice.leavesOut(key) || excludedRoles.contains(key.role) && !key.role.isOriginal else { continue }
+            guard choice.leavesOut(key) || excludedRoles.contains(key.owner.role) && !key.owner.role.isOriginal else { continue }
             for place in usual.both where files[place.fullPath] == nil && known[place.fullPath] != nil { excludedFiles[place.fullPath] = place }
         }
         if choice == .everything { return }
@@ -512,6 +524,16 @@ private struct Look: Sendable {
         if originals.isEmpty || incomplete.count > missing { paths[item.id] = [] }
     }
 
+    /// The copy that a file has already, also if it has to move to this place.
+    private mutating func copy(for place: PhotoRegistry.Place, _ usual: PhotoRegistry.Place) -> Catalog.Entry? {
+        if let entry = known[place.fullPath] { return entry }
+        guard let old = usual.both.compactMap({ known[$0.fullPath] }).first, old.version.kind == .file else { return nil }
+        moves[place.area, default: [:]][place.path] = old
+        left.insert(place.area.name.appending(old.path))
+        // Nothing to go on with elsewhere.
+        return damaged.contains(old.id) ? nil : old
+    }
+
     /// Files that are in the backup and not in the library. Only what is really gone may look like it.
     private mutating func addTheRest(_ settings: PhotoSettings) {
         let now = Dictionary(items.map { ($0.id, $0) }) { first, _ in first }
@@ -519,13 +541,16 @@ private struct Look: Sendable {
         for photo in registry.photos {
             for (key, usual) in photo.files {
                 let current = current(usual, of: photo.id).fullPath
+                if key.role.isSidecar { for place in usual.both { sidecars[place.area, default: []].insert(place.path) } }
                 for path in usual.both.map(\.fullPath) where files[path] == nil && excludedFiles[path] == nil {
                     let isGone = switch photo.state {
                     case .deleted: true
                     case .missing: false
                     // A second copy, once the one in the right place is there.
                     case .present where files[current] != nil: known[current] != nil
-                    case .present: !key.role.isOriginal && isEditGone(photo, now[photo.id], key.role)
+                    // The photo is there, so it is the preset that wants no XMP file any more, or there is nothing to say.
+                    case .present where key.role.isSidecar && photo.files[key.owner].map { files[self.current($0, of: photo.id).fullPath] != nil } == true: true
+                    case .present: !key.owner.role.isOriginal && isEditGone(photo, now[photo.id], key.owner.role)
                     }
                     if isGone { gone.insert(path) }
                 }

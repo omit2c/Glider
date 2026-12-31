@@ -142,6 +142,11 @@ struct PresetEditor: View {
                 Text("Albums")
                 Text(Texts.explanation(draft.photos.albums))
             }
+            Toggle(isOn: $draft.photos.writesSidecars) {
+                Text("Information for other apps")
+                Text("Adds a small XMP file to each photo and video, with the date, place, caption, keywords and favorites from Photos. Immich, digiKam and darktable can read it. The photos themselves stay as they are.")
+                if #unavailable(macOS 27.3) { Text("The date is only included on macOS 27.3 or later.") }
+            }
             Toggle(isOn: $draft.photos.includesShared) {
                 Text("Include shared albums")
                 Text("Your own ones and those of others, in a folder of their own. If you turn this off later, their copies stay.")

@@ -80,6 +80,8 @@ public struct KnownSource: Sendable {
     var damaged: [Catalog.Entry.ID: RestoreProblem] = [:]
     /// Copies that belong to another path now, by that path. They only leave theirs once the new one is taken.
     var moves: [RelativePath: Catalog.Entry] = [:]
+    /// Glider makes these itself and can make them again. So they do not count toward the limits for many changes.
+    var uncounted: Set<RelativePath> = []
 
     /// A source that was never backed up.
     public init(name: RelativePath) {

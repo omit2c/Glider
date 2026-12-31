@@ -26,6 +26,7 @@ struct PhotoAccess: SourceAccess {
 
     func facts(of path: RelativePath, kind: FileKind) throws -> FileFacts {
         if let list = session.list(at: path) { return list.facts }
+        if let sidecar = try sidecar(at: path) { return sidecar.facts }
         guard let (item, file) = try find(path) else { throw SourceError.missing(path) }
         var facts = item.facts(of: file)
         facts.isOffloaded = try !session.library.isLocal(file, of: item.id)
@@ -41,6 +42,12 @@ struct PhotoAccess: SourceAccess {
             }
         }
         do {
+            if let sidecar = try watch.waiting({ try sidecar(at: path) }) {
+                return try Self.file(path, watch) {
+                    try $0(sidecar.contents)
+                    return sidecar.facts
+                }
+            }
             guard let (item, file) = try watch.waiting({ try find(path) }) else { throw SourceError.missing(path) }
             // Someone has edited it since the scan, and the room was measured for the old contents.
             if let size = file.size, let room, size > room.bytes { throw SourceError.changed(path) }
@@ -142,9 +149,19 @@ struct PhotoAccess: SourceAccess {
         return (item, file)
     }
 
+    /// What it says now. Nothing if the path belongs to something else, or if the photo is gone.
+    private func sidecar(at path: RelativePath) throws -> (contents: Data, facts: FileFacts)? {
+        guard session.settings.writesSidecars, let owner = session.owner(of: path), owner.key.role.isSidecar,
+              let item = try session.library.item(owner.item), PhotoNames.keys(of: item).contains(where: { $0.key == owner.key.owner }),
+              let contents = PhotoSidecar.contents(of: item) else { return nil }
+        var facts = session.file(at: path)?.facts ?? .ofPhoto(size: 0, modified: .now, created: nil)
+        facts.size = Int64(contents.count)
+        return (contents, facts)
+    }
+
     /// Only for files that the look has not found, so this is about what has come back since.
     func isMissing(_ path: RelativePath) -> Bool {
-        do { return try session.list(at: path) == nil && find(path) == nil } catch { return false }
+        do { return try session.list(at: path) == nil && sidecar(at: path) == nil && find(path) == nil } catch { return false }
     }
 
     func losses(ofFolder path: RelativePath) -> Set<MetadataLoss> { [] }

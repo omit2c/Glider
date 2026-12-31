@@ -1653,6 +1653,16 @@
         }
       }
     },
+    "Adds a small XMP file to each photo and video, with the date, place, caption, keywords and favorites from Photos. Immich, digiKam and darktable can read it. The photos themselves stay as they are." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legt zu jedem Foto und Video eine kleine XMP-Datei mit Datum, Ort, Bildunterschrift, Schlagwörtern und Favoriten aus Fotos. Immich, digiKam und darktable können sie lesen. Die Fotos selbst bleiben, wie sie sind."
+          }
+        }
+      }
+    },
     "A folder has a name that cannot be used at the destination." : {
       "localizations" : {
         "de" : {
@@ -4949,6 +4959,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In einem Muster steht * für beliebigen Text und ? für ein Zeichen"
+          }
+        }
+      }
+    },
+    "Information for other apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angaben für andere Apps"
           }
         }
       }
@@ -8357,6 +8377,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temporäre Dateien"
+          }
+        }
+      }
+    },
+    "The date is only included on macOS 27.3 or later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Datum ist nur ab macOS 27.3 enthalten."
           }
         }
       }

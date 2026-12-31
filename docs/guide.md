@@ -65,6 +65,7 @@ Glider Backups/My Photos/Current/
     IMG_0010.MOV               movie of a Live Photo
     IMG_0020_edited.HEIC       the edited version, next to its original IMG_0020.HEIC
     IMG_0020.AAE               what was edited, for Photos
+    IMG_0010.HEIC.xmp          only if you turn it on, information for other apps
     IMG_0001_K7Q2MX.HEIC       another photo with the same name
   Photos/Hidden/2024/2024-07/  only if you choose it, hidden photos
   Shared Albums/Family/        only if you turn it on
@@ -82,6 +83,20 @@ A file keeps its place, even if you correct the date in Photos later. Only [hidd
 The preset sorts photos **By year**, **By year and month** or **By year, month and day**. The last one makes folders like `Photos/2024/2024-07/2024-07-15`. Hidden photos in a folder of their own are sorted the same way. Folders for albums and shared albums stay as they are.
 
 You can change this at any time, but it only applies to photos that are new in the backup. All others stay in their folders. To have everything in the new folders, start a new backup, for example with a new preset and another destination. It copies all photos again.
+
+### Information for other apps
+
+The files in the backup stay as they came from the camera. If you have added a caption or corrected a date in Photos, another app that shows the backup does not know that. Turn on **Information for other apps** in the preset, and Glider puts a small XMP file next to each photo and video, for example `IMG_0010.HEIC.xmp` next to `IMG_0010.HEIC`.
+
+- **It contains** the date, place, caption, keywords and favorites as they are in Photos now. A favorite gets five stars, because these apps have no hearts. If you change something in Photos, the next backup only writes this small file again.
+- **The date** is only included on macOS 27.3 or later and if Photos knows the time zone. Otherwise the app shows the date inside the photo.
+- **Immich** finds these files next to the photos of an external library. If a file came later than its photo or has changed, run the job **Sidecar metadata** in the administration of Immich. **digiKam** only reads them if that is turned on in its settings. **Synology Photos** does not read them, and Lightroom expects other names.
+- The movie of a Live Photo and the copies in `Albums` have none.
+- Glider writes these files together with the photos. If a photo is still missing because iCloud has not delivered it, its XMP file can be there already.
+
+Give the other app read-only access to the backup. If it writes into an XMP file, Glider leaves that file alone from then on and lists it as changed.
+
+Each photo needs a file more, so the first backup with this setting takes longer, especially to a server. If you turn it off later, the next backup removes the XMP files. With the strategy **Incremental** they stay, like everything that is gone.
 
 ### Hidden photos
 

@@ -127,6 +127,7 @@ public struct PhotoRole: RawRepresentable, Hashable, Sendable, Codable {
         case .editedPairedVideo: "edited live photo video"
         case .editBasePairedVideo: "live photo video before the edit"
         case .editBaseVideo: "video before the edit"
+        case _ where isSidecar: "metadata"
         default: "type \(rawValue)"
         }
     }
