@@ -33,7 +33,7 @@ struct FlyingIcon: View {
 }
 
 /// The layers of `AppIcon.icon`, each rendered by Icon Composer with its glass and its shadow. They have to be rendered
-/// again if the icon changes.
+/// again if the icon changes. A beta has the ground and the two older wings of `AppIconBeta.icon`.
 private struct IconLayers: View {
     /// Where a wing is in the icon, which is 1024 points wide.
     private struct Pose { let x, y, angle, scale: Double }
@@ -41,6 +41,8 @@ private struct IconLayers: View {
     private static let oldest = Pose(x: 503.1, y: 675.8, angle: 0, scale: 3.3)
     private static let earlier = Pose(x: 567.5, y: 529.9, angle: 26, scale: 3.6)
     private static let current = Pose(x: 704.2, y: 429.9, angle: 52, scale: 3.8)
+
+    private static let suffix = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconName") as? String == "AppIconBeta" ? "Beta" : ""
 
     /// 0 is the oldest version, 0.5 the one after it, and 1 is now.
     let time: Double
@@ -52,9 +54,9 @@ private struct IconLayers: View {
         let pose = isCalm ? Self.current : pose
         let anchor = UnitPoint(x: Self.current.x / 1024, y: Self.current.y / 1024)
         ZStack {
-            layer("IconGround").shadow(color: .black.opacity(0.3), radius: size * 0.025, y: size * 0.015)
-            layer("IconOldest").opacity(visibility(since: 0))
-            layer("IconEarlier").opacity(visibility(since: 0.5))
+            layer("IconGround" + Self.suffix).shadow(color: .black.opacity(0.3), radius: size * 0.025, y: size * 0.015)
+            layer("IconOldest" + Self.suffix).opacity(visibility(since: 0))
+            layer("IconEarlier" + Self.suffix).opacity(visibility(since: 0.5))
             layer("IconCurrent")
                 .scaleEffect(pose.scale / Self.current.scale, anchor: anchor)
                 .rotationEffect(.degrees(pose.angle - Self.current.angle), anchor: anchor)

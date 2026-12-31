@@ -7,6 +7,8 @@ MARKETING_VERSION = 0.5
 CURRENT_PROJECT_VERSION = 6
 // macOS ties folder permissions to it, so do not change it.
 GLIDER_BUNDLE_ID = io.github.omit2c.Glider
+// A beta gets AppIconBeta, see docs/releasing.md.
+GLIDER_ICON = AppIcon
 // Where Glider looks for updates. Empty, it does not look at all. Only a release sets it, see docs/releasing.md.
 GLIDER_FEED_URL =
 // Builds without any certificate. macOS then asks for folder access again after each build.
